@@ -55,7 +55,7 @@ class PengajuanController extends Controller
                 return $draft;
             }
             $draft->load(['lokasi', 'bukti']);
-            $errors = $completeness->errors($draft, $catalog);
+            $errors = $completeness->errors($draft, $catalog, lockWilayah: true);
             if ($errors !== []) {
                 throw ValidationException::withMessages($errors);
             }
