@@ -26,7 +26,9 @@ Schema::create('users', function (Blueprint $table) {
     $table->string('password'); $table->string('role'); $table->timestamps();
 });
 Schema::create('wilayah', function (Blueprint $table) {
-    $table->id(); $table->string('kode_referensi')->nullable();
+    $table->id();
+    $table->string('kode_referensi')->nullable();
+    $table->string('kondisi_listrik')->nullable();
 });
 Schema::create('pengajuan_plts', function (Blueprint $table) {
     $table->id(); $table->string('nomor_tiket', 50)->unique();
@@ -43,9 +45,15 @@ Schema::create('bukti_pengajuan', function (Blueprint $table) {
     $table->string('nama_file_asli', 255); $table->string('path_file', 512)->unique();
     $table->string('mime_type', 100); $table->unsignedBigInteger('ukuran_byte'); $table->string('keterangan', 255)->nullable();
 });
-$user = new User(['name' => 'Pemohon Uji PBI-06', 'email' => 'lokasi-e2e@example.test', 'password' => 'lokasi-e2e-password']);
-$user->role = 'masyarakat';
-$user->save();
+foreach (['lokasi-e2e', 'lokasi-draft-e2e', 'lokasi-titik-e2e', 'lokasi-lanjut-e2e', 'lokasi-bukti-e2e'] as $account) {
+    $user = new User([
+        'name' => 'Pemohon Uji Lokasi',
+        'email' => $account.'@example.test',
+        'password' => 'lokasi-e2e-password',
+    ]);
+    $user->role = 'masyarakat';
+    $user->save();
+}
 
 Schema::create('riwayat_status_pengajuan', function (Blueprint $table) {
     $table->id(); $table->foreignId('pengajuan_id')->constrained('pengajuan_plts');
