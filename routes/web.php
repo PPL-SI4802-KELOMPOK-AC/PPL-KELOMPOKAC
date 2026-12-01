@@ -13,6 +13,7 @@ use App\Http\Controllers\EdukasiController;
 use App\Http\Controllers\GovernmentDashboardController;
 use App\Http\Controllers\GovernmentDashboardViewController;
 use App\Http\Controllers\InspectionQueueController;
+use App\Http\Controllers\VerificationController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\LokasiPengajuanController;
 use App\Http\Controllers\PengajuanController;
@@ -105,6 +106,14 @@ Route::prefix('pemerintah/antrean-pemeriksaan')->name('pemerintah.antrean.')->mi
     Route::get('/{pengajuan}', [InspectionQueueController::class, 'show'])->middleware(RequireStaffPermission::class.':antrean.view')->whereNumber('pengajuan')->name('show');
     Route::put('/{pengajuan}/penugasan', [InspectionQueueController::class, 'assign'])->middleware(RequireStaffPermission::class.':antrean.assign')->whereNumber('pengajuan')->name('assign');
     Route::delete('/{pengajuan}/penugasan', [InspectionQueueController::class, 'release'])->middleware(RequireStaffPermission::class.':antrean.assign')->whereNumber('pengajuan')->name('release');
+});
+
+Route::prefix('pemerintah/verifikasi')->name('pemerintah.verifikasi.')->middleware(RequirePemerintah::class)->group(function () {
+    Route::get('/', [VerificationController::class, 'index'])->middleware(RequireStaffPermission::class.':verifikasi.view')->name('index');
+    Route::get('/{pengajuan}', [VerificationController::class, 'show'])->middleware(RequireStaffPermission::class.':verifikasi.view')->whereNumber('pengajuan')->name('show');
+    Route::get('/{pengajuan}/bukti/{bukti}', [VerificationController::class, 'evidence'])->middleware(RequireStaffPermission::class.':verifikasi.view')->whereNumber('pengajuan')->whereNumber('bukti')->name('evidence');
+    Route::put('/{pengajuan}/draf', [VerificationController::class, 'save'])->middleware(RequireStaffPermission::class.':verifikasi.manage')->whereNumber('pengajuan')->name('save');
+    Route::put('/{pengajuan}/finalisasi', [VerificationController::class, 'finalize'])->middleware(RequireStaffPermission::class.':verifikasi.manage')->whereNumber('pengajuan')->name('finalize');
 });
 
 Route::get('/login', [LoginController::class, 'create'])->name('login');

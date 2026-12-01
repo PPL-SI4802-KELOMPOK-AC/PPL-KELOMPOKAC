@@ -138,13 +138,14 @@ class RiwayatPengajuanController extends Controller
             ->with(['lokasi', 'bukti' => fn ($query) => $query->orderBy('id')])
             ->firstOrFail();
 
-        // The status log has no field that marks notes or verification results as public.
         $history = DB::table('riwayat_status_pengajuan')
             ->where('pengajuan_id', $submission->id)
             ->orderBy('created_at')
             ->orderBy('id')
             ->get(['status_baru', 'jenis_tindakan', 'created_at']);
         $submittedAt = $history->firstWhere('jenis_tindakan', 'pengajuan_baru')?->created_at;
+        $verificationResult = DB::table('verification_results')->where('pengajuan_id', $submission->id)
+            ->where('is_final', true)->first(['outcome', 'reason', 'finalized_at']);
 
         $address = trim((string) $submission->lokasi?->alamat_deskriptif);
         $addressFields = $catalog->addressFields($address);
@@ -164,6 +165,7 @@ class RiwayatPengajuanController extends Controller
             'district' => $district,
             'province' => $province,
             'history' => $history,
+            'verificationResult' => $verificationResult,
             'submittedAt' => $submittedAt,
             'statusLabels' => self::STATUS_LABELS,
         ])->header('Cache-Control', 'private, no-store');
