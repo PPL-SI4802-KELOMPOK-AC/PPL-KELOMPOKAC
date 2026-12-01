@@ -2,29 +2,145 @@
 
 namespace Tests\Browser\PBI06;
 
+use App\Models\User;
+use Facebook\WebDriver\Chrome\ChromeOptions;
+use Facebook\WebDriver\Remote\DesiredCapabilities;
+use Facebook\WebDriver\Remote\RemoteWebDriver;
 use Laravel\Dusk\Browser;
+use Tests\Browser\PBI09\PBI09DuskSupport;
 use Tests\DuskTestCase;
 
 class PBI06Test extends DuskTestCase
 {
-    /**
-     * ID TC: TC-PBI06-01
-     * Skenario: Ganti dengan skenario sesuai PBI.
-     * Kondisi awal: Jelaskan akun, hak akses, dan data yang dibutuhkan.
-     * Langkah: Buka halaman, lakukan tindakan, lalu periksa hasilnya.
-     * Hasil yang diharapkan: Ganti dengan hasil sesuai kriteria penerimaan.
-     *
-     * Gunakan fixture khusus jika membutuhkan data dan bersihkan setelah tes.
-     */
-    public function test_tc_01_contoh_skenario(): void
-    {
-        // Hapus baris skip setelah skenario, langkah, dan assertion disesuaikan.
-        $this->markTestSkipped('Template PBI06: sesuaikan dengan kriteria penerimaan sebelum dijalankan.');
+    use PBI09DuskSupport;
 
+    protected function driver(): RemoteWebDriver
+    {
+        $options = new ChromeOptions;
+        if ($binary = getenv('PBI06_CHROME_BINARY')) {
+            $options->setBinary($binary);
+        }
+        $options->addArguments(['--window-size=1440,1000', '--disable-dev-shm-usage']);
+        if (! $this->hasHeadlessDisabled()) {
+            $options->addArguments(['--headless=new']);
+        }
+
+        return RemoteWebDriver::create('http://127.0.0.1:'.self::$driverPort,
+            DesiredCapabilities::chrome()->setCapability(ChromeOptions::CAPABILITY, $options));
+    }
+
+    private function openForm(Browser $browser): Browser
+    {
+        $user = new User;
+        $user->name = 'Penguji Lokasi';
+        $user->email = 'lokasi@example.test';
+        $user->password = bcrypt('password-lokasi');
+        $user->role = 'masyarakat';
+        $user->is_active = true;
+        $user->save();
+
+        $browser->driver->manage()->deleteAllCookies();
+
+        return $browser->visit($this->appUrl('/pengajuan/lokasi'))->waitFor('#email')
+            ->type('email', $user->email)->type('password', 'password-lokasi')->press('Masuk')
+            ->waitFor('select#kabupaten:enabled');
+    }
+
+    private function selectVillage(Browser $browser): Browser
+    {
+        return $browser->select('#kabupaten', '3205')->waitFor('select#kecamatan:enabled')
+            ->select('#kecamatan', 'Cikelet')->waitFor('select#desa:enabled')
+            ->select('#desa', '32.05.30.2010');
+    }
+
+    private function fillForm(Browser $browser): Browser
+    {
+        return $this->selectVillage($this->openForm($browser))->type('#alamat', 'Kampung Uji');
+    }
+
+    public function test_pbi06_tc01_validasi_lokasi_wajib(): void
+    {
         $this->browse(function (Browser $browser) {
-            // Contoh dasar; ganti URL dan assertion sesuai skenario PBI.
-            $browser->visit('/')
-                ->assertSee('Kenali kebutuhan listrik desa.');
+            $this->openForm($browser)->assertDisabled('[data-location-next]');
+            $this->selectVillage($browser)->assertDisabled('[data-location-next]')
+                ->type('#alamat', 'Kampung Uji')->assertEnabled('[data-location-next]');
+        });
+    }
+
+    public function test_pbi06_tc02_simpan_dan_ubah_draft(): void
+    {
+        $this->browse(function (Browser $browser) {
+            $this->fillForm($browser)->press('Simpan draft')->waitForText('Draft lokasi berhasil disimpan.');
+            $id = $browser->value('[name=draft_id]');
+            $browser->refresh()->waitFor('#alamat')->assertInputValue('#alamat', 'Kampung Uji')
+                ->assertInputValue('#latitude', '')->assertInputValue('#longitude', '')
+                ->type('#alamat', 'Alamat Revisi')->press('Simpan draft')->waitForText('Draft lokasi berhasil disimpan.')
+                ->refresh()->waitFor('#alamat')->assertInputValue('#alamat', 'Alamat Revisi')
+                ->assertInputValue('[name=draft_id]', $id);
+        });
+    }
+
+    public function test_pbi06_tc03_simpan_dan_hapus_titik(): void
+    {
+        $this->browse(function (Browser $browser) {
+            $this->fillForm($browser)->waitFor('[data-location-center]:enabled')->click('[data-location-center]')
+                ->waitFor('.location-point-icon')->type('#latitude', '-7,5812')->type('#longitude', '107,6984')
+                ->press('Simpan draft')->waitForText('Draft lokasi berhasil disimpan.')
+                ->refresh()->waitFor('.location-point-icon');
+            $this->assertEquals(-7.5812, $browser->value('#latitude'));
+            $this->assertEquals(107.6984, $browser->value('#longitude'));
+            $browser->click('[data-location-clear]')->press('Simpan draft')->waitForText('Draft lokasi berhasil disimpan.')
+                ->refresh()->waitFor('#latitude')->assertInputValue('#latitude', '')->assertInputValue('#longitude', '');
+        });
+    }
+
+    public function test_pbi06_tc04_lanjut_bukti_dan_kembali(): void
+    {
+        $this->browse(function (Browser $browser) {
+            $this->fillForm($browser)->click('[data-location-next]')->waitFor('[data-evidence-upload]')
+                ->assertPathIs('/pengajuan/lokasi/bukti')->clickLink('Kembali ke data lokasi')
+                ->waitFor('#alamat')->assertInputValue('#alamat', 'Kampung Uji')->assertSelected('#desa', '32.05.30.2010');
+        });
+    }
+
+    public function test_pbi06_tc05_coba_ulang_daftar_wilayah(): void
+    {
+        $this->browse(function (Browser $browser) {
+            $this->fillForm($browser);
+            $browser->script(<<<'JS'
+                const fetchAsli = window.fetch;
+                window.fetch = function (...args) {
+                    if (String(args[0]).includes('/administrasi')) {
+                        window.fetch = fetchAsli;
+                        return Promise.resolve(new Response(null, {status: 503}));
+                    }
+                    return fetchAsli.apply(this, args);
+                };
+                JS);
+            $browser->select('#kabupaten', '3201')->waitFor('[data-administration-retry]')
+                ->assertSelected('#desa', '')->click('[data-administration-retry]')
+                ->waitFor('select#kecamatan:enabled');
+        });
+    }
+
+    public function test_pbi06_tc06_peta_dasar_gagal(): void
+    {
+        $this->browse(function (Browser $browser) {
+            // URL tile pada server uji lokal mengembalikan 404.
+            $this->openForm($browser)->waitForText('peta dasar gagal dimuat');
+            $this->selectVillage($browser)->type('#alamat', 'Kampung Uji')
+                ->assertInputValue('#latitude', '')->assertEnabled('[data-location-next]');
+        });
+    }
+
+    public function test_pbi06_tc07_form_layar_kecil(): void
+    {
+        $this->browse(function (Browser $browser) {
+            $this->fillForm($browser);
+            foreach ([390, 320] as $width) {
+                $browser->resize($width, 900)->assertVisible('button[value=save]')
+                    ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
+            }
         });
     }
 }

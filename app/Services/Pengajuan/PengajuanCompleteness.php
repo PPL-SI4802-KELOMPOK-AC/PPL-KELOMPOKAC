@@ -3,6 +3,7 @@
 namespace App\Services\Pengajuan;
 
 use App\Models\PengajuanPlts;
+use App\Models\Wilayah;
 
 class PengajuanCompleteness
 {
@@ -18,7 +19,7 @@ class PengajuanCompleteness
      *
      * @return array<string, string>
      */
-    public function errors(PengajuanPlts $draft, LocationCatalog $catalog): array
+    public function errors(PengajuanPlts $draft, LocationCatalog $catalog, bool $lockWilayah = false): array
     {
         $errors = [];
 
@@ -26,7 +27,8 @@ class PengajuanCompleteness
             $errors['data_pengajuan'] = 'Data utama pengajuan belum lengkap. Periksa kembali data lokasi dan simpan ulang.';
         }
 
-        if (! $this->locationIsComplete($draft, $catalog)) {
+        $villageCode = $this->validVillageCode($draft, $catalog);
+        if ($villageCode === null) {
             $errors['lokasi'] = 'Data lokasi belum lengkap. Lengkapi wilayah, alamat, dan pasangan koordinat jika diisi.';
         }
 
@@ -34,35 +36,47 @@ class PengajuanCompleteness
             $errors['photos'] = 'Bukti wajib belum lengkap atau format/ukuran foto tidak sesuai. Unggah 1-5 foto JPG, PNG, atau WebP, maksimal 5 MB per foto.';
         }
 
+        if ($errors === [] && $villageCode !== null) {
+            $wilayah = Wilayah::query()->where('kode_referensi', $villageCode);
+            if ($lockWilayah) {
+                $wilayah->sharedLock();
+            }
+
+            if ($wilayah->first(['kondisi_listrik'])?->kondisi_listrik === 'sudah_berlistrik') {
+                $errors['lokasi'] = 'Pengajuan tidak dapat dikirim karena desa/kelurahan ini tercatat sudah berlistrik.';
+            }
+        }
+
         return $errors;
     }
 
-    private function locationIsComplete(PengajuanPlts $draft, LocationCatalog $catalog): bool
+    private function validVillageCode(PengajuanPlts $draft, LocationCatalog $catalog): ?string
     {
         $location = $draft->lokasi;
         if (! $location) {
-            return false;
+            return null;
         }
 
         $address = $catalog->addressFields($location->alamat_deskriptif);
         if (trim($address['alamat']) === ''
             || $catalog->selection($address['kabupaten'], $address['kecamatan'], $address['desa']) === null) {
-            return false;
+            return null;
         }
 
         $latitude = $location->latitude;
         $longitude = $location->longitude;
         if (($latitude === null) !== ($longitude === null)) {
-            return false;
+            return null;
         }
 
-        if ($latitude !== null && $longitude !== null) {
-            return is_numeric($latitude) && is_numeric($longitude)
-                && (float) $latitude >= -90 && (float) $latitude <= 90
-                && (float) $longitude >= -180 && (float) $longitude <= 180;
-        } 
+        if ($latitude !== null && $longitude !== null
+            && (! is_numeric($latitude) || ! is_numeric($longitude)
+                || (float) $latitude < -90 || (float) $latitude > 90
+                || (float) $longitude < -180 || (float) $longitude > 180)) {
+            return null;
+        }
 
-        return true;
+        return $address['desa'];
     }
 
     private function evidenceIsComplete(PengajuanPlts $draft): bool

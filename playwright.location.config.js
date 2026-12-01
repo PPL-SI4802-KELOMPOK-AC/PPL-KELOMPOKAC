@@ -3,7 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 
 process.env.PBI06_SQLITE_TESTS = '1';
-process.env.PBI06_TEST_DATABASE ??= resolve('storage/framework/testing', `pbi06-e2e-${randomUUID()}.sqlite`);
+if (!process.env.PBI06_TEST_DATABASE) {
+    const database = resolve('storage/framework/testing', `pbi06-e2e-${randomUUID()}.sqlite`);
+    process.env.PBI06_TEST_DATABASE = database;
+    process.env.PBI06_GENERATED_DATABASE = database;
+}
+
+const executablePath = process.env.PBI06_CHROME_EXECUTABLE;
 
 export default defineConfig({
     testDir: './tests/Browser',
@@ -11,9 +17,15 @@ export default defineConfig({
     workers: 1,
     timeout: 60000,
     expect: { timeout: 15000 },
-    use: { baseURL: 'http://127.0.0.1:8016', channel: 'chrome', viewport: { width: 1440, height: 1000 }, trace: 'retain-on-failure' },
+    globalTeardown: './tests/Support/location-browser-teardown.js',
+    use: {
+        baseURL: 'http://127.0.0.1:8016',
+        ...(executablePath ? { launchOptions: { executablePath } } : { channel: 'chrome' }),
+        viewport: { width: 1440, height: 1000 },
+        trace: 'retain-on-failure',
+    },
     webServer: {
-        command: 'php tests/Support/location-browser-fixture.php && php artisan serve --host=127.0.0.1 --port=8016',
+        command: 'php tests/Support/location-browser-fixture.php && php artisan serve --no-reload --host=127.0.0.1 --port=8016',
         url: 'http://127.0.0.1:8016/up',
         reuseExistingServer: false,
         env: {
