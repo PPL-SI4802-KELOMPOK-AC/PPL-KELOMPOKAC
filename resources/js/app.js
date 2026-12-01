@@ -1,5 +1,6 @@
 import './bootstrap';
 import './admin-users';
+import './progres';
 
 const submissionForm = document.querySelector('[data-submission-form]');
 if (submissionForm) {

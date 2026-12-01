@@ -12,6 +12,7 @@ use App\Http\Controllers\PengajuanController;
 use App\Http\Controllers\RegionMapController;
 use App\Http\Controllers\RiwayatPengajuanController;
 use App\Http\Controllers\WilayahController;
+use App\Http\Controllers\ProgresElektrifikasiController;
 use App\Http\Middleware\RequireMasyarakat;
 use App\Http\Middleware\RequirePemerintah;
 use Illuminate\Support\Facades\Route;
@@ -63,4 +64,16 @@ Route::prefix('pemerintah/wilayah')->name('wilayah.')->middleware(RequirePemerin
     Route::get('/{wilayah}', [WilayahController::class, 'show'])->whereNumber('wilayah')->name('show');
     Route::put('/{wilayah}', [WilayahController::class, 'update'])->whereNumber('wilayah')->name('update');
     Route::delete('/{wilayah}', [WilayahController::class, 'destroy'])->whereNumber('wilayah')->name('destroy');
+});
+
+Route::prefix('pemerintah/progres-elektrifikasi')->name('progres.')->middleware(RequirePemerintah::class)->group(function () {
+    Route::get('/', [ProgresElektrifikasiController::class, 'index'])->name('index');
+    Route::get('/data', [ProgresElektrifikasiController::class, 'data'])->name('data');
+    Route::get('/data/{wilayah}', [ProgresElektrifikasiController::class, 'show'])->whereNumber('wilayah')->name('show');
+    Route::get('/wilayah/{wilayah}/pengajuan', [ProgresElektrifikasiController::class, 'submissions'])->whereNumber('wilayah')->name('submissions');
+    Route::post('/', [ProgresElektrifikasiController::class, 'store'])->name('store');
+    Route::put('/{progres}', [ProgresElektrifikasiController::class, 'update'])->whereNumber('progres')->name('update');
+    Route::post('/{progres}/finalisasi', [ProgresElektrifikasiController::class, 'finalize'])->whereNumber('progres')->name('finalize');
+    Route::post('/{progres}/koreksi', [ProgresElektrifikasiController::class, 'correct'])->whereNumber('progres')->name('correct');
+    Route::delete('/{progres}', [ProgresElektrifikasiController::class, 'destroy'])->whereNumber('progres')->name('destroy');
 });

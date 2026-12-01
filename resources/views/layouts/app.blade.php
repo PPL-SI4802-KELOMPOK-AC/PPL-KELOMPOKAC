@@ -14,7 +14,7 @@
 @endphp
 <body class="@yield('body-class'){{ $usesTopNavigation ? ' top-navigation-page' : '' }}">
     <a class="skip-link" href="#konten">Lewati ke konten</a>
-    @unless(request()->routeIs('home', 'wilayah.index', 'wilayah.map', 'login', 'pengajuan.*'))
+    @unless(request()->routeIs('home', 'wilayah.index', 'wilayah.map', 'progres.*', 'login', 'pengajuan.*'))
         <div class="ambient" aria-hidden="true"><div class="ambient__back"></div><div class="ambient__front"></div><div class="ambient__cursor"></div></div>
     @endunless
     @unless($usesTopNavigation)
@@ -31,6 +31,7 @@
                 <a href="{{ route('pengajuan.lokasi') }}" @if(request()->routeIs('pengajuan.*') && !request()->routeIs('pengajuan.riwayat')) aria-current="page" @endif><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12Z"/><circle cx="12" cy="9" r="2"/></svg>Pengajuan PLTS</a>
             @endif
             <a href="{{ route('wilayah.index') }}" @if(request()->routeIs('wilayah.index')) aria-current="page" @endif><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>Data wilayah</a>
+            <a href="{{ route('progres.index') }}" @if(request()->routeIs('progres.*')) aria-current="page" @endif><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19V5m0 14h17M8 15l4-4 3 2 6-7"/><path d="M17 6h4v4"/></svg>Progres elektrifikasi</a>
             <a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Beranda</a>
             <a href="{{ route('wilayah.map') }}" @if(request()->routeIs('wilayah.map')) aria-current="page" @endif><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2Zm6-2v16m6-14v16"/></svg>Peta Wilayah</a>
         </nav>

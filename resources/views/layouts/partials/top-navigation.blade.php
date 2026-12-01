@@ -15,6 +15,7 @@
                     @elseif(request()->routeIs('pengajuan.riwayat.*')) aria-current="location" @endif>Riwayat</a>
                 @elseif(auth()->user()?->role === 'pemerintah')
                     <a href="{{ route('wilayah.index') }}">Data wilayah</a>
+                    <a href="{{ route('progres.index') }}" @if(request()->routeIs('progres.*')) aria-current="page" @endif>Progres elektrifikasi</a>
                 @endif
                 @if(auth()->user()?->role === 'admin')
                     <a href="{{ route('admin.dashboard') }}">Administrasi</a>
