@@ -119,6 +119,14 @@ Route::get('/login', [LoginController::class, 'create'])->name('login');
 Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login')->name('login.store');
 Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
+Route::prefix('notifikasi')->name('notifikasi.')->middleware(RequireMasyarakat::class)
+    ->controller(\App\Http\Controllers\NotifikasiStatusController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{notifikasi}', 'show')->whereNumber('notifikasi')->name('show');
+        Route::patch('/{notifikasi}/dibaca', 'markRead')->whereNumber('notifikasi')->name('read');
+        Route::delete('/{notifikasi}', 'destroy')->whereNumber('notifikasi')->name('destroy');
+    });
+
 Route::get('/pengajuan/riwayat', [RiwayatPengajuanController::class, 'index'])
     ->middleware(RequireMasyarakat::class)->name('pengajuan.riwayat');
 Route::get('/pengajuan/riwayat/{pengajuan}', [RiwayatPengajuanController::class, 'show'])
