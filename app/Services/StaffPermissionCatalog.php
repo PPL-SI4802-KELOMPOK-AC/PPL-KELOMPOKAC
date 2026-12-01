@@ -6,6 +6,9 @@ use Illuminate\Support\Str;
 
 final class StaffPermissionCatalog
 {
+    // Nama kode sementara untuk koordinasi PBI-24.
+    public const FOLLOW_UP = 'tindak-lanjut.manage';
+
     public const ITEMS = [
         'dashboard.view' => ['module' => 'Dashboard', 'label' => 'Melihat dashboard operasional', 'requires' => []],
         'wilayah.view' => ['module' => 'Data wilayah', 'label' => 'Melihat daftar dan rincian wilayah', 'requires' => []],
@@ -14,6 +17,7 @@ final class StaffPermissionCatalog
         'wilayah.delete' => ['module' => 'Data wilayah', 'label' => 'Menghapus wilayah', 'requires' => ['wilayah.view']],
         'antrean.view' => ['module' => 'Antrean pemeriksaan', 'label' => 'Melihat antrean dan detail pengajuan', 'requires' => []],
         'antrean.assign' => ['module' => 'Antrean pemeriksaan', 'label' => 'Menugaskan petugas pemeriksaan', 'requires' => ['antrean.view']],
+        self::FOLLOW_UP => ['module' => 'Tindak lanjut', 'label' => 'Menindaklanjuti pengajuan yang ditugaskan', 'requires' => []],
     ];
 
     public static function name(string $name): string

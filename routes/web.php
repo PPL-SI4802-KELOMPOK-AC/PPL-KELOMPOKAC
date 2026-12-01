@@ -107,6 +107,14 @@ Route::prefix('pemerintah/antrean-pemeriksaan')->name('pemerintah.antrean.')->mi
     Route::delete('/{pengajuan}/penugasan', [InspectionQueueController::class, 'release'])->middleware(RequireStaffPermission::class.':antrean.assign')->whereNumber('pengajuan')->name('release');
 });
 
+Route::prefix('pemerintah/tindak-lanjut')->name('pemerintah.tindak-lanjut.')
+    ->middleware([RequirePemerintah::class, RequireStaffPermission::class.':'.\App\Services\StaffPermissionCatalog::FOLLOW_UP])
+    ->controller(\App\Http\Controllers\PengajuanFollowUpController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{pengajuan}', 'show')->whereNumber('pengajuan')->name('show');
+        Route::post('/{pengajuan}', 'store')->whereNumber('pengajuan')->name('store');
+    });
+
 Route::get('/login', [LoginController::class, 'create'])->name('login');
 Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login')->name('login.store');
 Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
