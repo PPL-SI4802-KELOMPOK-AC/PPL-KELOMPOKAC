@@ -12,6 +12,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EdukasiController;
 use App\Http\Controllers\GovernmentDashboardController;
 use App\Http\Controllers\GovernmentDashboardViewController;
+use App\Http\Controllers\InspectionQueueController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\LokasiPengajuanController;
 use App\Http\Controllers\PengajuanController;
@@ -98,6 +99,13 @@ Route::view('/peta-wilayah', 'wilayah.map')->name('wilayah.map');
 Route::get('/peta-wilayah/data', [RegionMapController::class, 'data'])->middleware('throttle:map-data')->name('wilayah.map.data');
 Route::get('/edukasi', [EdukasiController::class, 'index'])->name('edukasi.index');
 Route::get('/edukasi/{slug}', [EdukasiController::class, 'show'])->name('edukasi.show');
+
+Route::prefix('pemerintah/antrean-pemeriksaan')->name('pemerintah.antrean.')->middleware(RequirePemerintah::class)->group(function () {
+    Route::get('/', [InspectionQueueController::class, 'index'])->middleware(RequireStaffPermission::class.':antrean.view')->name('index');
+    Route::get('/{pengajuan}', [InspectionQueueController::class, 'show'])->middleware(RequireStaffPermission::class.':antrean.view')->whereNumber('pengajuan')->name('show');
+    Route::put('/{pengajuan}/penugasan', [InspectionQueueController::class, 'assign'])->middleware(RequireStaffPermission::class.':antrean.assign')->whereNumber('pengajuan')->name('assign');
+    Route::delete('/{pengajuan}/penugasan', [InspectionQueueController::class, 'release'])->middleware(RequireStaffPermission::class.':antrean.assign')->whereNumber('pengajuan')->name('release');
+});
 
 Route::get('/login', [LoginController::class, 'create'])->name('login');
 Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login')->name('login.store');
