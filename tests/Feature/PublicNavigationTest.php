@@ -10,6 +10,7 @@ use Tests\TestCase;
 
 class PublicNavigationTest extends TestCase
 {
+    use \Tests\Support\StaffAccessFixture;
     protected function setUp(): void
     {
         parent::setUp();
@@ -29,6 +30,7 @@ class PublicNavigationTest extends TestCase
         $user->role = $role;
         $user->save();
 
+        $this->grantStaffFixture($user);
         return $user;
     }
 
@@ -68,7 +70,7 @@ class PublicNavigationTest extends TestCase
 
     public function test_login_lands_on_existing_routes_for_each_role(): void
     {
-        foreach (['masyarakat' => '/peta-wilayah', 'pemerintah' => '/pemerintah/wilayah', 'admin' => '/admin/ringkasan'] as $role => $path) {
+        foreach (['masyarakat' => '/peta-wilayah', 'pemerintah' => '/pemerintah/dashboard', 'admin' => '/admin/ringkasan'] as $role => $path) {
             $this->user($role);
             $this->post('/login', ['email' => $role.'@example.test', 'password' => 'navigation-password'])->assertRedirect($path);
             $this->post('/logout');

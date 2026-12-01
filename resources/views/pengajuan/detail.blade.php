@@ -154,6 +154,14 @@
                 </ol>
             @endif
         </section>
+        @if($verificationResult)
+            <section class="panel submission-detail__card" aria-labelledby="detail-verification-title">
+                <h2 id="detail-verification-title">Hasil Verifikasi</h2>
+                <p>Hasil pengajuan: <strong>{{ $verificationResult->outcome === 'layak' ? 'Layak' : 'Tidak layak' }}</strong></p>
+                @if(filled($verificationResult->reason))<p>Alasan: {{ $verificationResult->reason }}</p>@endif
+                @if($verificationResult->finalized_at)<p>Difinalkan pada {{ $formatDate($verificationResult->finalized_at) }}</p>@endif
+            </section>
+        @endif
     </div>
     @if($pengajuan->bukti->isNotEmpty())
         <dialog class="detail-lightbox" aria-labelledby="detail-lightbox-title">

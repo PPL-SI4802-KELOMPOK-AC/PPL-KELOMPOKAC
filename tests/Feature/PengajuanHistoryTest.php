@@ -39,6 +39,13 @@ class PengajuanHistoryTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('wilayah', function (Blueprint $table) {
+            $table->id();
+            $table->string('kode_referensi')->nullable();
+            $table->string('kondisi_listrik')->nullable();
+            $table->unsignedInteger('jumlah_kk_terdampak')->nullable();
+        });
+
         Schema::create('pengajuan_plts', function (Blueprint $table) {
             $table->id();
             $table->string('nomor_tiket', 50)->unique();
@@ -556,6 +563,79 @@ class PengajuanHistoryTest extends TestCase
 
         $submission->lokasi()->create(['alamat_deskriptif' => 'Kampung Lama, Blok B']);
         $this->get($url)->assertOk()->assertSee('Kampung Lama, Blok B')->assertSee('Tidak tersedia');
+    }
+
+    public function test_electrified_city_location_is_rejected_in_review_and_on_direct_submission(): void
+    {
+        [$owner, $draft] = $this->cityDraft();
+        DB::table('wilayah')->insert([
+            'kode_referensi' => '32.73.17.1005',
+            'kondisi_listrik' => 'sudah_berlistrik',
+        ]);
+
+        $this->actingAs($owner)->get(route('pengajuan.ringkasan'))
+            ->assertRedirect(route('pengajuan.lokasi'))->assertSessionHasErrors('lokasi');
+        $this->get(route('pengajuan.lokasi'))
+            ->assertOk()->assertSee('desa/kelurahan ini tercatat sudah berlistrik');
+        $this->postJson(route('pengajuan.kirim'), ['draft_id' => $draft->id, 'pernyataan' => '1'])
+            ->assertUnprocessable()->assertJsonValidationErrors('lokasi');
+
+        $this->assertSame('draft', $draft->fresh()->status_terkini);
+        $this->assertSame('DRAFT-KOTA-UJI', $draft->fresh()->nomor_tiket);
+        $this->assertDatabaseMissing('riwayat_status_pengajuan', ['pengajuan_id' => $draft->id]);
+    }
+
+    public function test_submission_checks_current_electricity_condition_after_review(): void
+    {
+        [$owner, $draft] = $this->cityDraft();
+        DB::table('wilayah')->insert([
+            'kode_referensi' => '32.73.17.1005',
+            'kondisi_listrik' => 'belum_berlistrik',
+        ]);
+        $this->actingAs($owner)->get(route('pengajuan.ringkasan'))->assertOk();
+
+        DB::table('wilayah')->where('kode_referensi', '32.73.17.1005')
+            ->update(['kondisi_listrik' => 'sudah_berlistrik']);
+
+        $this->postJson(route('pengajuan.kirim'), ['draft_id' => $draft->id, 'pernyataan' => '1'])
+            ->assertUnprocessable()->assertJsonValidationErrors('lokasi');
+        $this->assertSame('draft', $draft->fresh()->status_terkini);
+        $this->assertDatabaseMissing('riwayat_status_pengajuan', ['pengajuan_id' => $draft->id]);
+    }
+
+    public function test_zero_recorded_households_without_confirmed_electricity_does_not_block_submission(): void
+    {
+        [$owner, $draft] = $this->cityDraft();
+        DB::table('wilayah')->insert([
+            'kode_referensi' => '32.73.17.1005',
+            'kondisi_listrik' => 'tidak_tercatat_kk_belum_berlistrik',
+            'jumlah_kk_terdampak' => 0,
+        ]);
+
+        $this->actingAs($owner)->post(route('pengajuan.kirim'), ['draft_id' => $draft->id, 'pernyataan' => '1'])
+            ->assertRedirect(route('pengajuan.terkirim', $draft));
+        $this->assertSame('diajukan', $draft->fresh()->status_terkini);
+    }
+
+    private function cityDraft(): array
+    {
+        $owner = $this->user();
+        $address = app(LocationCatalog::class)->address([
+            'kabupaten' => '3273',
+            'kecamatan' => 'Bojongloa Kidul',
+            'desa' => '32.73.17.1005',
+            'alamat' => 'Kampung Uji',
+        ]);
+        $draft = $this->pengajuan($owner, 'DRAFT-KOTA-UJI', 'draft', $address);
+        Storage::fake('r2');
+        $draft->bukti()->create([
+            'nama_file_asli' => 'bukti.png',
+            'path_file' => 'fixture-only/kota/bukti.png',
+            'mime_type' => 'image/png',
+            'ukuran_byte' => 1024,
+        ]);
+
+        return [$owner, $draft];
     }
 
     public function test_uploaded_photo_and_submission_receipt_still_work_before_opening_detail(): void

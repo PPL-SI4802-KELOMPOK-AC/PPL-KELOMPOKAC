@@ -140,7 +140,7 @@ trait PBI09DuskSupport
 
     private function createSchema(): void
     {
-        foreach (['riwayat_status_pengajuan', 'bukti_pengajuan', 'lokasi_pengajuan', 'pengajuan_plts', 'users'] as $table) {
+        foreach (['riwayat_status_pengajuan', 'bukti_pengajuan', 'lokasi_pengajuan', 'pengajuan_plts', 'wilayah', 'users'] as $table) {
             Schema::dropIfExists($table);
         }
 
@@ -154,6 +154,12 @@ trait PBI09DuskSupport
             $table->rememberToken();
             $table->timestamps();
         });
+        Schema::create('wilayah', function (Blueprint $table) {
+            $table->id();
+            $table->string('kode_referensi')->nullable();
+            $table->string('kondisi_listrik')->nullable();
+        });
+
         Schema::create('pengajuan_plts', function (Blueprint $table) {
             $table->id();
             $table->string('nomor_tiket', 100)->unique();

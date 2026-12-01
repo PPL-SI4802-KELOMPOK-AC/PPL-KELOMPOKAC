@@ -41,14 +41,30 @@ ringkasan dan pengiriman pengajuan, dijelaskan di [pengiriman-pengajuan.md](peng
 Form lokasi tetap tidak menambah field kebutuhan/identitas, aturan minimal dua
 foto, hapus foto, riwayat pengguna, notifikasi, atau perubahan status lanjutan.
 
-Pengujian backend terisolasi menggunakan SQLite dalam memori:
+## Menjalankan satu test case PBI-06 dengan Laravel Dusk
 
-```powershell
-php artisan test --filter=LokasiPengajuanTest
-npm run build
-npx playwright test --config=playwright.location.config.js
+Dari folder proyek, siapkan aset dengan `npm run build`. Dusk memerlukan Chrome
+dan ChromeDriver yang versinya cocok. Pada mesin pengembangan dengan Chrome
+terpasang, gunakan `php artisan dusk:chrome-driver --detect` jika driver belum
+tersedia. Tes ini memulai server Laravel dan memakai SQLite sementara sendiri.
+
+Untuk menjalankan **TC-PBI06-03 saja**:
+
+```sh
+php artisan dusk tests/Browser/PBI06/PBI06Test.php --filter=test_pbi06_tc03
 ```
 
-Suite ini membuat skema uji sendiri tanpa migrasi atau penulisan ke TiDB bersama.
-Suite browser menjalankan server terpisah pada port 8016 dengan database SQLite
-sementara dan akun uji, kemudian menghapus database uji setelah selesai.
+Ganti nilai `--filter` sesuai skenario berikut. Setiap filter memilih satu metode.
+
+| ID | Filter | Skenario |
+| --- | --- | --- |
+| TC-PBI06-01 | `test_pbi06_tc01` | Periksa kolom lokasi dan alamat wajib. |
+| TC-PBI06-02 | `test_pbi06_tc02` | Simpan, buka kembali, dan ubah draft tanpa koordinat. |
+| TC-PBI06-03 | `test_pbi06_tc03` | Pilih, simpan, dan hapus titik pada peta. |
+| TC-PBI06-04 | `test_pbi06_tc04` | Lanjut ke bukti, lalu kembali dan periksa lokasi yang tersimpan. |
+| TC-PBI06-05 | `test_pbi06_tc05` | Muat ulang daftar wilayah setelah permintaan pertama gagal. |
+| TC-PBI06-06 | `test_pbi06_tc06` | Isi lokasi ketika peta dasar gagal dimuat. |
+| TC-PBI06-07 | `test_pbi06_tc07` | Gunakan form pada layar 390 px dan 320 px. |
+
+Tambahkan `--browse` untuk menampilkan browser saat demo. Untuk menguji ketujuh
+kasus sekaligus, jalankan perintah yang sama tanpa `--filter`.
