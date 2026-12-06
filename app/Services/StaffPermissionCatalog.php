@@ -12,6 +12,10 @@ final class StaffPermissionCatalog
         'wilayah.create' => ['module' => 'Data wilayah', 'label' => 'Menambah wilayah', 'requires' => ['wilayah.view']],
         'wilayah.update' => ['module' => 'Data wilayah', 'label' => 'Memperbarui wilayah', 'requires' => ['wilayah.view']],
         'wilayah.delete' => ['module' => 'Data wilayah', 'label' => 'Menghapus wilayah', 'requires' => ['wilayah.view']],
+        'antrean.view' => ['module' => 'Antrean pemeriksaan', 'label' => 'Melihat antrean dan detail pengajuan', 'requires' => []],
+        'antrean.assign' => ['module' => 'Antrean pemeriksaan', 'label' => 'Menugaskan petugas pemeriksaan', 'requires' => ['antrean.view']],
+        'verifikasi.view' => ['module' => 'Hasil verifikasi', 'label' => 'Melihat pekerjaan verifikasi yang ditugaskan', 'requires' => []],
+        'verifikasi.manage' => ['module' => 'Hasil verifikasi', 'label' => 'Menyimpan dan memfinalkan hasil verifikasi', 'requires' => ['verifikasi.view']],
     ];
 
     public static function name(string $name): string

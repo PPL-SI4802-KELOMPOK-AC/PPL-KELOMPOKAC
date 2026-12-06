@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminArtikelController;
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\StaffAccessController;
 use App\Http\Middleware\RequireStaffPermission;
@@ -8,8 +9,11 @@ use App\Http\Controllers\AdminActivityController;
 use App\Http\Middleware\RequireAdmin;
 use App\Http\Controllers\BuktiPengajuanController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EdukasiController;
 use App\Http\Controllers\GovernmentDashboardController;
 use App\Http\Controllers\GovernmentDashboardViewController;
+use App\Http\Controllers\InspectionQueueController;
+use App\Http\Controllers\VerificationController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\LokasiPengajuanController;
 use App\Http\Controllers\PengajuanController;
@@ -18,12 +22,24 @@ use App\Http\Controllers\RiwayatPengajuanController;
 use App\Http\Controllers\WilayahController;
 use App\Http\Middleware\RequireMasyarakat;
 use App\Http\Middleware\RequirePemerintah;
+use App\Models\Artikel;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\LazyCollection;
 
 Route::prefix('admin')->name('admin.')->middleware(RequireAdmin::class)->group(function () {
     Route::get('/', fn () => redirect()->route('admin.dashboard'))->name('index');
     Route::get('/ringkasan', [AdminDashboardController::class, 'index'])->name('dashboard');
     Route::get('/aktivitas', [AdminActivityController::class, 'index'])->name('activities.index');
+    Route::get('/artikel', [AdminArtikelController::class, 'index'])->name('artikel.index');
+    Route::view('/artikel/tambah', 'admin.artikel.create')->name('artikel.create');
+    Route::get('/artikel/{artikel}/pratinjau', [AdminArtikelController::class, 'preview'])->name('artikel.preview');
+    Route::post('/artikel', [AdminArtikelController::class, 'store'])->name('artikel.store');
+    Route::get('/artikel/{artikel}/edit', [AdminArtikelController::class, 'edit'])->name('artikel.edit');
+    Route::patch('/artikel/{artikel}', [AdminArtikelController::class, 'update'])->name('artikel.update');
+    Route::patch('/artikel/{artikel}/terbitkan', [AdminArtikelController::class, 'publish'])->name('artikel.publish');
+    Route::patch('/artikel/{artikel}/tarik', [AdminArtikelController::class, 'unpublish'])->name('artikel.unpublish');
+    Route::delete('/artikel/{artikel}', [AdminArtikelController::class, 'destroy'])->name('artikel.destroy');
     Route::get('/pengguna', [AdminUserController::class, 'index'])->name('users.index');
     Route::get('/pengguna/tambah', [AdminUserController::class, 'create'])->name('users.create');
     Route::post('/pengguna', [AdminUserController::class, 'store'])->middleware('throttle:admin-users')->name('users.store');
@@ -46,7 +62,20 @@ Route::prefix('admin')->name('admin.')->middleware(RequireAdmin::class)->group(f
 });
 
 Route::get('/', function () {
-    return view('welcome');
+    $artikelTerbaru = LazyCollection::make(static function () {
+        try {
+            yield from Artikel::query()
+                ->where('status', 'terbit')
+                ->latest('waktu_terbit')
+                ->latest('id')
+                ->limit(3)
+                ->get(['judul', 'slug', 'ringkasan', 'waktu_terbit']);
+        } catch (QueryException $exception) {
+            report($exception);
+        }
+    })->remember();
+
+    return view('welcome', ['artikelTerbaru' => $artikelTerbaru]);
 })->name('home');
 Route::get('/dashboard/data', [DashboardController::class, 'data'])->middleware('throttle:dashboard-data')->name('dashboard.data');
 
@@ -69,6 +98,23 @@ Route::prefix('pemerintah/dashboard')->name('pemerintah.dashboard')->middleware(
 
 Route::view('/peta-wilayah', 'wilayah.map')->name('wilayah.map');
 Route::get('/peta-wilayah/data', [RegionMapController::class, 'data'])->middleware('throttle:map-data')->name('wilayah.map.data');
+Route::get('/edukasi', [EdukasiController::class, 'index'])->name('edukasi.index');
+Route::get('/edukasi/{slug}', [EdukasiController::class, 'show'])->name('edukasi.show');
+
+Route::prefix('pemerintah/antrean-pemeriksaan')->name('pemerintah.antrean.')->middleware(RequirePemerintah::class)->group(function () {
+    Route::get('/', [InspectionQueueController::class, 'index'])->middleware(RequireStaffPermission::class.':antrean.view')->name('index');
+    Route::get('/{pengajuan}', [InspectionQueueController::class, 'show'])->middleware(RequireStaffPermission::class.':antrean.view')->whereNumber('pengajuan')->name('show');
+    Route::put('/{pengajuan}/penugasan', [InspectionQueueController::class, 'assign'])->middleware(RequireStaffPermission::class.':antrean.assign')->whereNumber('pengajuan')->name('assign');
+    Route::delete('/{pengajuan}/penugasan', [InspectionQueueController::class, 'release'])->middleware(RequireStaffPermission::class.':antrean.assign')->whereNumber('pengajuan')->name('release');
+});
+
+Route::prefix('pemerintah/verifikasi')->name('pemerintah.verifikasi.')->middleware(RequirePemerintah::class)->group(function () {
+    Route::get('/', [VerificationController::class, 'index'])->middleware(RequireStaffPermission::class.':verifikasi.view')->name('index');
+    Route::get('/{pengajuan}', [VerificationController::class, 'show'])->middleware(RequireStaffPermission::class.':verifikasi.view')->whereNumber('pengajuan')->name('show');
+    Route::get('/{pengajuan}/bukti/{bukti}', [VerificationController::class, 'evidence'])->middleware(RequireStaffPermission::class.':verifikasi.view')->whereNumber('pengajuan')->whereNumber('bukti')->name('evidence');
+    Route::put('/{pengajuan}/draf', [VerificationController::class, 'save'])->middleware(RequireStaffPermission::class.':verifikasi.manage')->whereNumber('pengajuan')->name('save');
+    Route::put('/{pengajuan}/finalisasi', [VerificationController::class, 'finalize'])->middleware(RequireStaffPermission::class.':verifikasi.manage')->whereNumber('pengajuan')->name('finalize');
+});
 
 Route::get('/login', [LoginController::class, 'create'])->name('login');
 Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login')->name('login.store');

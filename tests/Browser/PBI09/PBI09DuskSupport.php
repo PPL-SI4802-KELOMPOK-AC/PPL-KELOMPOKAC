@@ -157,7 +157,9 @@ trait PBI09DuskSupport
         Schema::create('wilayah', function (Blueprint $table) {
             $table->id();
             $table->string('kode_referensi')->nullable();
+            $table->string('kondisi_listrik')->nullable();
         });
+
         Schema::create('pengajuan_plts', function (Blueprint $table) {
             $table->id();
             $table->string('nomor_tiket', 100)->unique();

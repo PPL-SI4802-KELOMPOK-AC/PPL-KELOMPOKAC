@@ -27,6 +27,13 @@ Kegagalan salah satu penulisan membatalkan seluruh transaksi.
 
 ## Batas cakupan dan data
 
+Ringkasan dan pengiriman mencocokkan kode desa/kelurahan dari alamat tersimpan
+dengan `wilayah.kode_referensi`. Pengajuan ditolak bila `kondisi_listrik` tercatat
+`sudah_berlistrik`. Data wilayah yang belum terisi dan jumlah KK tercatat nol
+tidak dianggap sebagai konfirmasi bahwa wilayah sudah berlistrik. Server membaca
+ulang kondisi saat pengiriman. Jika ditolak, pengajuan tetap berupa draft dan
+riwayat pengiriman tidak dibuat.
+
 Tidak ada perubahan skema atau migrasi pada TiDB bersama. Implementasi menampilkan
 data nyata yang sudah didukung aplikasi. Jumlah rumah tangga, jarak jaringan,
 uraian kondisi tambahan, dan nomor telepon pada mockup tidak ditambahkan karena

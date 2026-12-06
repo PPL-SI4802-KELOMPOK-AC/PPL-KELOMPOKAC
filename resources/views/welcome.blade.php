@@ -65,6 +65,33 @@
     </section>
     <div class="dashboard-load-status" role="status" aria-live="polite"><span data-dashboard-status>Memuat ringkasan dari database…</span><button class="button" type="button" data-dashboard-retry hidden>Coba lagi ringkasan</button></div>
 
+    <section class="panel" aria-labelledby="artikel-terbaru-title">
+        <div class="home-section-heading">
+            <h2 id="artikel-terbaru-title">Artikel Edukasi Terbaru</h2>
+            <a class="button" href="{{ route('edukasi.index') }}">Lihat Semua Artikel</a>
+        </div>
+
+        @forelse($artikelTerbaru ?? [] as $item)
+            <article class="panel-heading">
+                <div>
+                    <h3>{{ $item->judul }}</h3>
+                    @if(filled($item->ringkasan))
+                        <p>{{ $item->ringkasan }}</p>
+                    @endif
+                    @if($item->waktu_terbit)
+                        <p>Diterbitkan <time datetime="{{ $item->waktu_terbit->toDateString() }}">{{ $item->waktu_terbit->locale('id')->translatedFormat('d M Y') }}</time></p>
+                    @endif
+                </div>
+                <a class="button" href="{{ route('edukasi.show', ['slug' => $item->slug]) }}"
+                    aria-label="Baca artikel {{ $item->judul }}">Baca Artikel</a>
+            </article>
+        @empty
+            <div class="panel-heading">
+                <p>Belum ada artikel edukasi yang tersedia.</p>
+            </div>
+        @endforelse
+    </section>
+
     <section class="home-chart panel" aria-labelledby="condition-chart-title" data-chart-state="loading">
         <div class="home-section-heading"><div><p class="section-kicker">GAMBARAN DATA</p><h2 id="condition-chart-title">Sebaran KK Belum Berlistrik</h2><p>Jumlah wilayah berdasarkan catatan KK belum berlistrik. Grafik menghitung wilayah, bukan jumlah KK.</p></div><button class="button" type="button" data-chart-reset disabled>Reset sorotan <span aria-hidden="true">↺</span></button></div>
         <div class="chart-placeholder" data-chart-placeholder>Menyiapkan visualisasi…</div>
