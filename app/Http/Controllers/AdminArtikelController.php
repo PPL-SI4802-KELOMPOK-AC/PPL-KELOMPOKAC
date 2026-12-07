@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Artikel;
+use App\Models\KategoriEdukasi;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,6 +20,7 @@ class AdminArtikelController extends Controller
     public function index(): View
     {
         $artikel = Artikel::query()
+            ->with('kategori:id,nama')
             ->latest('created_at')
             ->latest('id')
             ->paginate(10)
@@ -27,9 +31,14 @@ class AdminArtikelController extends Controller
 
     public function preview(Artikel $artikel): View
     {
-        $artikel->loadMissing('penulis');
+        $artikel->loadMissing(['penulis', 'kategori:id,nama']);
 
         return view('admin.artikel.preview', ['artikel' => $artikel]);
+    }
+
+    public function create(): View
+    {
+        return view('admin.artikel.create', ['daftarKategori' => $this->daftarKategori()]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -47,11 +56,13 @@ class AdminArtikelController extends Controller
             'slug.unique' => $pesanSlugDuplikat,
         ])->validate();
 
+        $kategoriId = $this->validateKategori($request)['kategori_id'] ?? null;
         $artikel = new Artikel($input + ['slug' => $slug]);
+        $artikel->kategori_id = $kategoriId === null ? null : (int) $kategoriId;
         $artikel->penulis()->associate($request->user());
 
         try {
-            $artikel->save();
+            $this->saveArtikel($artikel, $kategoriId);
         } catch (UniqueConstraintViolationException $exception) {
             if (! Str::contains($exception->getPrevious()->getMessage(), [
                 'artikel_slug_unique',
@@ -68,7 +79,10 @@ class AdminArtikelController extends Controller
 
     public function edit(Artikel $artikel): View
     {
-        return view('admin.artikel.edit', ['artikel' => $artikel]);
+        return view('admin.artikel.edit', [
+            'artikel' => $artikel,
+            'daftarKategori' => $this->daftarKategori(),
+        ]);
     }
 
     public function update(Request $request, Artikel $artikel): RedirectResponse
@@ -79,7 +93,15 @@ class AdminArtikelController extends Controller
             $input['ringkasan'] = null;
         }
 
-        $artikel->update($input);
+        $kategoriValid = $this->validateKategori($request);
+
+        $artikel->fill($input);
+        $kategoriId = $kategoriValid['kategori_id'] ?? null;
+        if (array_key_exists('kategori_id', $kategoriValid)) {
+            $artikel->kategori_id = $kategoriId === null ? null : (int) $kategoriId;
+        }
+
+        $this->saveArtikel($artikel, $kategoriId);
 
         return back()->with('notice', 'Perubahan artikel berhasil disimpan.');
     }
@@ -133,6 +155,62 @@ class AdminArtikelController extends Controller
             : 'Draf tidak dapat dihapus. Hanya draf yang belum pernah terbit dan masih tersedia yang bisa dihapus.';
 
         return redirect()->route('admin.artikel.index')->with('notice', $notice);
+    }
+
+    private function daftarKategori(): Collection
+    {
+        return KategoriEdukasi::query()
+            ->orderBy('nama')
+            ->orderBy('id')
+            ->get(['id', 'nama']);
+    }
+
+    private function validateKategori(Request $request): array
+    {
+        $kategoriInput = $request->only('kategori_id');
+        $kategoriId = $kategoriInput['kategori_id'] ?? null;
+        if (is_string($kategoriId) && trim($kategoriId) === '') {
+            $kategoriInput['kategori_id'] = null;
+        }
+
+        return Validator::make($kategoriInput, [
+            'kategori_id' => [
+                'bail', 'sometimes', 'nullable',
+                is_string($kategoriId) ? 'integer' : 'integer:strict',
+                Rule::exists(KategoriEdukasi::class, 'id'),
+            ],
+        ])->validate();
+    }
+
+    private function saveArtikel(Artikel $artikel, int|string|null $kategoriId): void
+    {
+        try {
+            $artikel->save();
+        } catch (QueryException $exception) {
+            if ($kategoriId === null || ! $artikel->isDirty('kategori_id')) {
+                throw $exception;
+            }
+
+            $message = $exception->getPrevious()?->getMessage() ?? '';
+            $kategoriTidakTersedia = match ($artikel->getConnection()->getDriverName()) {
+                'mysql', 'mariadb' => (int) ($exception->errorInfo[1] ?? 0) === 1452
+                    && str_contains($message, 'CONSTRAINT `artikel_kategori_id_foreign`'),
+                // SQLite tidak menyebutkan nama foreign key pada pesan error.
+                'sqlite' => (
+                    ($exception->errorInfo[0] ?? null) === '23000'
+                    || (($exception->errorInfo[0] ?? null) === 'HY000' && (int) ($exception->errorInfo[1] ?? 0) === 787)
+                )
+                    && str_ends_with($message, 'FOREIGN KEY constraint failed')
+                    && ! KategoriEdukasi::query()->useWritePdo()->whereKey($kategoriId)->exists(),
+                default => false,
+            };
+
+            if (! $kategoriTidakTersedia) {
+                throw $exception;
+            }
+
+            throw ValidationException::withMessages(['kategori_id' => 'Kategori yang dipilih sudah tidak tersedia.']);
+        }
     }
 
     private function validateContent(Request $request): array

@@ -23,6 +23,7 @@
             <thead role="rowgroup">
                 <tr role="row">
                     <th scope="col">Judul</th>
+                    <th scope="col">Kategori</th>
                     <th scope="col">Status</th>
                     <th scope="col">Aksi</th>
                 </tr>
@@ -31,6 +32,7 @@
                 @forelse($artikel as $item)
                     <tr role="row">
                         <th scope="row" role="rowheader">{{ $item->judul }}</th>
+                        <td role="cell" data-label="Kategori">{{ $item->kategori?->nama ?? 'Tanpa kategori' }}</td>
                         <td role="cell" data-label="Status">
                             <span @class(['admin-access', 'is-inactive' => $item->status !== 'terbit'])>
                                 <span aria-hidden="true"></span>
@@ -61,7 +63,7 @@
                     </tr>
                 @empty
                     <tr role="row" class="admin-empty-row">
-                        <td role="cell" colspan="3" class="admin-empty">Belum ada artikel edukasi.</td>
+                        <td role="cell" colspan="4" class="admin-empty">Belum ada artikel edukasi.</td>
                     </tr>
                 @endforelse
             </tbody>
