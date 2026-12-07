@@ -122,11 +122,12 @@ class StaffAccessTest extends TestCase
     public function test_tc_24_09_invalid_names_permissions_dependencies_and_confirmation_are_rejected(): void
     {
         $this->accessProfile();
+        $permissionCodes = DB::table('staff_permissions')->orderBy('code')->pluck('code')->all();
         foreach ([['name' => ''], ['name' => ' petugas   VERIFIKASI '], ['permissions' => ['admin.users.delete']], ['permissions' => ['wilayah.delete']], ['confirmed' => 0]] as $extra) {
             $this->postJson('/admin/hak-akses', $this->profileInput(null, $extra))->assertUnprocessable();
         }
         $this->assertSame(2, StaffAccessProfile::count());
-        $this->assertSame(5, DB::table('staff_permissions')->count());
+        $this->assertSame($permissionCodes, DB::table('staff_permissions')->orderBy('code')->pluck('code')->all());
     }
 
     public function test_tc_24_10_wrong_role_inactive_staff_and_inactive_profile_are_rejected(): void
