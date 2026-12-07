@@ -13,6 +13,7 @@ use App\Http\Controllers\EdukasiController;
 use App\Http\Controllers\GovernmentDashboardController;
 use App\Http\Controllers\GovernmentDashboardViewController;
 use App\Http\Controllers\InspectionQueueController;
+use App\Http\Controllers\VerificationController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\LokasiPengajuanController;
 use App\Http\Controllers\PengajuanController;
@@ -106,14 +107,6 @@ Route::prefix('pemerintah/antrean-pemeriksaan')->name('pemerintah.antrean.')->mi
     Route::put('/{pengajuan}/penugasan', [InspectionQueueController::class, 'assign'])->middleware(RequireStaffPermission::class.':antrean.assign')->whereNumber('pengajuan')->name('assign');
     Route::delete('/{pengajuan}/penugasan', [InspectionQueueController::class, 'release'])->middleware(RequireStaffPermission::class.':antrean.assign')->whereNumber('pengajuan')->name('release');
 });
-
-Route::prefix('pemerintah/tindak-lanjut')->name('pemerintah.tindak-lanjut.')
-    ->middleware([RequirePemerintah::class, RequireStaffPermission::class.':'.\App\Services\StaffPermissionCatalog::FOLLOW_UP])
-    ->controller(\App\Http\Controllers\PengajuanFollowUpController::class)->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::get('/{pengajuan}', 'show')->whereNumber('pengajuan')->name('show');
-        Route::post('/{pengajuan}', 'store')->whereNumber('pengajuan')->name('store');
-    });
 
 Route::get('/login', [LoginController::class, 'create'])->name('login');
 Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login')->name('login.store');

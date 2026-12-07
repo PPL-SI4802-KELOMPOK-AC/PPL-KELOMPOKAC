@@ -17,6 +17,7 @@
                     @can('staff.permission', 'dashboard.view')<a href="{{ route('pemerintah.dashboard') }}">Dashboard</a>@endcan
                     @can('staff.permission', 'wilayah.view')<a href="{{ route('wilayah.index') }}">Data wilayah</a>@endcan
                     @can('staff.permission', 'antrean.view')<a href="{{ route('pemerintah.antrean.index') }}">Antrean pemeriksaan</a>@endcan
+                    @can('staff.permission', 'verifikasi.view')<a href="{{ route('pemerintah.verifikasi.index') }}">Pekerjaan verifikasi</a>@endcan
                 @endif
                 @if(auth()->user()?->role === 'admin')
                     <a href="{{ route('admin.dashboard') }}">Administrasi</a>

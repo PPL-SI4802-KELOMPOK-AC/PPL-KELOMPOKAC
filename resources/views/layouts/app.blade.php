@@ -38,6 +38,9 @@
             @can('staff.permission', \App\Services\StaffPermissionCatalog::FOLLOW_UP)
                 <a href="{{ route('pemerintah.tindak-lanjut.index') }}" @if(request()->routeIs('pemerintah.tindak-lanjut.*')) aria-current="page" @endif>Tindak lanjut</a>
             @endcan
+            @can('staff.permission', 'verifikasi.view')
+                <a href="{{ route('pemerintah.verifikasi.index') }}" @if(request()->routeIs('pemerintah.verifikasi.*')) aria-current="page" @endif><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/><path d="M21 12a9 9 0 1 1-2.64-6.36"/></svg>Pekerjaan verifikasi</a>
+            @endcan
             <a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Beranda</a>
             <a href="{{ route('wilayah.map') }}" @if(request()->routeIs('wilayah.map')) aria-current="page" @endif><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2Zm6-2v16m6-14v16"/></svg>Peta Wilayah</a>
         </nav>

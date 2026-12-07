@@ -18,6 +18,8 @@ final class StaffPermissionCatalog
         'antrean.view' => ['module' => 'Antrean pemeriksaan', 'label' => 'Melihat antrean dan detail pengajuan', 'requires' => []],
         'antrean.assign' => ['module' => 'Antrean pemeriksaan', 'label' => 'Menugaskan petugas pemeriksaan', 'requires' => ['antrean.view']],
         self::FOLLOW_UP => ['module' => 'Tindak lanjut', 'label' => 'Menindaklanjuti pengajuan yang ditugaskan', 'requires' => []],
+        'verifikasi.view' => ['module' => 'Hasil verifikasi', 'label' => 'Melihat pekerjaan verifikasi yang ditugaskan', 'requires' => []],
+        'verifikasi.manage' => ['module' => 'Hasil verifikasi', 'label' => 'Menyimpan dan memfinalkan hasil verifikasi', 'requires' => ['verifikasi.view']],
     ];
 
     public static function name(string $name): string

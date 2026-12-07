@@ -29,7 +29,8 @@ return Application::configure(basePath: dirname(__DIR__))
                     ], 503)->header('Cache-Control', 'private, no-store');
                 }
             }
-            if ($request->is('pemerintah/wilayah*', 'pemerintah/dashboard*', 'pengajuan/lokasi*', 'login', 'admin', 'admin/*')) {
+            if ($request->is('pemerintah/wilayah*', 'pemerintah/dashboard*', 'pemerintah/antrean-pemeriksaan*',
+                'pemerintah/verifikasi*', 'pengajuan/lokasi*', 'pengajuan/riwayat*', 'login', 'admin', 'admin/*')) {
                 $message = 'Database belum dapat diakses. Periksa layanan MySQL dan konfigurasi koneksi, lalu coba kembali.';
 
                 return $request->expectsJson()
