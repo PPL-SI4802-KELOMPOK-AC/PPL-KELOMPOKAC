@@ -1,0 +1,24 @@
+<?php
+
+namespace Tests\Browser\PBI18;
+
+use Laravel\Dusk\Browser;
+
+final class TC1802Test extends PBI18TestCase
+{
+    public function test_tc_18_02_lists_newest_and_links_correct_submission(): void
+    {
+        $older = $this->submission();
+        $newer = $this->submission();
+        event($this->transitionEvent($older));
+        event($this->transitionEvent($newer, next: 'ditolak', at: '2026-12-01 10:00:00'));
+
+        $this->browse(function (Browser $browser) use ($newer) {
+            $this->inbox($browser)->assertSeeIn('@entri-notifikasi', 'PLTS-UJI-2 · Ditolak')
+                ->assertSeeLink('PLTS-UJI-1 · Diverifikasi')->clickLink('PLTS-UJI-2 · Ditolak')
+                ->assertSee('Detail Notifikasi')->assertSee('01/12/2026 10:00')
+                ->assertSee('Ditolak')->clickLink('Lihat Pengajuan')
+                ->assertPathIs('/pengajuan/riwayat/'.$newer)->assertSee('PLTS-UJI-2');
+        });
+    }
+}

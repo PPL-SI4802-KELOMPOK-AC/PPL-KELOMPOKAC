@@ -13,6 +13,7 @@
                 <a href="{{ route('pengajuan.riwayat') }}"
                     @if(request()->routeIs('pengajuan.riwayat')) aria-current="page"
                     @elseif(request()->routeIs('pengajuan.riwayat.*')) aria-current="location" @endif>Riwayat</a>
+                <a href="{{ route('notifikasi.index') }}" @if(request()->routeIs('notifikasi.*')) aria-current="page" @endif>Kotak Masuk</a>
                 @elseif(auth()->user()?->role === 'pemerintah')
                     @can('staff.permission', 'dashboard.view')<a href="{{ route('pemerintah.dashboard') }}">Dashboard</a>@endcan
                     @can('staff.permission', 'wilayah.view')<a href="{{ route('wilayah.index') }}">Data wilayah</a>@endcan
