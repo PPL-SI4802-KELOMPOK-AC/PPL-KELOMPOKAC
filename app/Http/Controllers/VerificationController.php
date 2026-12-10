@@ -33,7 +33,10 @@ class VerificationController extends Controller
     {
         [$submission, $assignment] = $this->assignedSubmission($request, $pengajuan);
         $submission->load(['user', 'lokasi', 'bukti']);
-        $result = DB::table('verification_results')->where('pengajuan_id', $submission->id)->first();
+        $result = DB::table('verification_results as vr')
+            ->leftJoin('users as finalizer', 'finalizer.id', '=', 'vr.finalized_by')
+            ->where('vr.pengajuan_id', $submission->id)
+            ->first(['vr.*', 'finalizer.name as finalizer_name']);
         $canManage = app(StaffAccess::class)->allows($request->user(), 'verifikasi.manage');
         $mapPoint = $mapPoints->forSubmission($submission);
 
@@ -92,6 +95,22 @@ class VerificationController extends Controller
         return redirect()->route('pemerintah.verifikasi.show', $pengajuan)->with('status', 'Draf hasil verifikasi berhasil disimpan.');
     }
 
+    public function deleteDraft(Request $request, int $pengajuan)
+    {
+        [$submission] = $this->assignedSubmission($request, $pengajuan);
+        DB::transaction(function () use ($request, $submission) {
+            $locked = PengajuanPlts::whereKey($submission->id)->lockForUpdate()->firstOrFail();
+            $this->assertWorkAllowed($request, $locked->id, $locked->status_terkini);
+            $result = DB::table('verification_results')->where('pengajuan_id', $locked->id);
+            if ($result->lockForUpdate()->first()?->is_final) {
+                throw ValidationException::withMessages(['result' => 'Hasil sudah final dan tidak dapat dihapus.']);
+            }
+            $result->delete();
+        });
+
+        return redirect()->route('pemerintah.verifikasi.show', $pengajuan)->with('status', 'Draf hasil verifikasi berhasil dihapus.');
+    }
+
     public function finalize(Request $request, int $pengajuan)
     {
         [$submission] = $this->assignedSubmission($request, $pengajuan);
@@ -117,12 +136,9 @@ class VerificationController extends Controller
                 'is_final' => true, 'saved_by' => $request->user()->id, 'saved_at' => $now,
                 'finalized_by' => $request->user()->id, 'finalized_at' => $now, 'updated_at' => $now, 'created_at' => $now,
             ]);
-            $locked->status_terkini = $input['outcome'] === 'layak' ? 'diverifikasi' : 'ditolak';
-            $locked->status_diperbarui_pada = $now;
-            $locked->save();
             DB::table('riwayat_status_pengajuan')->insert([
                 'pengajuan_id' => $locked->id, 'diubah_oleh' => $request->user()->id,
-                'status_sebelumnya' => $locked->getOriginal('status_terkini'), 'status_baru' => $locked->status_terkini,
+                'status_sebelumnya' => $locked->status_terkini, 'status_baru' => $locked->status_terkini,
                 'jenis_tindakan' => 'hasil_verifikasi', 'hasil_verifikasi' => $input['outcome'],
                 'catatan' => $input['reason'] ?? null, 'created_at' => $now,
             ]);

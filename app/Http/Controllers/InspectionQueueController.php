@@ -26,9 +26,11 @@ class InspectionQueueController extends Controller
             'staff_id' => filter_var($request->query('staff_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: '',
         ];
 
-        $queue = PengajuanPlts::query()->with(['user', 'lokasi'])
+        $pending = PengajuanPlts::query()->whereIn('status_terkini', self::QUEUE_STATUSES)
+            ->whereNotIn('pengajuan_plts.id', DB::table('verification_results')->where('is_final', true)->select('pengajuan_id'));
+        $queue = (clone $pending)->with(['user', 'lokasi'])
             ->leftJoin('inspection_assignments as ia', 'ia.pengajuan_id', '=', 'pengajuan_plts.id')
-            ->select('pengajuan_plts.*')->whereIn('status_terkini', self::QUEUE_STATUSES);
+            ->select('pengajuan_plts.*');
 
         if ($filters['q'] !== '') {
             $pattern = '%'.strtr(mb_strtolower($filters['q']), ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
@@ -56,7 +58,7 @@ class InspectionQueueController extends Controller
         $selectedId = filter_var($request->query('pengajuan'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $selected = $pengajuans->getCollection()->firstWhere('id', $selectedId);
         if (! $selected && $selectedId) {
-            $selected = PengajuanPlts::with(['user', 'lokasi'])->whereIn('status_terkini', self::QUEUE_STATUSES)->find($selectedId);
+            $selected = (clone $pending)->with(['user', 'lokasi'])->find($selectedId);
         }
         $selected ??= $pengajuans->first();
         $selectedOnPage = $selected && $pengajuans->getCollection()->contains('id', $selected->id);
@@ -68,8 +70,7 @@ class InspectionQueueController extends Controller
             ->whereIn('ia.pengajuan_id', $ids)->get(['ia.id', 'ia.pengajuan_id', 'ia.staff_id', 'ia.initial_note', 'u.name as staff_name'])->keyBy('pengajuan_id');
 
         $filterStaff = User::query()->whereIn('id', DB::table('inspection_assignments as ia')
-            ->join('pengajuan_plts as p', 'p.id', '=', 'ia.pengajuan_id')
-            ->whereIn('p.status_terkini', self::QUEUE_STATUSES)->select('ia.staff_id'))
+            ->whereIn('ia.pengajuan_id', $pending->select('pengajuan_plts.id'))->select('ia.staff_id'))
             ->orderBy('name')->orderBy('id')->get(['id', 'name']);
 
         $selectedAssignment = $assignments[$selected?->id] ?? null;
@@ -100,7 +101,8 @@ class InspectionQueueController extends Controller
         } else {
             $pengajuan->loadCount('bukti');
         }
-        $canChange = in_array($pengajuan->status_terkini, self::QUEUE_STATUSES, true);
+        $canChange = in_array($pengajuan->status_terkini, self::QUEUE_STATUSES, true)
+            && ! $this->hasFinalVerification($pengajuan);
         $canManageAssignment = $canChange && $request->user()->can('staff.permission', 'antrean.assign');
         $staff = $canManageAssignment ? $this->assignableStaff() : collect();
 
@@ -164,7 +166,7 @@ class InspectionQueueController extends Controller
         try {
             DB::transaction(function () use ($pengajuan) {
                 $locked = PengajuanPlts::whereKey($pengajuan->id)->lockForUpdate()->firstOrFail();
-                if ($locked->status_terkini === 'diverifikasi' || in_array($locked->status_terkini, ['diproses', 'selesai', 'ditolak'], true)) {
+                if (in_array($locked->status_terkini, ['diverifikasi', 'diproses', 'selesai', 'ditolak'], true) || $this->hasFinalVerification($locked)) {
                     throw ValidationException::withMessages(['assignment' => 'Penugasan tidak dapat dilepas setelah verifikasi final.']);
                 }
                 DB::table('inspection_assignments')->where('pengajuan_id', $locked->id)->delete();
@@ -201,9 +203,14 @@ class InspectionQueueController extends Controller
 
     private function ensureQueueable(PengajuanPlts $pengajuan): void
     {
-        if (! in_array($pengajuan->status_terkini, self::QUEUE_STATUSES, true)) {
+        if (! in_array($pengajuan->status_terkini, self::QUEUE_STATUSES, true) || $this->hasFinalVerification($pengajuan)) {
             throw ValidationException::withMessages(['assignment' => 'Hanya pengajuan yang menunggu pemeriksaan yang dapat ditugaskan.']);
         }
+    }
+
+    private function hasFinalVerification(PengajuanPlts $pengajuan): bool
+    {
+        return DB::table('verification_results')->where('pengajuan_id', $pengajuan->id)->where('is_final', true)->exists();
     }
 
     private function canOpenVerification(Request $request, ?object $assignment): bool

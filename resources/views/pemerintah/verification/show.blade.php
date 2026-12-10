@@ -52,6 +52,7 @@
                 <div class="inspection-card__body">
                     <dl class="inspection-facts">
                         <div><dt>Alasan</dt><dd class="inspection-note">{{ $result->reason ?: 'Tidak ada alasan.' }}</dd></div>
+                        <div><dt>Verifikator</dt><dd>{{ $result->finalizer_name ?? 'Tidak tersedia' }}</dd></div>
                         <div>
                             <dt>Difinalkan pada</dt>
                             <dd>{{ \Illuminate\Support\Carbon::parse($result->finalized_at)->locale('id')->translatedFormat('d M Y, H:i') }}</dd>
@@ -68,7 +69,8 @@
                     @endif
                 </div>
                 <div class="inspection-card__body">
-                    <form class="inspection-form" method="POST" action="{{ route('pemerintah.verifikasi.save', $submission->id) }}">
+                    <form class="inspection-form" method="POST" action="{{ route('pemerintah.verifikasi.save', $submission->id) }}"
+                        onsubmit="return !event.submitter?.hasAttribute('formaction') || window.confirm('Finalkan hasil verifikasi? Hasil final tidak dapat diubah.')">
                         @csrf
                         @method('PUT')
                         <div class="inspection-field">
@@ -90,8 +92,18 @@
                         <div class="inspection-actions">
                             <button class="button" type="submit">Simpan draf</button>
                             <button class="button inspection-primary" type="submit" formaction="{{ route('pemerintah.verifikasi.finalize', $submission->id) }}" formmethod="POST">Finalkan hasil</button>
+                            @if($result)
+                                <button class="button inspection-danger" type="submit" form="delete-verification-draft">Hapus draf</button>
+                            @endif
                         </div>
                     </form>
+                    @if($result)
+                        <form id="delete-verification-draft" method="POST" action="{{ route('pemerintah.verifikasi.draft.delete', $submission->id) }}"
+                            onsubmit="return window.confirm('Hapus draf hasil verifikasi ini?')">
+                            @csrf
+                            @method('DELETE')
+                        </form>
+                    @endif
                 </div>
             </section>
         @endif
