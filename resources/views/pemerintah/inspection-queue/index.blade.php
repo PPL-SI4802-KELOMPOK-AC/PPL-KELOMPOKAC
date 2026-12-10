@@ -4,6 +4,9 @@
 @section('breadcrumb', 'Antrean pemeriksaan')
 @section('content')
     <header class="page-heading"><p class="eyebrow">OPERASIONAL PEMERINTAH</p><h1>Antrean pemeriksaan</h1><p>Pengajuan yang menunggu pemeriksaan dan petugas penanggung jawabnya.</p></header>
+    @can('staff.permission', \App\Services\StaffPermissionCatalog::FOLLOW_UP)
+        <p><a class="button" href="{{ route('pemerintah.tindak-lanjut.index') }}">Daftar tindak lanjut</a></p>
+    @endcan
     @if(session('status'))<div class="notice notice--success" role="status">{{ session('status') }}</div>@endif
     @if($pengajuans->isEmpty())
         <section class="panel" style="padding:2rem"><h2>Antrean masih kosong</h2><p>Belum ada pengajuan yang perlu ditugaskan.</p></section>

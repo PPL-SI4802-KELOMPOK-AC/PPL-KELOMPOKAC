@@ -20,6 +20,8 @@ use App\Http\Controllers\PengajuanController;
 use App\Http\Controllers\RegionMapController;
 use App\Http\Controllers\RiwayatPengajuanController;
 use App\Http\Controllers\WilayahController;
+use App\Http\Controllers\ProgresElektrifikasiController;
+use App\Http\Controllers\LaporanElektrifikasiController;
 use App\Http\Middleware\RequireMasyarakat;
 use App\Http\Middleware\RequirePemerintah;
 use App\Models\Artikel;
@@ -108,17 +110,17 @@ Route::prefix('pemerintah/antrean-pemeriksaan')->name('pemerintah.antrean.')->mi
     Route::delete('/{pengajuan}/penugasan', [InspectionQueueController::class, 'release'])->middleware(RequireStaffPermission::class.':antrean.assign')->whereNumber('pengajuan')->name('release');
 });
 
-Route::prefix('pemerintah/verifikasi')->name('pemerintah.verifikasi.')->middleware(RequirePemerintah::class)->group(function () {
-    Route::get('/', [VerificationController::class, 'index'])->middleware(RequireStaffPermission::class.':verifikasi.view')->name('index');
-    Route::get('/{pengajuan}', [VerificationController::class, 'show'])->middleware(RequireStaffPermission::class.':verifikasi.view')->whereNumber('pengajuan')->name('show');
-    Route::get('/{pengajuan}/bukti/{bukti}', [VerificationController::class, 'evidence'])->middleware(RequireStaffPermission::class.':verifikasi.view')->whereNumber('pengajuan')->whereNumber('bukti')->name('evidence');
-    Route::put('/{pengajuan}/draf', [VerificationController::class, 'save'])->middleware(RequireStaffPermission::class.':verifikasi.manage')->whereNumber('pengajuan')->name('save');
-    Route::put('/{pengajuan}/finalisasi', [VerificationController::class, 'finalize'])->middleware(RequireStaffPermission::class.':verifikasi.manage')->whereNumber('pengajuan')->name('finalize');
-});
-
 Route::get('/login', [LoginController::class, 'create'])->name('login');
 Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login')->name('login.store');
 Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
+
+Route::prefix('notifikasi')->name('notifikasi.')->middleware(RequireMasyarakat::class)
+    ->controller(\App\Http\Controllers\NotifikasiStatusController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{notifikasi}', 'show')->whereNumber('notifikasi')->name('show');
+        Route::patch('/{notifikasi}/dibaca', 'markRead')->whereNumber('notifikasi')->name('read');
+        Route::delete('/{notifikasi}', 'destroy')->whereNumber('notifikasi')->name('destroy');
+    });
 
 Route::get('/pengajuan/riwayat', [RiwayatPengajuanController::class, 'index'])
     ->middleware(RequireMasyarakat::class)->name('pengajuan.riwayat');
@@ -144,4 +146,27 @@ Route::prefix('pemerintah/wilayah')->name('wilayah.')->middleware(RequirePemerin
     Route::get('/{wilayah}', [WilayahController::class, 'show'])->middleware(RequireStaffPermission::class.':wilayah.view')->whereNumber('wilayah')->name('show');
     Route::put('/{wilayah}', [WilayahController::class, 'update'])->middleware(RequireStaffPermission::class.':wilayah.update')->whereNumber('wilayah')->name('update');
     Route::delete('/{wilayah}', [WilayahController::class, 'destroy'])->middleware(RequireStaffPermission::class.':wilayah.delete')->whereNumber('wilayah')->name('destroy');
+});
+
+Route::prefix('pemerintah/progres-elektrifikasi')->name('progres.')->middleware(RequirePemerintah::class)->group(function () {
+    Route::get('/', [ProgresElektrifikasiController::class, 'index'])->middleware(RequireStaffPermission::class.':progres.view')->name('index');
+    Route::get('/data', [ProgresElektrifikasiController::class, 'data'])->middleware(RequireStaffPermission::class.':progres.view')->name('data');
+    Route::get('/data/{wilayah}', [ProgresElektrifikasiController::class, 'show'])->middleware(RequireStaffPermission::class.':progres.view')->whereNumber('wilayah')->name('show');
+    Route::get('/wilayah/{wilayah}/pengajuan', [ProgresElektrifikasiController::class, 'submissions'])->middleware(RequireStaffPermission::class.':progres.view')->whereNumber('wilayah')->name('submissions');
+    Route::post('/', [ProgresElektrifikasiController::class, 'store'])->middleware(RequireStaffPermission::class.':progres.create')->name('store');
+    Route::put('/{progres}', [ProgresElektrifikasiController::class, 'update'])->middleware(RequireStaffPermission::class.':progres.update')->whereNumber('progres')->name('update');
+    Route::post('/{progres}/finalisasi', [ProgresElektrifikasiController::class, 'finalize'])->middleware(RequireStaffPermission::class.':progres.finalize')->whereNumber('progres')->name('finalize');
+    Route::post('/{progres}/koreksi', [ProgresElektrifikasiController::class, 'correct'])->middleware(RequireStaffPermission::class.':progres.correct')->whereNumber('progres')->name('correct');
+    Route::delete('/{progres}', [ProgresElektrifikasiController::class, 'destroy'])->middleware(RequireStaffPermission::class.':progres.delete')->whereNumber('progres')->name('destroy');
+});
+
+Route::prefix('pemerintah/laporan')->name('pemerintah.laporan.')->middleware(RequirePemerintah::class)->group(function () {
+    Route::get('/', [LaporanElektrifikasiController::class, 'index'])->middleware(RequireStaffPermission::class.':laporan.view')->name('index');
+    Route::get('/buat', [LaporanElektrifikasiController::class, 'create'])->middleware(RequireStaffPermission::class.':laporan.create')->name('create');
+    Route::get('/pratinjau', [LaporanElektrifikasiController::class, 'preview'])->middleware(RequireStaffPermission::class.':laporan.view')->name('preview');
+    Route::post('/', [LaporanElektrifikasiController::class, 'store'])->middleware(RequireStaffPermission::class.':laporan.create')->name('store');
+    Route::get('/{laporan}/edit', [LaporanElektrifikasiController::class, 'edit'])->middleware(RequireStaffPermission::class.':laporan.update')->whereNumber('laporan')->name('edit');
+    Route::get('/{laporan}', [LaporanElektrifikasiController::class, 'show'])->middleware(RequireStaffPermission::class.':laporan.view')->whereNumber('laporan')->name('show');
+    Route::put('/{laporan}', [LaporanElektrifikasiController::class, 'update'])->middleware(RequireStaffPermission::class.':laporan.update')->whereNumber('laporan')->name('update');
+    Route::delete('/{laporan}', [LaporanElektrifikasiController::class, 'destroy'])->middleware(RequireStaffPermission::class.':laporan.delete')->whereNumber('laporan')->name('destroy');
 });

@@ -50,6 +50,10 @@ abstract class PBI24TestCase extends DuskTestCase
 {
     use PBI24Fixture;
 
+    protected const SERVER_ROUTER = __FILE__;
+
+    protected const CHROME_ARGUMENTS = [];
+
     protected array $fixture;
 
     private static ?Process $testServer = null;
@@ -108,7 +112,7 @@ abstract class PBI24TestCase extends DuskTestCase
             }
             self::$testServer = new Process([
                 PHP_BINARY, '-S', '127.0.0.1:'.$port, '-t', $root.'/public',
-                __FILE__,
+                static::SERVER_ROUTER,
             ], $root.'/public', $environment);
             self::$testServer->setTimeout(null)->disableOutput();
             self::$testServer->start();
@@ -132,6 +136,7 @@ abstract class PBI24TestCase extends DuskTestCase
     {
         $options = (new ChromeOptions)->addArguments([
             '--window-size=1920,1080', '--disable-search-engine-choice-screen', '--disable-smooth-scrolling',
+            ...static::CHROME_ARGUMENTS,
         ]);
 
         return RemoteWebDriver::create(

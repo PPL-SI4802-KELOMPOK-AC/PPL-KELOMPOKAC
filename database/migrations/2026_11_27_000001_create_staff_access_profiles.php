@@ -75,7 +75,7 @@ return new class extends Migration
                 $id = DB::table('staff_access_profiles')->insertGetId(['name' => 'Petugas Pemerintah', 'name_key' => $key,
                     'description' => 'Dashboard, data wilayah, dan antrean pemeriksaan.', 'is_active' => true, 'ever_assigned' => false,
                     'version' => 1, 'created_at' => now(), 'updated_at' => now()]);
-                foreach (array_keys(StaffPermissionCatalog::ITEMS) as $code) {
+                foreach (array_diff(array_keys(StaffPermissionCatalog::ITEMS), [StaffPermissionCatalog::FOLLOW_UP]) as $code) {
                     DB::table('staff_profile_permissions')->insert(['profile_id' => $id, 'permission_code' => $code]);
                 }
                 DB::table('admin_activity_logs')->insert(['actor_id' => null, 'actor_name' => 'Sistem (migrasi hak akses)', 'subject_id' => null,

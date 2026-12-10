@@ -5,6 +5,9 @@
 @section('content')
     <p><a href="{{ route('pemerintah.antrean.index') }}">← Kembali ke antrean</a></p>
     <header class="page-heading"><p class="eyebrow">{{ $pengajuan->nomor_tiket ?: 'PENGAJUAN #'.$pengajuan->id }}</p><h1>Detail pengajuan</h1><p>Status: {{ ucfirst($pengajuan->status_terkini) }}</p></header>
+    @if((int) $assignment?->staff_id === auth()->id() && auth()->user()->can('staff.permission', \App\Services\StaffPermissionCatalog::FOLLOW_UP))
+        <p><a class="button" href="{{ route('pemerintah.tindak-lanjut.show', $pengajuan) }}">Buka tindak lanjut</a></p>
+    @endif
     @if(session('status'))<div class="notice notice--success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="notice" role="alert">{{ $errors->first() }}</div>@endif
     <div class="panel" style="padding:1.5rem;margin-bottom:1rem"><h2>Informasi pengajuan</h2>
