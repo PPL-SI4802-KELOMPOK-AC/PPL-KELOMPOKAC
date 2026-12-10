@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\BuktiPengajuan;
 use App\Models\PengajuanPlts;
+use App\Services\Pengajuan\VerificationMapPoint;
+use App\Services\R2Configuration;
 use App\Services\StaffAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,14 +29,15 @@ class VerificationController extends Controller
         return response()->view('pemerintah.verification.index', compact('jobs'))->header('Cache-Control', 'private, no-store');
     }
 
-    public function show(Request $request, int $pengajuan)
+    public function show(Request $request, int $pengajuan, VerificationMapPoint $mapPoints)
     {
         [$submission, $assignment] = $this->assignedSubmission($request, $pengajuan);
         $submission->load(['user', 'lokasi', 'bukti']);
         $result = DB::table('verification_results')->where('pengajuan_id', $submission->id)->first();
         $canManage = app(StaffAccess::class)->allows($request->user(), 'verifikasi.manage');
+        $mapPoint = $mapPoints->forSubmission($submission);
 
-        return response()->view('pemerintah.verification.show', compact('submission', 'assignment', 'result', 'canManage'))
+        return response()->view('pemerintah.verification.show', compact('submission', 'assignment', 'result', 'canManage', 'mapPoint'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -42,14 +45,27 @@ class VerificationController extends Controller
     {
         $this->assignedSubmission($request, $pengajuan);
         $evidence = BuktiPengajuan::query()->whereKey($bukti)->where('pengajuan_id', $pengajuan)->firstOrFail();
-        try {
-            $url = Storage::disk('r2')->temporaryUrl($evidence->path_file, now()->addMinutes(5));
-            return redirect()->away($url)->header('Cache-Control', 'private, no-store');
-        } catch (Throwable $exception) {
-            Log::warning('Assigned verification evidence could not be accessed.', ['pengajuan_id' => $pengajuan, 'bukti_id' => $bukti,
-                'reason' => class_basename($exception)]);
-            abort(503, 'Bukti tidak dapat dimuat saat ini. Silakan coba kembali.');
+        $configured = R2Configuration::missing() === [];
+
+        if ($configured) {
+            try {
+                $url = Storage::disk('r2')->temporaryUrl($evidence->path_file, now()->addMinutes(5));
+
+                return redirect()->away($url)->header('Cache-Control', 'private, no-store');
+            } catch (Throwable $exception) {
+                Log::warning('Assigned verification evidence could not be accessed.', ['pengajuan_id' => $pengajuan, 'bukti_id' => $bukti,
+                    'reason' => class_basename($exception)]);
+            }
         }
+
+        $message = $configured
+            ? 'Penyimpanan foto belum bisa diakses. Coba lagi nanti.'
+            : 'Penyimpanan foto belum dikonfigurasi. Hubungi admin agar foto bukti bisa dibuka.';
+        $response = $request->expectsJson()
+            ? response()->json(['message' => $message], 503)
+            : response()->view('pemerintah.verification.evidence-unavailable', compact('pengajuan', 'bukti', 'message', 'configured'), 503);
+
+        return $response->header('Cache-Control', 'private, no-store');
     }
 
     public function save(Request $request, int $pengajuan)

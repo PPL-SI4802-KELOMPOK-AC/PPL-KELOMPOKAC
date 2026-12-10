@@ -2,28 +2,99 @@
 @section('title', 'Hasil Verifikasi | TerangDesa')
 @section('body-class', 'admin-page')
 @section('breadcrumb', 'Hasil verifikasi')
+
 @section('content')
-    <p><a href="{{ route('pemerintah.verifikasi.index') }}">← Kembali ke pekerjaan verifikasi</a></p>
-    <section class="page-intro"><div><p class="eyebrow">{{ $submission->nomor_tiket ?: 'PENGAJUAN #'.$submission->id }}</p><h1>Verifikasi pengajuan</h1><p>Status: {{ ucfirst($submission->status_terkini) }}</p></div></section>
-    @if(session('status'))<div class="notice" role="status">{{ session('status') }}</div>@endif
-    @if($errors->any())<div class="notice is-error" role="alert">{{ $errors->first() }}</div>@endif
-    <section class="panel" style="padding:1.5rem;margin-bottom:1rem"><h2>Data yang ditugaskan untuk diverifikasi</h2>
-        <dl><dt>Pengusul</dt><dd>{{ $submission->user?->name ?? 'Tidak tersedia' }}</dd><dt>Lokasi</dt><dd>{{ $submission->lokasi?->alamat_deskriptif ?? 'Lokasi tidak tersedia' }}</dd><dt>Catatan awal koordinator</dt><dd>{{ $assignment->initial_note ?: 'Tidak ada catatan awal.' }}</dd></dl>
-        <h3>Bukti pendukung ({{ $submission->bukti->count() }})</h3>
-        @if($submission->bukti->isEmpty())<p>Tidak ada bukti pendukung.</p>@else<ul>
-            @foreach($submission->bukti as $evidence)<li><a href="{{ route('pemerintah.verifikasi.evidence', [$submission->id, $evidence->id]) }}" rel="noreferrer">{{ $evidence->nama_file_asli }}</a> <span class="form-help">{{ $evidence->keterangan ?: 'Buka bukti secara aman' }}</span></li>@endforeach
-        </ul>@endif
-    </section>
-    @if($result?->is_final)
-        <section class="panel" style="padding:1.5rem"><h2>Hasil telah difinalkan</h2><p>Hasil: <strong>{{ $result->outcome === 'layak' ? 'Layak' : 'Tidak layak' }}</strong></p><p>Alasan: {{ $result->reason ?: 'Tidak ada alasan.' }}</p><p>Difinalkan pada {{ \Illuminate\Support\Carbon::parse($result->finalized_at)->locale('id')->translatedFormat('d M Y, H:i') }}.</p></section>
-    @elseif($canManage)
-        <section class="panel" style="padding:1.5rem"><h2>Hasil pemeriksaan</h2>
-            <form method="POST" action="{{ route('pemerintah.verifikasi.save', $submission->id) }}">@csrf @method('PUT')
-                <label for="outcome">Hasil</label><select id="outcome" name="outcome"><option value="">Pilih hasil (boleh dikosongkan pada draf)</option><option value="layak" @selected(old('outcome', $result->outcome ?? '') === 'layak')>Layak</option><option value="tidak_layak" @selected(old('outcome', $result->outcome ?? '') === 'tidak_layak')>Tidak layak</option></select>
-                <label for="reason">Alasan <span>(wajib untuk hasil tidak layak)</span></label><textarea id="reason" name="reason" rows="4" maxlength="4000">{{ old('reason', $result->reason ?? '') }}</textarea>
-                <label for="notes">Catatan pemeriksaan <span>(opsional)</span></label><textarea id="notes" name="notes" rows="4" maxlength="4000">{{ old('notes', $result->notes ?? '') }}</textarea>
-                <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-top:1rem"><button class="button" type="submit">Simpan draf</button><button class="button button--primary" type="submit" formaction="{{ route('pemerintah.verifikasi.finalize', $submission->id) }}" formmethod="POST">Finalkan hasil</button></div>
-            </form>
-        </section>
+<div class="inspection-page">
+    <header class="inspection-heading inspection-heading--featured">
+        <div>
+            <a class="inspection-back" href="{{ route('pemerintah.verifikasi.index') }}"><span aria-hidden="true">&larr;</span> Kembali ke pekerjaan verifikasi</a>
+            <h1>Verifikasi pengajuan</h1>
+            <p class="inspection-ticket">{{ $submission->nomor_tiket ?: 'Pengajuan #'.$submission->id }}</p>
+        </div>
+    </header>
+
+    @if(session('status'))
+        <div class="inspection-notice" role="status">{{ session('status') }}</div>
     @endif
+    @if($errors->any())
+        <div class="inspection-notice inspection-notice--error" role="alert">{{ $errors->first() }}</div>
+    @endif
+
+    <div class="inspection-detail inspection-detail--verification">
+        <div class="inspection-detail__context">
+            @include('pemerintah.verification.location-map')
+
+            <section class="inspection-card" aria-labelledby="verification-information">
+                <div class="inspection-card__heading">
+                    <h2 id="verification-information">Informasi pengajuan</h2>
+                    <span class="inspection-badge" data-status="{{ $submission->status_terkini }}">{{ ucfirst($submission->status_terkini) }}</span>
+                </div>
+                <div class="inspection-card__body">
+                    <dl class="inspection-facts inspection-facts--columns">
+                        <div><dt>Pengusul</dt><dd>{{ $submission->user?->name ?? 'Tidak tersedia' }}</dd></div>
+                        <div><dt>Lokasi</dt><dd>{{ $submission->lokasi?->alamat_deskriptif ?? 'Lokasi tidak tersedia' }}</dd></div>
+                        @if(filled($assignment->initial_note))
+                            <div class="inspection-facts__wide"><dt>Catatan awal koordinator</dt><dd class="inspection-note">{{ $assignment->initial_note }}</dd></div>
+                        @endif
+                    </dl>
+
+                    @include('pemerintah.verification.evidence-gallery')
+                </div>
+            </section>
+        </div>
+
+        @if($result?->is_final)
+            <section class="inspection-card inspection-verdict" aria-labelledby="verification-result">
+                <div class="inspection-card__heading">
+                    <h2 id="verification-result">Hasil telah difinalkan</h2>
+                    <span class="inspection-badge" data-status="{{ $result->outcome }}">{{ $result->outcome === 'layak' ? 'Layak' : 'Tidak layak' }}</span>
+                </div>
+                <div class="inspection-card__body">
+                    <dl class="inspection-facts">
+                        <div><dt>Alasan</dt><dd class="inspection-note">{{ $result->reason ?: 'Tidak ada alasan.' }}</dd></div>
+                        <div>
+                            <dt>Difinalkan pada</dt>
+                            <dd>{{ \Illuminate\Support\Carbon::parse($result->finalized_at)->locale('id')->translatedFormat('d M Y, H:i') }}</dd>
+                        </div>
+                    </dl>
+                </div>
+            </section>
+        @elseif($canManage)
+            <section class="inspection-card inspection-verdict" aria-labelledby="verification-result">
+                <div class="inspection-card__heading">
+                    <h2 id="verification-result">Hasil pemeriksaan</h2>
+                    @if($result)
+                        <span class="inspection-badge">Draf</span>
+                    @endif
+                </div>
+                <div class="inspection-card__body">
+                    <form class="inspection-form" method="POST" action="{{ route('pemerintah.verifikasi.save', $submission->id) }}">
+                        @csrf
+                        @method('PUT')
+                        <div class="inspection-field">
+                            <label for="outcome">Hasil</label>
+                            <select id="outcome" name="outcome">
+                                <option value="">Pilih hasil (boleh dikosongkan pada draf)</option>
+                                <option value="layak" @selected(old('outcome', $result->outcome ?? '') === 'layak')>Layak</option>
+                                <option value="tidak_layak" @selected(old('outcome', $result->outcome ?? '') === 'tidak_layak')>Tidak layak</option>
+                            </select>
+                        </div>
+                        <div class="inspection-field">
+                            <label for="reason">Alasan <span>(wajib untuk hasil tidak layak)</span></label>
+                            <textarea id="reason" name="reason" rows="4" maxlength="4000">{{ old('reason', $result->reason ?? '') }}</textarea>
+                        </div>
+                        <div class="inspection-field">
+                            <label for="notes">Catatan pemeriksaan <span>(opsional)</span></label>
+                            <textarea id="notes" name="notes" rows="4" maxlength="4000">{{ old('notes', $result->notes ?? '') }}</textarea>
+                        </div>
+                        <div class="inspection-actions">
+                            <button class="button" type="submit">Simpan draf</button>
+                            <button class="button inspection-primary" type="submit" formaction="{{ route('pemerintah.verifikasi.finalize', $submission->id) }}" formmethod="POST">Finalkan hasil</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+        @endif
+    </div>
+</div>
 @endsection
