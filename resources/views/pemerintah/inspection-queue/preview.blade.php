@@ -39,7 +39,7 @@
                 @include('pemerintah.inspection-queue.assignment-form', [
                     'submission' => $selected,
                     'currentAssignment' => $selectedAssignment,
-                    'assignmentQuery' => $queueQuery + ['return_to_queue' => 1],
+                    'assignmentQuery' => ['return_to_queue' => 1, 'queue_filters' => $queueQuery],
                 ])
             </section>
         @endif

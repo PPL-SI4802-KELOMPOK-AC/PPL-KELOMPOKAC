@@ -6,6 +6,7 @@ use App\Models\PengajuanPlts;
 use App\Models\User;
 use App\Services\StaffAccess;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -22,6 +23,7 @@ class InspectionQueueController extends Controller
             'q' => is_string($term) ? mb_substr(trim($term), 0, 100) : '',
             'status' => in_array($status, self::QUEUE_STATUSES, true) ? $status : '',
             'penugasan' => in_array($assignmentStatus, ['assigned', 'unassigned'], true) ? $assignmentStatus : '',
+            'staff_id' => filter_var($request->query('staff_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: '',
         ];
 
         $queue = PengajuanPlts::query()->with(['user', 'lokasi'])
@@ -37,6 +39,9 @@ class InspectionQueueController extends Controller
         }
         if ($filters['status'] !== '') {
             $queue->where('status_terkini', $filters['status']);
+        }
+        if ($filters['staff_id'] !== '') {
+            $queue->where('ia.staff_id', $filters['staff_id']);
         }
         match ($filters['penugasan']) {
             'assigned' => $queue->whereNotNull('ia.id'),
@@ -60,7 +65,12 @@ class InspectionQueueController extends Controller
             $ids->push($selected->id);
         }
         $assignments = DB::table('inspection_assignments as ia')->join('users as u', 'u.id', '=', 'ia.staff_id')
-            ->whereIn('ia.pengajuan_id', $ids)->get(['ia.pengajuan_id', 'ia.staff_id', 'ia.initial_note', 'u.name as staff_name'])->keyBy('pengajuan_id');
+            ->whereIn('ia.pengajuan_id', $ids)->get(['ia.id', 'ia.pengajuan_id', 'ia.staff_id', 'ia.initial_note', 'u.name as staff_name'])->keyBy('pengajuan_id');
+
+        $filterStaff = User::query()->whereIn('id', DB::table('inspection_assignments as ia')
+            ->join('pengajuan_plts as p', 'p.id', '=', 'ia.pengajuan_id')
+            ->whereIn('p.status_terkini', self::QUEUE_STATUSES)->select('ia.staff_id'))
+            ->orderBy('name')->orderBy('id')->get(['id', 'name']);
 
         $selectedAssignment = $assignments[$selected?->id] ?? null;
         $canOpenVerification = $this->canOpenVerification($request, $selectedAssignment);
@@ -74,7 +84,7 @@ class InspectionQueueController extends Controller
 
         return response()->view('pemerintah.inspection-queue.index', compact(
             'pengajuans', 'assignments', 'filters', 'selected', 'selectedAssignment', 'canOpenVerification',
-            'selectedOnPage', 'canManageAssignment', 'staff',
+            'selectedOnPage', 'canManageAssignment', 'staff', 'filterStaff',
         ))->header('Cache-Control', 'private, no-store');
     }
 
@@ -106,20 +116,38 @@ class InspectionQueueController extends Controller
             $input = $request->validate([
                 'staff_id' => ['required', 'integer', 'exists:users,id'],
                 'initial_note' => ['nullable', 'string', 'max:2000'],
+                'expected_assignment_id' => ['nullable', 'integer', 'min:1'],
             ]);
             DB::transaction(function () use ($request, $pengajuan, $input) {
                 $locked = PengajuanPlts::whereKey($pengajuan->id)->lockForUpdate()->firstOrFail();
                 $this->ensureQueueable($locked);
+
+                $assignment = DB::table('inspection_assignments')->where('pengajuan_id', $locked->id);
+                $currentId = $assignment->lockForUpdate()->value('id');
+                if ((int) ($input['expected_assignment_id'] ?? 0) !== (int) ($currentId ?? 0)) {
+                    throw ValidationException::withMessages([
+                        'assignment' => 'Penugasan sudah berubah. Tinjau penanggung jawab terbaru sebelum menyimpan kembali.',
+                    ]);
+                }
+
                 $staff = User::whereKey($input['staff_id'])->where('role', 'pemerintah')->where('is_active', true)->lockForUpdate()->first();
                 if (! $staff || ! app(StaffAccess::class)->allows($staff, 'antrean.assign')) {
                     throw ValidationException::withMessages(['staff_id' => 'Petugas harus aktif dan memiliki izin pemeriksaan.']);
                 }
-                DB::table('inspection_assignments')->updateOrInsert(
-                    ['pengajuan_id' => $locked->id],
-                    ['staff_id' => $staff->id, 'assigned_by' => $request->user()->id, 'initial_note' => $input['initial_note'] ?? null,
-                        'assigned_at' => now(), 'created_at' => now(), 'updated_at' => now()]
-                );
-            });
+                $assignedAt = now();
+                $values = [
+                    'staff_id' => $staff->id,
+                    'assigned_by' => $request->user()->id,
+                    'initial_note' => $input['initial_note'] ?? null,
+                    'assigned_at' => $assignedAt,
+                    'updated_at' => $assignedAt,
+                ];
+                if ($currentId === null) {
+                    $assignment->insert($values + ['pengajuan_id' => $locked->id, 'created_at' => $assignedAt]);
+                } else {
+                    $assignment->update($values);
+                }
+            }, 3);
         } catch (ValidationException $exception) {
             if ($request->boolean('return_to_queue')) {
                 $exception->redirectTo($returnUrl);
@@ -157,8 +185,12 @@ class InspectionQueueController extends Controller
             return route('pemerintah.antrean.show', $pengajuan);
         }
 
-        return route('pemerintah.antrean.index', ['pengajuan' => $pengajuan->id] + $request->only('q', 'status', 'penugasan', 'page'))
-            .'#inspection-preview';
+        $queueFilters = $request->query('queue_filters');
+        $filters = is_array($queueFilters)
+            ? Arr::only($queueFilters, ['q', 'status', 'penugasan', 'staff_id', 'page'])
+            : Arr::only($request->query(), ['q', 'status', 'penugasan', 'page']);
+
+        return route('pemerintah.antrean.index', ['pengajuan' => $pengajuan->id] + $filters).'#inspection-preview';
     }
 
     private function assignableStaff()

@@ -50,6 +50,15 @@
                         <option value="assigned" @selected($filters['penugasan'] === 'assigned')>Sudah ditugaskan</option>
                     </select>
                 </div>
+                <div class="inspection-field">
+                    <label for="inspection-staff">Petugas</label>
+                    <select id="inspection-staff" name="staff_id">
+                        <option value="">Semua petugas</option>
+                        @foreach($filterStaff as $person)
+                            <option value="{{ $person->id }}" @selected($filters['staff_id'] === (int) $person->id)>{{ $person->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
                 <button class="button inspection-primary" type="submit">Terapkan</button>
                 @if(implode('', $filters) !== '')
                     <a class="inspection-reset" href="{{ route('pemerintah.antrean.index') }}">Reset filter</a>
