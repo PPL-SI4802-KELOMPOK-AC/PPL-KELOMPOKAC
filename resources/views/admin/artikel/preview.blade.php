@@ -25,6 +25,7 @@
             </span>
         </p>
         <p>Penulis {{ $artikel->penulis?->name ?? 'tidak tersedia' }}</p>
+        <p>Kategori {{ $artikel->kategori?->nama ?? 'Tanpa kategori' }}</p>
     </header>
 
     @if(filled($artikel->ringkasan))

@@ -23,4 +23,9 @@ class Artikel extends Model
     {
         return $this->belongsTo(User::class, 'penulis_id');
     }
+
+    public function kategori(): BelongsTo
+    {
+        return $this->belongsTo(KategoriEdukasi::class, 'kategori_id');
+    }
 }

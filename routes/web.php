@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminArtikelController;
+use App\Http\Controllers\AdminKategoriEdukasiController;
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\StaffAccessController;
 use App\Http\Middleware\RequireStaffPermission;
@@ -36,7 +37,8 @@ Route::prefix('admin')->name('admin.')->middleware(RequireAdmin::class)->group(f
     Route::get('/ringkasan', [AdminDashboardController::class, 'index'])->name('dashboard');
     Route::get('/aktivitas', [AdminActivityController::class, 'index'])->name('activities.index');
     Route::get('/artikel', [AdminArtikelController::class, 'index'])->name('artikel.index');
-    Route::view('/artikel/tambah', 'admin.artikel.create')->name('artikel.create');
+    Route::get('/artikel/tambah', [AdminArtikelController::class, 'create'])
+        ->name('artikel.create');
     Route::get('/artikel/{artikel}/pratinjau', [AdminArtikelController::class, 'preview'])->name('artikel.preview');
     Route::post('/artikel', [AdminArtikelController::class, 'store'])->name('artikel.store');
     Route::get('/artikel/{artikel}/edit', [AdminArtikelController::class, 'edit'])->name('artikel.edit');
@@ -44,6 +46,17 @@ Route::prefix('admin')->name('admin.')->middleware(RequireAdmin::class)->group(f
     Route::patch('/artikel/{artikel}/terbitkan', [AdminArtikelController::class, 'publish'])->name('artikel.publish');
     Route::patch('/artikel/{artikel}/tarik', [AdminArtikelController::class, 'unpublish'])->name('artikel.unpublish');
     Route::delete('/artikel/{artikel}', [AdminArtikelController::class, 'destroy'])->name('artikel.destroy');
+    Route::get('/kategori-edukasi', [AdminKategoriEdukasiController::class, 'index'])->name('kategori-edukasi.index');
+    Route::view('/kategori-edukasi/tambah', 'admin.kategori-edukasi.create')
+        ->name('kategori-edukasi.create');
+    Route::post('/kategori-edukasi', [AdminKategoriEdukasiController::class, 'store'])
+        ->name('kategori-edukasi.store');
+    Route::get('/kategori-edukasi/{kategori}/edit', [AdminKategoriEdukasiController::class, 'edit'])
+        ->name('kategori-edukasi.edit');
+    Route::patch('/kategori-edukasi/{kategori}', [AdminKategoriEdukasiController::class, 'update'])
+        ->name('kategori-edukasi.update');
+    Route::delete('/kategori-edukasi/{kategori}', [AdminKategoriEdukasiController::class, 'destroy'])
+        ->name('kategori-edukasi.destroy');
     Route::get('/pengguna', [AdminUserController::class, 'index'])->name('users.index');
     Route::get('/pengguna/tambah', [AdminUserController::class, 'create'])->name('users.create');
     Route::post('/pengguna', [AdminUserController::class, 'store'])->middleware('throttle:admin-users')->name('users.store');

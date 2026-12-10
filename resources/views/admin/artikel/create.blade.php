@@ -56,6 +56,24 @@
             @enderror
         </div>
 
+        @php
+            $kategoriId = old('kategori_id');
+            $kategoriId = is_scalar($kategoriId) ? (string) $kategoriId : '';
+        @endphp
+        <div class="field">
+            <label for="kategori_id">Kategori</label>
+            <select id="kategori_id" name="kategori_id"
+                @error('kategori_id') aria-invalid="true" aria-describedby="kategori-id-error" @enderror>
+                <option value="" @selected($kategoriId === '')>Tanpa kategori</option>
+                @foreach($daftarKategori as $kategori)
+                    <option value="{{ $kategori->id }}" @selected($kategoriId === (string) $kategori->id)>{{ $kategori->nama }}</option>
+                @endforeach
+            </select>
+            @error('kategori_id')
+                <span class="field-error" id="kategori-id-error">{{ $message }}</span>
+            @enderror
+        </div>
+
         <div class="admin-save-actions">
             <button class="button button--primary" type="submit">Simpan Draf</button>
         </div>

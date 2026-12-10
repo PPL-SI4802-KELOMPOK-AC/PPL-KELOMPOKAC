@@ -7,6 +7,11 @@
     $judul = old('judul', $artikel->judul);
     $ringkasan = old('ringkasan', $artikel->ringkasan);
     $isi = old('isi', $artikel->isi);
+    $kategoriId = old('kategori_id', $artikel->kategori_id);
+    if ($kategoriId !== null && ! is_scalar($kategoriId)) {
+        $kategoriId = $artikel->kategori_id;
+    }
+    $kategoriId = (string) $kategoriId;
 @endphp
 
 <section class="admin-intro">
@@ -60,6 +65,20 @@
                 @error('isi') aria-invalid="true" aria-describedby="isi-error" @enderror>{{ is_string($isi) ? $isi : '' }}</textarea>
             @error('isi')
                 <span class="field-error" id="isi-error">{{ $message }}</span>
+            @enderror
+        </div>
+
+        <div class="field">
+            <label for="kategori_id">Kategori</label>
+            <select id="kategori_id" name="kategori_id"
+                @error('kategori_id') aria-invalid="true" aria-describedby="kategori-id-error" @enderror>
+                <option value="" @selected($kategoriId === '')>Tanpa kategori</option>
+                @foreach($daftarKategori as $kategori)
+                    <option value="{{ $kategori->id }}" @selected($kategoriId === (string) $kategori->id)>{{ $kategori->nama }}</option>
+                @endforeach
+            </select>
+            @error('kategori_id')
+                <span class="field-error" id="kategori-id-error">{{ $message }}</span>
             @enderror
         </div>
 

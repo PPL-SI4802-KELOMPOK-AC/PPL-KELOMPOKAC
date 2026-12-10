@@ -8,6 +8,19 @@
     </section>
 
     <section class="panel" aria-labelledby="edukasi-title">
+        <form method="GET" action="{{ route('edukasi.index') }}" class="panel-heading">
+            <div class="field">
+                <label for="kategori">Kategori</label>
+                <select id="kategori" name="kategori">
+                    <option value="" @selected($kategoriTerpilih === null)>Semua Kategori</option>
+                    @foreach($daftarKategori as $kategori)
+                        <option value="{{ $kategori->id }}" @selected((string) $kategoriTerpilih === (string) $kategori->id)>{{ $kategori->nama }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <button class="button" type="submit">Terapkan Filter</button>
+        </form>
+
         @forelse($artikel as $item)
             <article class="panel-heading">
                 <div style="min-width: 0; overflow-wrap: anywhere;">
@@ -24,7 +37,11 @@
             </article>
         @empty
             <div class="panel-heading">
-                <p>Belum ada artikel edukasi yang tersedia.</p>
+                @if($kategoriTerpilih !== null)
+                    <p>Belum ada artikel terbit dalam kategori ini.</p>
+                @else
+                    <p>Belum ada artikel edukasi yang tersedia.</p>
+                @endif
             </div>
         @endforelse
 
