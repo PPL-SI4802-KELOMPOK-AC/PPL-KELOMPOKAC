@@ -18,6 +18,7 @@
                     @can('staff.permission', 'dashboard.view')<a href="{{ route('pemerintah.dashboard') }}">Dashboard</a>@endcan
                     @can('staff.permission', 'wilayah.view')<a href="{{ route('wilayah.index') }}">Data wilayah</a>@endcan
                     @can('staff.permission', 'progres.view')<a href="{{ route('progres.index') }}" @if(request()->routeIs('progres.*')) aria-current="page" @endif>Progres elektrifikasi</a>@endcan
+                    @can('staff.permission', 'laporan.view')<a href="{{ route('pemerintah.laporan.index') }}" @if(request()->routeIs('pemerintah.laporan.*')) aria-current="page" @endif>Laporan</a>@endcan
                     @can('staff.permission', 'antrean.view')<a href="{{ route('pemerintah.antrean.index') }}">Antrean pemeriksaan</a>@endcan
                     @can('staff.permission', 'verifikasi.view')<a href="{{ route('pemerintah.verifikasi.index') }}">Pekerjaan verifikasi</a>@endcan
                 @endif

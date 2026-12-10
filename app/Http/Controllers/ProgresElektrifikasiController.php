@@ -104,8 +104,14 @@ class ProgresElektrifikasiController extends Controller
     {
         $this->authorizeDraft($request, $progres);
         $errors = [];
-        foreach (['tahap', 'tanggal_progres', 'capaian_kk'] as $field) {
-            if ($progres->{$field} === null || $progres->{$field} === '') $errors[$field] = 'Lengkapi data ini sebelum finalisasi.';
+        foreach ([
+            'tahap' => 'tahap_progres',
+            'tanggal_progres' => 'tanggal_progres',
+            'capaian_kk' => 'capaian_kk',
+        ] as $field => $column) {
+            if ($progres->{$column} === null || $progres->{$column} === '') {
+                $errors[$field] = 'Lengkapi data ini sebelum finalisasi.';
+            }
         }
         if ($errors !== []) throw ValidationException::withMessages($errors);
 
