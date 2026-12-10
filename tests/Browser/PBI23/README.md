@@ -77,7 +77,7 @@ ini tidak membuktikan transaksi SQL yang benar-benar overlap. Server PHP lokal/S
 menserialkan request, sehingga uji konkurensi database sebenarnya tetap tertunda.
 TC-23-17 memakai trigger SQLite pada database sementara untuk menggagalkan audit;
 tidak menambahkan simulasi kegagalan pada kode aplikasi.
-Tes dashboard yang sebelumnya keliru berada di PBI23 dikembalikan ke `tests/Browser/PBI19/PBI19Test.php`.
+Tes dashboard dikelola dalam suite **PBI-19 Demo** di `tests/Browser/PBI19/phpunit.demo.xml`.
 Fixture SQLite menggunakan ulang `Tests\Support\PBI24Fixture` yang sudah ada; tidak menambah skema atau data di TiDB.
 
 ## Status verifikasi

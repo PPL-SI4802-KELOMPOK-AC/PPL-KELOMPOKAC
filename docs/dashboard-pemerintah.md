@@ -68,29 +68,38 @@ indikator dan penanda lama selama loading agar data periode lama tidak terlihat
 sebagai data periode baru. Layout memakai kartu navy/kuning dan panel putih,
 serta drawer Pemerintah pada seluler.
 
-## Halaman tindak lanjut yang belum tersedia
+## Tautan laporan dan pemeriksaan
 
-Checkout ini belum mempunyai route/controller halaman laporan Pemerintah maupun
-antrean pemeriksaan. Tombol ditampilkan nonaktif dengan alasan yang terbaca.
-View menyiapkan integrasi named route `pemerintah.laporan.index` dan
-`pemerintah.pemeriksaan.index` serta parameter `year`. Ketika PBI halaman tujuan
-diimplementasikan, route harus dilindungi akses Pemerintah dan mendukung periode
-yang sama. KP-19.9 belum dapat diuji sebagai navigasi ke halaman operasional.
-Tidak ada halaman palsu atau tautan 404 yang ditambahkan.
+Tombol Lihat laporan memakai `pemerintah.laporan.index` dan meneruskan filter
+`year` untuk akun Pemerintah dengan izin `laporan.view`. Antrean Pemeriksaan
+tersedia di sidebar lewat `pemerintah.antrean.index`. Tombol pemeriksaan di dalam
+dashboard masih menunggu route `pemerintah.pemeriksaan.index`, sehingga tombol
+tersebut tetap nonaktif dengan keterangan yang terbaca.
+
+Filter periode dan detail wilayah membaca catatan Progres Elektrifikasi dengan
+`progres_elektrifikasi.status = 'final'`. Skema tujuan harus sudah memiliki kolom
+`status` dari pembaruan PBI-21 di `database/sql/2026_12_01_add_pbi21_progress_fields.sql`.
 
 ## Pengujian
 
 ```powershell
-php artisan test --filter="GovernmentDashboardTest|PublicNavigationTest|DashboardTest"
-php artisan dusk --filter=PBI19Test
+php vendor/bin/phpunit --do-not-cache-result tests/Feature/GovernmentDashboardTest.php tests/Feature/GovernmentDashboardViewTest.php
+php vendor/bin/phpunit --configuration tests/Browser/PBI19/phpunit.demo.xml --testsuite 'PBI-19 Demo'
+php vendor/bin/phpunit --configuration phpunit.dusk.xml --do-not-cache-result tests/Browser/PBI19/PBI19DashboardRegressionTest.php
 ```
 
-Feature test membuat skema hanya pada SQLite `:memory:`. Dusk menyiapkan server,
-Chrome terlihat, fixture dan SQLite sementara dari dalam
-`tests/Browser/PBI19/PBI19Test.php`. Tes menolak konfigurasi fixture di luar SQLite
-milik tes. Tidak menggunakan migrate:fresh atau seeding pada TiDB. Tile sintetis
-lokal dipakai untuk menguji keberhasilan, gangguan dan pemulihan secara berulang.
-Jeda screenshot default 2 detik dapat diatur dengan `DUSK_STEP_PAUSE`.
+Feature test membuat skema hanya pada SQLite `:memory:`. Enam Browser Test PBI-19
+menggunakan `tests/Browser/PBI19/PBI19TestCase.php` untuk menyiapkan server,
+Chrome terlihat, fixture, SQLite sementara, dan tile sintetis lokal.
+Tes menolak konfigurasi fixture di luar SQLite milik tes.
+
+Suite regresi memakai fixture yang sama dan menguji akses, validasi filter,
+indikator yang berubah, peta, pemulihan setelah galat, dan tampilan seluler.
+Suite demo tetap berisi enam TC utama.
+
+Verifikasi integrasi pada `Affan` setelah sinkronisasi dengan `origin/main`
+(`f0a5fb8`) meluluskan 43 tes feature dashboard dan navigasi, serta 26 tes GUI
+PBI-19. Tes GUI memakai build Vite baru dalam salinan sementara proyek.
 
 Skenario backend mencakup role/akun aktif, enam status dan draft, batas periode,
 riwayat pengiriman ganda, duplikasi progres, koordinat rusak, pembaruan data tanpa
@@ -125,7 +134,7 @@ aturan folder pengujian yang sudah ada.
 
 - `app/Services/GovernmentDashboard.php`: query dan definisi indikator.
 - `app/Http/Controllers/GovernmentDashboardController.php`: halaman/data dan validasi periode.
-- `routes/web.php`: dua route dashboard yang dilindungi Pemerintah.
+- `routes/web.php`: route dashboard, data peta, administrasi, dan konfigurasi tersimpan yang dilindungi izin `dashboard.view`.
 - `app/Http/Controllers/LoginController.php`: tujuan login Pemerintah dan intended URL dashboard.
 - `resources/views/layouts/app.blade.php`: menu Dashboard aktif dan breadcrumb Pemerintah.
 - `resources/views/pemerintah/dashboard.blade.php`: kartu, grafik, peta dan rekap.
@@ -134,5 +143,5 @@ aturan folder pengujian yang sudah ada.
 - `app/Services/Map/MapData.php`: akses ke pembaca batas provinsi agar dapat digunakan ulang.
 - `bootstrap/app.php`: respons aman saat koneksi database gagal sebelum controller berjalan.
 - `tests/Feature/GovernmentDashboardTest.php`, `tests/Feature/PublicNavigationTest.php`: perhitungan, akses dan regresi navigasi.
-- `tests/Browser/PBI19/PBI19Test.php`: pengujian GUI terisolasi.
+- `tests/Browser/PBI19/phpunit.demo.xml`: konfigurasi suite GUI terisolasi.
 - `docs/dashboard-pemerintah.md`: definisi, keterbatasan dan hasil verifikasi.

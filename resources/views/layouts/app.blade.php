@@ -34,6 +34,17 @@
                 <a href="{{ route('pengajuan.lokasi') }}" @if(request()->routeIs('pengajuan.*') && !request()->routeIs('pengajuan.riwayat')) aria-current="page" @endif><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12Z"/><circle cx="12" cy="9" r="2"/></svg>Pengajuan PLTS</a>
             @endif
             @can('staff.permission', 'wilayah.view')<a href="{{ route('wilayah.index') }}" @if(request()->routeIs('wilayah.index')) aria-current="page" @endif><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>Data wilayah</a>@endcan
+            <a href="{{ route('pemerintah.kandidat-prioritas.kelola') }}" @if(request()->routeIs('pemerintah.kandidat-prioritas.kelola')) aria-current="page" @endif>
+                <svg class="lucide-list-ordered" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M11 5h10"/>
+                    <path d="M11 12h10"/>
+                    <path d="M11 19h10"/>
+                    <path d="M4 4h1v5"/>
+                    <path d="M4 9h2"/>
+                    <path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02"/>
+                </svg>
+                Prioritas Wilayah
+            </a>
             @can('staff.permission', 'progres.view')<a href="{{ route('progres.index') }}" @if(request()->routeIs('progres.*')) aria-current="page" @endif><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19V5m0 14h17M8 15l4-4 3 2 6-7"/><path d="M17 6h4v4"/></svg>Progres elektrifikasi</a>@endcan
             @can('staff.permission', 'laporan.view')<a href="{{ route('pemerintah.laporan.index') }}" @if(request()->routeIs('pemerintah.laporan.*')) aria-current="page" @endif><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 13h8M8 17h8"/></svg>Laporan</a>@endcan
             @can('staff.permission', 'antrean.view')<a href="{{ route('pemerintah.antrean.index') }}" @if(request()->routeIs('pemerintah.antrean.*')) aria-current="page" @endif><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5h14M5 12h14M5 19h14"/><circle cx="3" cy="5" r=".5"/><circle cx="3" cy="12" r=".5"/><circle cx="3" cy="19" r=".5"/></svg>Antrean pemeriksaan</a>@endcan
