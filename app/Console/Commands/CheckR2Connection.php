@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\R2Configuration;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -21,14 +22,7 @@ class CheckR2Connection extends Command
         $path = null;
         try {
             $config = config('filesystems.disks.r2', []);
-            $missing = [];
-            foreach (['key' => 'R2_ACCESS_KEY_ID', 'secret' => 'R2_SECRET_ACCESS_KEY',
-                'bucket' => 'R2_BUCKET', 'endpoint' => 'R2_ENDPOINT'] as $field => $variable) {
-                $value = $config[$field] ?? '';
-                if (! is_string($value) || trim($value) === '' || preg_match('/YOUR_|ISI_|CHANGE_ME/i', $value)) {
-                    $missing[] = $variable;
-                }
-            }
+            $missing = R2Configuration::missing();
             if ($missing) {
                 $result['missing'] = $missing;
                 $result['message'] = 'Isi variabel R2 pada .env, lalu jalankan php artisan config:clear.';
