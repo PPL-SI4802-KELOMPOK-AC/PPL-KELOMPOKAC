@@ -3,10 +3,13 @@
 namespace Tests\Browser\PBI19;
 
 use Laravel\Dusk\Browser;
+use Tests\DuskTestCase;
 
-trait TC1908MengubahTampilanTersimpan
+class TC_PBI19_04_MengubahKonfigurasiDashboardTest extends DuskTestCase
 {
-    public function test_tc_pbi1908_mengubah_tampilan_tersimpan(): void
+    use PBI19TestCase;
+
+    public function test_tc_pbi19_04_mengubah_konfigurasi_dashboard(): void
     {
         $id = $this->savedView('Pantauan awal', [
             'year' => 2026, 'kabupaten' => '3278', 'kecamatan' => '32.78.01', 'desa' => '32.78.01.1004', 'kondisi' => 'unknown',
@@ -19,7 +22,7 @@ trait TC1908MengubahTampilanTersimpan
                 ->assertSelected('#gov-saved-village', '32.78.01.1004')
                 ->type('#gov-saved-name', 'Hasil terkini')->type('#gov-saved-year', '2025')
                 ->select('#gov-saved-district', '')->select('#gov-saved-condition', '')
-                ->press('[data-saved-form] [type=submit]')->waitForTextIn('[data-saved-items]', 'Hasil terkini')
+                ->pressForChange('[data-saved-form] [type=submit]')->waitForTextIn('[data-saved-items]', 'Hasil terkini')
                 ->assertSeeIn('[data-saved-status]', 'Tampilan diperbarui.');
             $this->assertDatabaseHas('government_dashboard_views', [
                 'id' => $id, 'name' => 'Hasil terkini', 'year' => 2025,

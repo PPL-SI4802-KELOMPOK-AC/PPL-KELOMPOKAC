@@ -15,7 +15,7 @@ use Laravel\Dusk\Browser;
 use PHPUnit\Framework\Attributes\BeforeClass;
 use RuntimeException;
 use Symfony\Component\Process\Process;
-use Tests\DuskTestCase;
+use Tests\Support\HasGuiDemoBrowser;
 use Tests\Support\StaffAccessFixture;
 use Throwable;
 
@@ -61,12 +61,13 @@ if (PHP_SAPI === 'cli-server') {
 }
 
 /**
- * Jalankan: php artisan dusk tests/Browser/PBI19/PBI19Test.php
+ * Jalankan: php vendor/bin/phpunit --configuration tests/Browser/PBI19/phpunit.demo.xml
  * Chrome, server lokal, skema, dan fixture disiapkan di file ini.
  * Seluruh operasi tulis hanya menuju SQLite sementara, bukan MySQL/TiDB.
  */
-abstract class PBI19TestCase extends DuskTestCase
+trait PBI19TestCase
 {
+    use HasGuiDemoBrowser;
     use StaffAccessFixture;
 
     protected array $fixture;
@@ -178,6 +179,7 @@ abstract class PBI19TestCase extends DuskTestCase
     protected function tearDown(): void
     {
         try {
+            $this->holdGuiDemoResult();
             DB::disconnect('sqlite');
         } finally {
             parent::tearDown();
@@ -260,12 +262,6 @@ abstract class PBI19TestCase extends DuskTestCase
         return $browser->script('return window.pbi19Data')[0];
     }
 
-    protected function capture(Browser $browser, string $name): void
-    {
-        $pause = getenv('DUSK_STEP_PAUSE');
-        $browser->pause($pause === false ? 2000 : max(0, (int) $pause))->screenshot('PBI19-'.$name);
-    }
-
     private function rebuildFixture(): array
     {
         if (DB::connection()->getDriverName() !== 'sqlite' || DB::connection()->getDatabaseName() !== self::$testDatabase) {
@@ -320,6 +316,7 @@ abstract class PBI19TestCase extends DuskTestCase
             $t->unsignedBigInteger('wilayah_id');
             $t->unsignedBigInteger('pengajuan_id')->nullable();
             $t->unsignedBigInteger('dicatat_oleh');
+            $t->string('status');
             $t->string('tahap_progres');
             $t->text('catatan_progres')->nullable();
             $t->date('tanggal_progres');

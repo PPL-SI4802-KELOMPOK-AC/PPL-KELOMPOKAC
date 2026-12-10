@@ -3,10 +3,13 @@
 namespace Tests\Browser\PBI19;
 
 use Laravel\Dusk\Browser;
+use Tests\DuskTestCase;
 
-trait TC1909MenghapusTampilanTersimpan
+class TC_PBI19_05_MenghapusKonfigurasiDashboardTest extends DuskTestCase
 {
-    public function test_tc_pbi1909_menghapus_tampilan_tersimpan(): void
+    use PBI19TestCase;
+
+    public function test_tc_pbi19_05_menghapus_konfigurasi_dashboard(): void
     {
         $id = $this->savedView('Pantauan lama');
         $this->browse(function (Browser $browser) use ($id) {
@@ -17,7 +20,7 @@ trait TC1909MenghapusTampilanTersimpan
                 ->waitUntil('!document.querySelector("[data-saved-confirm]").open')
                 ->assertSeeIn('[data-saved-items]', 'Pantauan lama')
                 ->press('[aria-label="Hapus Pantauan lama"]')->waitFor('[data-saved-confirm][open]')
-                ->press('[data-saved-confirm] [value="delete"]')
+                ->pressForChange('[data-saved-confirm] [value="delete"]')
                 ->waitForTextIn('[data-saved-items]', 'Belum ada tampilan tersimpan.')
                 ->assertSeeIn('[data-saved-status]', 'Tampilan dihapus.');
             $this->assertDatabaseMissing('government_dashboard_views', ['id' => $id]);

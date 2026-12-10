@@ -6,22 +6,273 @@ use Facebook\WebDriver\Chrome\ChromeDevToolsDriver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Dusk\Browser;
+use Tests\DuskTestCase;
 
-/** Automated testing PBI-19 beserta pengujian regresi Dashboard Pemerintah. */
-class PBI19Test extends PBI19TestCase
+/** Regression coverage kept outside the six presentation cases. */
+class PBI19DashboardRegressionTest extends DuskTestCase
 {
-    use TC1901MelihatDashboard;
-    use TC1902MenggunakanFilterDashboard;
-    use TC1903MenyimpanTampilanDashboard;
-    use TC1904ValidasiFilterTidakValid;
-    use TC1905MelihatDaftarTampilanTersimpan;
-    use TC1906MembukaTampilanTersimpan;
-    use TC1907MemastikanIndikatorMenggunakanDataTerbaru;
-    use TC1908MengubahTampilanTersimpan;
-    use TC1909MenghapusTampilanTersimpan;
-    use TC1910MengaksesTampilanMilikPetugasLain;
-    use TC1911AMenampilkanNilaiIndikatorNol;
-    use TC1911BMenampilkanDataTidakTersedia;
+    use PBI19TestCase;
+
+    public function test_tc_pbi1901_melihat_dashboard(): void
+    {
+        $this->browse(function (Browser $browser) {
+            $browser->logout()->visit('/login')->type('email', 'pemerintah@pbi19.example.test')
+                ->type('password', 'password-khusus-uji')->press('Masuk')->waitForLocation('/pemerintah/dashboard', 15);
+            $this->ready($browser);
+            $browser->assertScript('Boolean(document.querySelector(\'script[type="module"][src*="/build/assets/"]\'))', true)
+                ->assertScript('Boolean(document.querySelector(\'script[src*="/@vite/client"]\'))', false)
+                ->assertPresent('#sidebar')->assertSee('Petugas ESDM Uji')
+                ->assertSeeIn('[data-gov-metric="submitted"]', '3')
+                ->assertSeeIn('[data-gov-metric="mapped"]', '2')
+                ->assertSeeIn('[data-gov-metric="served_kk"]', 'Belum tersedia')
+                ->assertSeeIn('[data-gov-metric="completed_plts"]', 'Belum tersedia')
+                ->assertCount('.gov-bar', 6)->assertCount('[data-gov-status-rows] tr', 6)
+                ->assertAttribute('#sidebar a[aria-current]', 'href', url('/pemerintah/dashboard'));
+            $data = $this->dashboardData($browser);
+            $this->assertSame(3, array_sum(array_column($data['statuses'], 'count')));
+            $this->assertSame(40, $data['metrics']['target_kk']);
+            $this->assertSame(1, $data['follow_up']['unlocated']);
+            $browser->mouseover('.gov-bar')->assertSeeIn('[data-gov-chart-focus]', 'Diajukan: 1 pengajuan');
+            $this->capture($browser, 'TC-19-01-dashboard-desktop');
+        });
+    }
+
+    public function test_tc_pbi1902_menggunakan_filter_dashboard(): void
+    {
+        DB::table('wilayah')->where('id', $this->fixture['region'])->update([
+            'kode_referensi' => '32.78.01.1004', 'kondisi_listrik' => 'akses_terbatas',
+        ]);
+
+        $this->browse(function (Browser $browser) {
+            $this->open($browser);
+            $defaultSummary = 'Semua periode • Semua kabupaten/kota • Semua kecamatan • Semua desa/kelurahan • Semua kondisi listrik';
+            $browser->script(<<<'JS'
+                const originalFetch = window.fetch.bind(window);
+                window.pbi19DashboardRequests = 0;
+                window.fetch = (url, options) => {
+                    if (new URL(url, location.origin).pathname !== '/pemerintah/dashboard/data') return originalFetch(url, options);
+                    window.pbi19DashboardRequests++;
+                    return new Promise(resolve => { window.pbi19ResumeDashboard = resolve; }).then(() => originalFetch(url, options));
+                };
+                JS);
+            $browser->assertSeeIn('.gov-filter-panel', 'Filter Dashboard')
+                ->assertScript('getComputedStyle(document.querySelector(".gov-filter-fields")).gridTemplateColumns.split(" ").length', 5)
+                ->assertDisabled('#dashboard-subdistrict')->assertDisabled('#dashboard-village')
+                ->select('kabupaten', '3278')
+                ->waitUntil('!document.querySelector("#dashboard-subdistrict").disabled');
+            $browser->select('kecamatan', '32.78.01')->select('desa', '32.78.01.1004')
+                ->select('year', '2026')->select('kondisi', 'akses_terbatas')
+                ->assertVisible('[data-gov-draft-status][data-pending]')->assertQueryStringMissing('kabupaten')
+                ->assertSeeIn('[data-gov-applied-summary]', $defaultSummary)
+                ->assertSeeIn('[data-gov-area]', 'Jawa Barat')->assertSeeIn('[data-gov-period]', 'Semua periode')
+                ->assertSeeIn('[data-gov-chart-total]', '3')->assertCount('[data-gov-village] option', 3)
+                ->assertScript('window.pbi19DashboardRequests', 0);
+
+            $browser->press('Terapkan')->waitUntil('typeof window.pbi19ResumeDashboard === "function"')
+                ->assertVisible('.gov-loading-spinner')->assertAttribute('[data-gov-results]', 'aria-busy', 'true')
+                ->assertSeeIn('[data-gov-area]', 'Kota Tasikmalaya › Kecamatan Cihideung › Argasari')
+                ->assertSeeIn('[data-gov-period]', 'Tahun 2026')->assertSeeIn('[data-gov-chart-total]', '—')
+                ->assertCount('[data-gov-village] option', 1);
+            $browser->script('window.pbi19ResumeDashboard();');
+            $this->ready($browser);
+            $browser->assertQueryStringHas('desa', '32.78.01.1004')->assertQueryStringHas('year', '2026')
+                ->assertSeeIn('[data-gov-applied-summary]', 'Tahun 2026 • Kota Tasikmalaya • Kecamatan Cihideung • Argasari • Akses listrik terbatas')
+                ->assertSeeIn('[data-gov-map-scope]', 'Argasari')->assertMissing('[data-gov-draft-status][data-pending]')
+                ->assertSeeIn('[data-gov-metric="submitted"]', '2')->assertSeeIn('[data-gov-metric="mapped"]', '1')
+                ->assertSeeIn('[data-gov-chart-total]', '2')->assertSeeIn('[data-gov-follow="waiting"]', '1')
+                ->assertCount('[data-gov-village] option', 2)
+                ->assertSeeIn('[data-gov-help="served_kk"]', 'Sasaran: 25 KK');
+            $this->capture($browser, 'filter-aktif-laptop');
+
+            $browser->refresh();
+            $this->ready($browser);
+            $browser->assertSelected('kecamatan', '32.78.01')->assertSelected('desa', '32.78.01.1004')
+                ->assertSelected('kondisi', 'akses_terbatas')->assertSelected('year', '2026')
+                ->select('kecamatan', '32.78.02')->assertSelected('desa', '')
+                ->assertNotPresent('#dashboard-village option[value="32.78.01.1004"]')
+                ->select('kabupaten', '3279')->assertDisabled('#dashboard-village')
+                ->waitUntil('!document.querySelector("#dashboard-subdistrict").disabled')
+                ->assertSeeIn('[data-gov-area]', 'Argasari')->assertSeeIn('[data-gov-chart-total]', '2');
+            $browser->assertSelected('kecamatan', '')->assertSelected('desa', '')->press('Terapkan');
+            $this->ready($browser);
+            $browser->assertQueryStringMissing('desa')->assertQueryStringMissing('kecamatan')
+                ->assertVisible('[data-gov-empty]')->assertSeeIn('[data-gov-chart-total]', '0')
+                ->assertSeeIn('[data-gov-empty]', 'Tidak ada hasil untuk filter aktif')
+                ->assertSeeIn('[data-gov-applied-summary]', 'Kota Banjar • Semua kecamatan • Semua desa/kelurahan')
+                ->assertCount('[data-gov-village] option', 1)->assertSeeIn('[data-gov-metric="served_kk"]', 'Belum tersedia');
+
+            $browser->press('Reset');
+            $this->ready($browser);
+            $browser->assertQueryStringMissing('year')->assertQueryStringMissing('kabupaten')->assertQueryStringMissing('kondisi')
+                ->assertSelected('year', '')->assertSelected('kabupaten', '')->assertSelected('kondisi', '')
+                ->assertDisabled('#dashboard-subdistrict')->assertDisabled('#dashboard-village')
+                ->assertSeeIn('[data-gov-period]', 'Semua periode')->assertSeeIn('[data-gov-area]', 'Jawa Barat')
+                ->assertSeeIn('[data-gov-applied-summary]', $defaultSummary)->assertMissing('[data-gov-empty]')
+                ->assertSeeIn('[data-gov-chart-total]', '3')->assertCount('[data-gov-village] option', 3)
+                ->assertSeeIn('[data-gov-follow="waiting"]', '1')->assertSeeIn('[data-gov-help="served_kk"]', 'Sasaran: 40 KK');
+
+            $browser->visit('/pemerintah/dashboard?kabupaten=3299')->assertSee('Kabupaten/kota tidak tersedia di katalog wilayah.')
+                ->assertAttribute('[data-government-dashboard]', 'data-state', 'error');
+        });
+    }
+
+    public function test_tc_pbi1904_validasi_filter_tidak_valid(): void
+    {
+        $this->fixture['pemerintah']->governmentDashboardViews()->create([
+            'name' => 'Wilayah lama', 'normalized_name' => 'wilayah lama', 'kabupaten' => '3299',
+        ]);
+        $this->browse(function (Browser $browser) {
+            $this->open($browser);
+            $browser->script(<<<'JS'
+                window.invalidSavedView = null;
+                fetch('/pemerintah/dashboard/tampilan', {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json', 'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('[data-saved-form] [name=_token]').value,
+                    },
+                    body: JSON.stringify({ name: 'Hierarki salah', kabupaten: '3279', kecamatan: '32.78.01', desa: '32.78.01.1004' }),
+                }).then(async response => window.invalidSavedView = [response.status, Object.keys((await response.json()).errors ?? {})]);
+                JS);
+            $browser->waitUntil('window.invalidSavedView !== null')
+                ->assertScript('window.invalidSavedView[0]', 422)
+                ->assertScript('window.invalidSavedView[1].includes("kecamatan")', true);
+            $this->assertDatabaseMissing('government_dashboard_views', ['name' => 'Hierarki salah']);
+            $browser->click('[data-saved-list] summary')->waitFor('[aria-label="Buka Wilayah lama"]')
+                ->press('[aria-label="Buka Wilayah lama"]')
+                ->waitForTextIn('[data-saved-warning]', 'Konfigurasi tersimpan sudah kedaluwarsa.')
+                ->assertSelected('#gov-saved-district', '3299')->assertQueryStringMissing('kabupaten');
+            $this->assertDatabaseHas('government_dashboard_views', ['name' => 'Wilayah lama', 'kabupaten' => '3299']);
+            $browser
+                ->select('#gov-saved-district', '')->press('[data-saved-form] [type=submit]')
+                ->waitForTextIn('[data-saved-status]', 'Tampilan diperbarui.');
+            $this->assertDatabaseHas('government_dashboard_views', ['normalized_name' => 'wilayah lama', 'kabupaten' => null]);
+        });
+    }
+
+    public function test_tc_pbi1905_melihat_daftar_tampilan_tersimpan(): void
+    {
+        $this->savedView('Pantauan saya', ['year' => 2026]);
+        $this->savedView('Pantauan petugas lain', owner: $this->secondGovernmentUser());
+
+        $this->browse(function (Browser $browser) {
+            $this->open($browser);
+            $browser->click('[data-saved-list] summary')->waitForTextIn('[data-saved-items]', 'Pantauan saya')
+                ->assertSeeIn('[data-saved-items]', 'Tahun 2026')
+                ->assertDontSeeIn('[data-saved-items]', 'Pantauan petugas lain')
+                ->assertCount('[data-saved-items] > li', 1);
+        });
+    }
+
+    public function test_tc_pbi1906_membuka_tampilan_tersimpan(): void
+    {
+        DB::table('wilayah')->where('id', $this->fixture['region'])->update(['kode_referensi' => '32.78.01.1004']);
+        $scopes = [
+            'Kabupaten' => ['kecamatan', 'Kota Tasikmalaya', null, null],
+            'Kecamatan' => ['desa', 'Cihideung', '32.78.01', null],
+            'Desa' => ['desa', 'Cihideung', '32.78.01', '32.78.01.1004'],
+        ];
+        foreach ($scopes as $name => [, , $subdistrict, $village]) {
+            $this->fixture['pemerintah']->governmentDashboardViews()->create([
+                'name' => $name, 'normalized_name' => strtolower($name), 'year' => 2026,
+                'kabupaten' => '3278', 'kecamatan' => $subdistrict, 'desa' => $village, 'kondisi' => 'unknown',
+            ]);
+        }
+
+        $this->browse(function (Browser $browser) use ($scopes) {
+            $map = 'document.querySelector("[data-gov-map]").dataset';
+            foreach (['Hanya Terapkan', 'Buka'] as $action) {
+                $zooms = [];
+                foreach ($scopes as $name => [$level, $heading, $subdistrict, $village]) {
+                    $this->open($browser);
+                    $browser->waitUntil($map.'.areaLevel === "kabupaten"')
+                        ->click('[data-saved-list] summary')->waitFor('[aria-label="'.$action.' '.$name.'"]');
+                    $browser->script('window.savedViewDocument = true');
+                    $browser->press('[aria-label="'.$action.' '.$name.'"]')
+                        ->waitUntil($map.'.areaLevel === "'.$level.'" && Number('.$map.'.zoom) > Number('.$map.'.minZoom)')
+                        ->assertScript('window.savedViewDocument === true', $action === 'Hanya Terapkan')
+                        ->assertScript('Number('.$map.'.areaPolygonCount) > 0', true)
+                        ->assertSelected('#dashboard-year', '2026')
+                        ->assertSelected('#dashboard-district', '3278')
+                        ->assertSelected('[data-gov-period-form] [name="kecamatan"]', $subdistrict ?? '')
+                        ->assertSelected('[data-gov-period-form] [name="desa"]', $village ?? '')
+                        ->assertSelected('[data-gov-period-form] [name="kondisi"]', 'unknown')
+                        ->assertSee($heading)
+                        ->assertSeeIn('[data-gov-metric="submitted"]', '2');
+                    $zooms[] = $browser->script('return Number('.$map.'.zoom)')[0];
+                    if ($village) {
+                        $browser->waitForTextIn('[data-gov-area-detail]', 'Diajukan: 1')
+                            ->assertSeeIn('[data-gov-area-detail]', 'Argasari');
+                        $this->capture($browser, $action === 'Buka' ? 'TC-19-06-buka-desa' : 'TC-19-06-hanya-terapkan-desa');
+                        if ($action === 'Buka') {
+                            $browser->script('document.querySelector("[data-gov-map]").scrollIntoView({ block: "center", behavior: "instant" });');
+                            $this->capture($browser, 'TC-19-06-peta-dan-detail-desa');
+                        }
+                    }
+                }
+                $this->assertGreaterThan($zooms[0], $zooms[1]);
+                $this->assertGreaterThanOrEqual($zooms[1], $zooms[2]);
+            }
+        });
+    }
+
+    public function test_tc_pbi1907_memastikan_indikator_menggunakan_data_terbaru(): void
+    {
+        $this->browse(function (Browser $browser) {
+            $this->open($browser, '?year=2026');
+            $browser->assertSeeIn('[data-gov-metric="submitted"]', '2')
+                ->press('Simpan Tampilan')->type('#gov-saved-name', 'Pantauan aktual')
+                ->press('[data-saved-form] [type=submit]')->waitFor('[aria-label="Buka Pantauan aktual"]');
+
+            $submission = DB::table('pengajuan_plts')->insertGetId([
+                'wilayah_id' => $this->fixture['region'], 'status_terkini' => 'diajukan',
+                'status_diperbarui_pada' => '2026-11-02 00:00:00',
+            ]);
+            DB::table('riwayat_status_pengajuan')->insert([
+                'pengajuan_id' => $submission, 'jenis_tindakan' => 'pengajuan_baru',
+                'status_baru' => 'diajukan', 'created_at' => '2026-11-02 00:00:00',
+            ]);
+
+            $browser->press('[aria-label="Buka Pantauan aktual"]')
+                ->waitForTextIn('[data-gov-metric="submitted"]', '3')
+                ->assertSelected('#dashboard-year', '2026')->assertSeeIn('[data-gov-chart-total]', '3')
+                ->assertSeeIn('[data-gov-follow="waiting"]', '2');
+        });
+    }
+
+    public function test_tc_pbi1911a_menampilkan_nilai_indikator_nol(): void
+    {
+        $this->browse(function (Browser $browser) {
+            $this->open($browser, '?kabupaten=3279');
+            $browser->press('Simpan Tampilan')->type('#gov-saved-name', 'Kabupaten tanpa data')
+                ->press('[data-saved-form] [type=submit]')
+                ->waitFor('[aria-label="Buka Kabupaten tanpa data"]');
+            $this->assertDatabaseHas('government_dashboard_views', [
+                'name' => 'Kabupaten tanpa data', 'kabupaten' => '3279', 'year' => null,
+                'kecamatan' => null, 'desa' => null, 'kondisi' => null,
+            ]);
+            $browser->press('Reset');
+            $this->ready($browser);
+            $browser->press('[aria-label="Buka Kabupaten tanpa data"]')
+                ->waitUntil('new URLSearchParams(location.search).get("kabupaten") === "3279"');
+            $this->ready($browser);
+            $browser->assertSelected('#dashboard-district', '3279')
+                ->assertSeeIn('[data-gov-metric="submitted"]', '0')->assertVisible('[data-gov-empty]');
+        });
+    }
+
+    public function test_tc_pbi1911b_menampilkan_data_tidak_tersedia(): void
+    {
+        $this->browse(function (Browser $browser) {
+            $this->open($browser);
+            $browser->assertSeeIn('[data-gov-metric="submitted"]', '3')
+                ->assertSeeIn('[data-gov-metric="served_kk"]', 'Belum tersedia')
+                ->assertSeeIn('[data-gov-metric="completed_plts"]', 'Belum tersedia');
+            $metrics = $this->dashboardData($browser)['metrics'];
+            $this->assertNull($metrics['served_kk']);
+            $this->assertNull($metrics['completed_plts']);
+        });
+    }
 
     public function test_tc_19_02_akses_pengunjung_dan_role_lain_ditolak(): void
     {
@@ -61,7 +312,8 @@ class PBI19Test extends PBI19TestCase
         foreach ([10, 20, 20] as $number) {
             DB::table('progres_elektrifikasi')->insert([
                 'wilayah_id' => $this->fixture['region'], 'pengajuan_id' => null, 'dicatat_oleh' => $this->fixture['pemerintah']->id,
-                'tahap_progres' => 'selesai', 'catatan_progres' => "$number KK kumulatif pada teks bebas", 'tanggal_progres' => '2026-11-02',
+                'status' => 'final', 'tahap_progres' => 'selesai',
+                'catatan_progres' => "$number KK kumulatif pada teks bebas", 'tanggal_progres' => '2026-11-02',
             ]);
         }
         $this->browse(function (Browser $browser) {
@@ -135,12 +387,13 @@ class PBI19Test extends PBI19TestCase
         });
     }
 
-    public function test_tc_19_08_navigasi_tujuan_belum_tersedia_dan_tampilan_seluler(): void
+    public function test_tc_19_08_navigasi_laporan_dan_tampilan_seluler(): void
     {
         $this->browse(function (Browser $browser) {
             $this->open($browser);
-            $browser->assertDisabled('[data-gov-report]')->assertDisabled('[data-gov-examination]')
-                ->assertSee('Halaman laporan atau pemeriksaan belum tersedia')
+            $browser->assertAttribute('[data-gov-report]', 'href', route('pemerintah.laporan.index'))
+                ->assertDisabled('[data-gov-examination]')
+                ->assertSee('Halaman pemeriksaan pengajuan belum tersedia')
                 ->assertScript('getComputedStyle(document.querySelector(".gov-metrics")).gridTemplateColumns.split(" ").length', 4)
                 ->assertScript(<<<'JS'
                     ['.gov-intro', '.gov-metrics', '.gov-filter-panel', '.gov-map-panel', '[data-gov-saved-views]']
@@ -617,5 +870,11 @@ class PBI19Test extends PBI19TestCase
                 ->assertSeeIn('[data-gov-metric="submitted"]', '3')
                 ->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kabupaten"');
         });
+    }
+
+    private function capture(Browser $browser, string $name): void
+    {
+        $pause = getenv('DUSK_STEP_PAUSE');
+        $browser->pause($pause === false ? 2000 : max(0, (int) $pause))->screenshot('PBI19-'.$name);
     }
 }
