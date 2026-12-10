@@ -81,6 +81,7 @@ class GovernmentDashboardTest extends TestCase
             $t->string('tahap_progres');
             $t->date('tanggal_progres');
             $t->text('catatan_progres')->nullable();
+            $t->string('status', 12)->default('draft');
         });
     }
 
@@ -281,8 +282,8 @@ class GovernmentDashboardTest extends TestCase
         $this->submission('diajukan', $region, '2026-01-01 00:00:00');
         $this->submission('selesai', $region, '2025-01-01 00:00:00');
         DB::table('progres_elektrifikasi')->insert([
-            ['wilayah_id' => $region, 'tahap_progres' => 'pendataan', 'tanggal_progres' => '2026-11-01'],
-            ['wilayah_id' => $region, 'tahap_progres' => 'catatan lama', 'tanggal_progres' => '2025-11-01'],
+            ['wilayah_id' => $region, 'tahap_progres' => 'pendataan', 'tanggal_progres' => '2026-11-01', 'status' => 'final'],
+            ['wilayah_id' => $region, 'tahap_progres' => 'catatan lama', 'tanggal_progres' => '2025-11-01', 'status' => 'final'],
         ]);
         $url = '/pemerintah/dashboard/wilayah?wilayah=32.78.01.1004&year=2026';
         $this->getJson($url)->assertUnauthorized();
@@ -417,7 +418,7 @@ class GovernmentDashboardTest extends TestCase
         $this->submission('diajukan', $a, '2026-01-01 00:00:00');
         $this->submission('diperiksa', $a, '2027-01-01 00:00:00');
         foreach ([1, 2] as $n) {
-            DB::table('progres_elektrifikasi')->insert(['wilayah_id' => $b, 'tahap_progres' => 'pendataan', 'tanggal_progres' => '2026-06-01']);
+            DB::table('progres_elektrifikasi')->insert(['wilayah_id' => $b, 'tahap_progres' => 'pendataan', 'tanggal_progres' => '2026-06-01', 'status' => 'final']);
         }
         $data = app(GovernmentDashboard::class)->data(2026);
         $this->assertSame(1, $data['metrics']['submitted']);
@@ -489,7 +490,7 @@ class GovernmentDashboardTest extends TestCase
         $this->submission('selesai', $selected, '2025-12-31 23:59:59');
         $this->submission('diperiksa', $otherVillage);
         $this->submission('ditolak');
-        DB::table('progres_elektrifikasi')->insert(['wilayah_id' => $withoutLocation, 'tahap_progres' => 'pendataan', 'tanggal_progres' => '2026-06-01']);
+        DB::table('progres_elektrifikasi')->insert(['wilayah_id' => $withoutLocation, 'tahap_progres' => 'pendataan', 'tanggal_progres' => '2026-06-01', 'status' => 'final']);
 
         $this->actingAs($this->user());
         $baseUrl = '/pemerintah/dashboard/data?year=2026&kabupaten=3278&kecamatan=32.78.01&kondisi=belum_berlistrik';
@@ -549,7 +550,7 @@ class GovernmentDashboardTest extends TestCase
         $region = $this->region();
         foreach (['selesai', 'plts_terpasang', 'selesai'] as $stage) {
             DB::table('progres_elektrifikasi')->insert(['wilayah_id' => $region, 'tahap_progres' => $stage,
-                'tanggal_progres' => '2026-01-01', 'catatan_progres' => '85 KK (teks bebas bukan kolom realisasi)']);
+                'tanggal_progres' => '2026-01-01', 'catatan_progres' => '85 KK (teks bebas bukan kolom realisasi)', 'status' => 'final']);
         }
         $data = app(GovernmentDashboard::class)->data();
         foreach (['served_kk', 'served_percent', 'completed_plts'] as $key) {

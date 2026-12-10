@@ -65,7 +65,8 @@ class GovernmentDashboard
             $regions->where(function ($q) use ($cohort, $year) {
                 $q->whereIn('w.id', $cohort)->orWhereExists(function ($progress) use ($year) {
                     $progress->selectRaw('1')->from('progres_elektrifikasi as e')
-                        ->whereColumn('e.wilayah_id', 'w.id')->where('e.tanggal_progres', '>=', "$year-01-01")
+                        ->whereColumn('e.wilayah_id', 'w.id')->where('e.status', 'final')
+                        ->where('e.tanggal_progres', '>=', "$year-01-01")
                         ->where('e.tanggal_progres', '<', ($year + 1).'-01-01');
                 });
             });
@@ -206,7 +207,7 @@ class GovernmentDashboard
         }
         $statuses = (clone $submissions)
             ->selectRaw('p.status_terkini, COUNT(*) AS total')->groupBy('p.status_terkini')->pluck('total', 'status_terkini');
-        $progress = DB::table('progres_elektrifikasi')->where('wilayah_id', $region->id);
+        $progress = DB::table('progres_elektrifikasi')->where('wilayah_id', $region->id)->where('status', 'final');
         if ($year !== null) {
             $progress->where('tanggal_progres', '>=', "$year-01-01")->where('tanggal_progres', '<', ($year + 1).'-01-01');
         }
@@ -315,7 +316,7 @@ class GovernmentDashboard
         $years = DB::query()->fromSub($this->firstSubmissions(), 'dates')
             ->selectRaw('DISTINCT SUBSTR(submitted_at, 1, 4) AS year')->pluck('year')->map(fn ($year) => (int) $year);
         // The period options stay available while the dashboard figures are filtered.
-        $progressYears = DB::table('progres_elektrifikasi')->whereNotNull('tanggal_progres')
+        $progressYears = DB::table('progres_elektrifikasi')->where('status', 'final')->whereNotNull('tanggal_progres')
             ->selectRaw('DISTINCT SUBSTR(tanggal_progres, 1, 4) AS year')->pluck('year')->map(fn ($year) => (int) $year);
         $years = $years->merge($progressYears)->unique()->sortDesc()->values()->all();
 
