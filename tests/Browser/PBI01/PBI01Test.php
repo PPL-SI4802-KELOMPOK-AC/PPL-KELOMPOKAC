@@ -442,7 +442,7 @@ class PBI01Test extends DuskTestCase
         ]);
         DB::table('riwayat_status_pengajuan')->insert([
             'pengajuan_id' => $pengajuan, 'diubah_oleh' => $masyarakat->id, 'status_baru' => 'diajukan',
-            'jenis_tindakan' => 'pengajuan_baru', 'catatan' => 'Catatan asli masyarakat', 'created_at' => '2026-11-01 08:00:00',
+              'jenis_tindakan' => 'pengajuan_baru', 'catatan' => 'Catatan asli masyarakat', 'created_at' => '2026-11-01 08:00:00',
         ]);
     
 

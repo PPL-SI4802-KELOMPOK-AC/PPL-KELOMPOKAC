@@ -46,7 +46,26 @@ class TC2317Test extends PBI23TestCase
             $this->assertSame('Nama Setelah Pulih', $user->fresh()->name);
             $this->assertDatabaseHas('admin_activity_logs', ['subject_id' => $user->id, 'action' => 'user.updated']);
             $this->capture($b, 'TC-23-17-pemulihan-berhasil');
+
+            $url = '/admin/pengguna/'.$user->id.'/hapus';
+            $b->visit($url)->pause($this->stepPause())->waitForText('Konfirmasi hapus akun');
+            DB::unprepared($trigger);
+            try {
+                $this->confirmAccountDeletion($b);
+                $b->waitForText('Database belum tersedia');
+                $this->assertDatabaseHas('users', ['id' => $user->id]);
+                $this->assertDatabaseHas('admin_activity_logs', ['subject_id' => $user->id, 'action' => 'user.created']);
+                $this->assertDatabaseMissing('admin_activity_logs', ['target_id' => $user->id, 'action' => 'user.deleted']);
+                $this->capture($b, 'TC-23-17-hapus-rollback');
+            } finally {
+                DB::unprepared('DROP TRIGGER IF EXISTS pbi23_audit_failure');
+            }
+            $b->visit($url)->pause($this->stepPause())->waitForText('Konfirmasi hapus akun');
+            $this->confirmAccountDeletion($b);
+            $b->waitForText('Akun pengguna berhasil dihapus.');
+            $this->assertDatabaseMissing('users', ['id' => $user->id]);
+            $this->assertDatabaseHas('admin_activity_logs', ['target_id' => $user->id, 'action' => 'user.deleted']);
+            $this->capture($b, 'TC-23-17-hapus-pulih');
         });
-        $this->markTestIncomplete('Rollback serta pemulihan tambah/ubah dan audit sudah diperiksa. Bagian hapus belum tersedia sehingga TC belum lengkap.');
     }
 }

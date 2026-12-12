@@ -27,12 +27,20 @@ class AdminUserManagementTest extends TestCase
         Schema::create('wilayah', function (Blueprint $table) {
             $table->id(); $table->string('nama_wilayah');
             $table->integer('jumlah_kk_terdampak')->nullable();
+            $table->unsignedBigInteger('created_by')->nullable();
         });
         Schema::create('pengajuan_plts', function (Blueprint $table) {
             $table->id(); $table->string('status_terkini');
+            $table->foreignId('user_id')->nullable()->constrained('users')->restrictOnDelete();
+        });
+        Schema::create('riwayat_status_pengajuan', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('diubah_oleh')->nullable();
         });
         $migration = require database_path('migrations/2026_11_07_000002_create_admin_activity_logs_table.php');
         $migration->up();
+        (require database_path('migrations/2026_11_27_000001_create_staff_access_profiles.php'))->up();
+        (require database_path('migrations/2026_12_12_000001_add_deletion_eligible_to_users.php'))->up();
     }
 
     private function account(string $role = 'admin', array $overrides = []): User
@@ -51,6 +59,99 @@ class AdminUserManagementTest extends TestCase
         return array_merge(['name' => 'Pengguna Baru', 'email' => 'baru@example.test',
             'role' => 'masyarakat', 'is_active' => '1', 'password' => 'password-baru-123',
             'password_confirmation' => 'password-baru-123'], $overrides);
+    }
+
+    public function test_deletion_keeps_audit_and_requires_explicit_confirmation(): void
+    {
+        $admin = $this->account();
+        $this->actingAs($admin)->post('/admin/pengguna', $this->payload())->assertRedirect();
+        $user = User::where('email', 'baru@example.test')->firstOrFail();
+        $this->assertTrue($user->deletion_eligible);
+        $url = '/admin/pengguna/'.$user->id;
+        $this->get($url.'/hapus')->assertOk()->assertSee('Saya menyetujui penghapusan akun ini.');
+        $this->deleteJson($url, ['confirmed' => false])->assertUnprocessable();
+        $this->assertDatabaseHas('users', ['id' => $user->id]);
+        $this->delete($url, ['confirmed' => true])->assertRedirect('/admin/pengguna');
+        $this->assertDatabaseMissing('users', ['id' => $user->id]);
+        foreach (['user.created', 'user.deleted'] as $action) {
+            $this->assertDatabaseHas('admin_activity_logs', [
+                'target_id' => $user->id, 'actor_id' => $admin->id, 'subject_id' => null, 'action' => $action,
+            ]);
+        }
+    }
+
+    public function test_successful_login_marks_an_unused_account_as_used(): void
+    {
+        $user = $this->account('masyarakat');
+        $user->forceFill(['deletion_eligible' => true])->save();
+        $this->post('/login', ['email' => $user->email, 'password' => 'password-pengujian-123'])->assertRedirect('/peta-wilayah');
+        $this->assertFalse($user->fresh()->deletion_eligible);
+
+        $this->actingAs($this->account())->deleteJson('/admin/pengguna/'.$user->id, ['confirmed' => true])
+            ->assertUnprocessable()->assertJsonValidationErrors('confirmed');
+        $this->assertDatabaseHas('users', ['id' => $user->id]);
+    }
+
+    public function test_delete_rechecks_references_and_blocks_if_the_check_is_unavailable(): void
+    {
+        $user = $this->account('masyarakat');
+        $user->forceFill(['deletion_eligible' => true])->save();
+        $url = '/admin/pengguna/'.$user->id;
+        $this->actingAs($this->account())->get($url.'/hapus')->assertSee('Saya menyetujui penghapusan akun ini.');
+        // Even an unfamiliar relationship with ON DELETE CASCADE must be preserved.
+        Schema::create('another_domain', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('owner_id')->constrained('users')->cascadeOnDelete();
+        });
+        DB::table('another_domain')->insert(['owner_id' => $user->id]);
+        $this->deleteJson($url, ['confirmed' => true])->assertUnprocessable()
+            ->assertJsonPath('errors.confirmed.0', 'Akun memiliki riwayat atau referensi operasional dan tidak dapat dihapus. Gunakan penonaktifan.');
+        $this->assertDatabaseHas('another_domain', ['owner_id' => $user->id]);
+        Schema::table('wilayah', fn (Blueprint $table) => $table->dropColumn('created_by'));
+        $this->deleteJson($url, ['confirmed' => true])->assertUnprocessable()
+            ->assertJsonPath('errors.confirmed.0', 'Kelayakan hapus akun tidak dapat dipastikan. Gunakan penonaktifan jika diperlukan.');
+        $this->assertDatabaseHas('users', ['id' => $user->id]);
+    }
+
+    public function test_delete_preserves_a_reference_committed_during_its_transaction(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'pbi23-race-');
+        $this->assertNotFalse($file);
+        try {
+            DB::statement('VACUUM INTO ?', [$file]);
+            $connection = array_merge(config('database.connections.sqlite'), [
+                'database' => $file, 'journal_mode' => 'wal', 'foreign_key_constraints' => true,
+            ]);
+            config(['database.default' => 'account_delete', 'database.connections.account_delete' => $connection,
+                'database.connections.reference_writer' => $connection]);
+            $admin = $this->account();
+            $user = $this->account('masyarakat');
+            $user->forceFill(['deletion_eligible' => true])->save();
+            $url = '/admin/pengguna/'.$user->id;
+            $this->actingAs($admin)->get($url.'/hapus')->assertSee('Saya menyetujui penghapusan akun ini.');
+
+            $inserted = false;
+            DB::listen(function ($event) use (&$inserted, $user) {
+                if (! $inserted && $event->connectionName === 'account_delete'
+                    && $event->connection->transactionLevel() > 0
+                    && str_contains($event->sql, 'from "admin_activity_logs" where "subject_id"')) {
+                    $inserted = true;
+                    DB::connection('reference_writer')->table('pengajuan_plts')->insert([
+                        'user_id' => $user->id, 'status_terkini' => 'diajukan',
+                    ]);
+                }
+            });
+
+            $this->deleteJson($url, ['confirmed' => true])->assertUnprocessable()->assertJsonValidationErrors('confirmed');
+            $this->assertTrue($inserted);
+            $this->assertDatabaseHas('users', ['id' => $user->id]);
+            $this->assertDatabaseHas('pengajuan_plts', ['user_id' => $user->id]);
+            $this->assertDatabaseMissing('admin_activity_logs', ['target_id' => $user->id, 'action' => 'user.deleted']);
+        } finally {
+            DB::purge('reference_writer');
+            DB::purge('account_delete');
+            unlink($file);
+        }
     }
 
     public function test_guests_and_other_roles_cannot_read_or_write_admin_users(): void

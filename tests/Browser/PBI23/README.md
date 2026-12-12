@@ -54,37 +54,38 @@ Screenshot hasil ada di `tests/Browser/screenshots`.
 | TC-23-05 | Edit tanpa mengganti password dan login dengan password lama |
 | TC-23-06 | Nonaktifkan akun dengan riwayat, sesi lama ditolak, login ulang ditolak |
 | TC-23-07 | Aktifkan kembali akun dan login sesuai peran |
-| TC-23-08 | Hapus akun yang memenuhi syarat — incomplete, fitur belum tersedia |
-| TC-23-09 | Batal konfirmasi penghapusan — incomplete, fitur belum tersedia |
+| TC-23-08 | Hapus akun yang memenuhi syarat dan pertahankan audit lama |
+| TC-23-09 | Tolak penghapusan tanpa persetujuan dan batalkan konfirmasi |
 | TC-23-10 | Email duplikat/salah/kosong, nama kosong, password terlalu pendek/panjang, konfirmasi berbeda |
-| TC-23-11 | Tolak hapus akun berelasi — incomplete, fitur belum tersedia |
-| TC-23-12 | Tolak nonaktif/turun peran sendiri; DELETE sendiri masih incomplete |
-| TC-23-13 | Tolak sesi Admin yang baru kehilangan kewenangan; SQL overlap dan DELETE masih incomplete |
-| TC-23-14 | Referensi baru saat penghapusan — incomplete, fitur belum tersedia |
-| TC-23-15 | Kelayakan hapus tidak diketahui — incomplete, fitur belum tersedia |
-| TC-23-16 | Non-Admin ditolak pada GET/POST/PUT/nonaktif; DELETE masih incomplete |
-| TC-23-17 | Audit gagal membatalkan tambah/ubah; pemulihan berhasil; bagian DELETE masih incomplete |
+| TC-23-11 | Tolak hapus akun yang punya relasi dan pastikan penonaktifan tetap tersedia |
+| TC-23-12 | Tolak hapus, nonaktifkan, dan turunkan peran akun Admin sendiri |
+| TC-23-13 | Dua sesi mengajukan tindakan terhadap satu sama lain, minimal satu Admin tetap aktif |
+| TC-23-14 | Tolak hapus jika referensi muncul setelah halaman konfirmasi dibuka |
+| TC-23-15 | Tolak hapus ketika pemeriksaan referensi tidak dapat dilakukan |
+| TC-23-16 | Tolak non-Admin pada daftar, konfirmasi, tambah, ubah, nonaktifkan, dan hapus |
+| TC-23-17 | Audit gagal membatalkan tambah, ubah, dan hapus, lalu operasi berhasil setelah pulih |
 
 ID dan alur mengikuti tabel TC-23-01–17 dari deskripsi terbaru yang diberikan pengguna.
 Bagian User Story, KP-19, dan Catatan dalam lampiran masih membahas dashboard PBI-19;
 bagian tersebut tidak dijadikan dasar tes pengelolaan akun PBI-23.
 
-Endpoint/tombol hapus akun belum tersedia. TC yang bergantung sepenuhnya padanya membuka
-GUI daftar akun lalu ditandai **incomplete**, bukan lulus. TC gabungan menjalankan bagian
-yang tersedia lebih dulu dan tetap incomplete sampai seluruh bagian dapat dibuktikan.
-TC-23-13 memakai dua sesi dan formulir yang tetap terbuka saat kewenangan dicabut;
-ini tidak membuktikan transaksi SQL yang benar-benar overlap. Server PHP lokal/SQLite
-menserialkan request, sehingga uji konkurensi database sebenarnya tetap tertunda.
-TC-23-17 memakai trigger SQLite pada database sementara untuk menggagalkan audit;
-tidak menambahkan simulasi kegagalan pada kode aplikasi.
+TC-23-13 mengirim permintaan dari dua sesi browser sebelum mengambil hasil keduanya.
+TC-23-14 memeriksa referensi baru saat konfirmasi dikirim. Tes feature tambahan memakai
+dua koneksi SQLite WAL untuk menyimpan referensi ketika transaksi hapus masih berjalan.
+Tes ini berjalan di SQLite. Perilaku transaksi di TiDB belum diuji langsung.
+TC-23-17 memakai trigger SQLite pada database sementara untuk menguji pembatalan transaksi saat audit gagal.
+
 Tes dashboard dikelola dalam suite **PBI-19 Demo** di `tests/Browser/PBI19/phpunit.demo.xml`.
-Fixture SQLite menggunakan ulang `Tests\Support\PBI24Fixture` yang sudah ada; tidak menambah skema atau data di TiDB.
 
-## Status verifikasi
+## Mengaktifkan hapus akun di aplikasi
 
-Pemeriksaan GUI pada 27 November 2026: **8 TC terverifikasi penuh** (01–07 dan 10),
-serta **9 TC incomplete** (08, 09, 11–17). Bagian yang tersedia pada TC gabungan
-tetap menjalankan assertion sebelum ditandai incomplete. Kegagalan audit pada
-tambah/ubah terbukti membatalkan transaksi; setelah trigger uji dihapus, data dan
-audit berhasil tersimpan. Tidak ada fitur aplikasi yang diubah untuk menutupi
-bagian pengujian yang belum tersedia.
+Terapkan migrasi `2026_12_12_000001_add_deletion_eligible_to_users.php` pada database aplikasi
+setelah migrasi PBI-24. Migrasi menambahkan status yang awalnya kosong untuk akun lama.
+Akun baru yang dibuat lewat panel Admin setelah migrasi dapat diperiksa untuk dihapus.
+Login pertama menandai akun sebagai sudah digunakan. Akun sendiri, akun yang pernah
+digunakan, akun berelasi, dan akun yang kelayakannya belum pasti ditolak untuk dihapus.
+Untuk akun yang dihapus, log admin menyimpan nama dan ID akun secara terpisah.
+
+Pada 12 Desember 2026 seluruh 17 skenario PBI-23 terverifikasi lulus di Chrome.
+TC-23-13 lulus pada pengujian ulang setelah perbaikan pengalihan halaman dan
+pemisahan sesi uji. Seluruh 17 skenario GUI PBI-24 juga lulus.
