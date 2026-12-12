@@ -46,6 +46,7 @@ function pbi20Application(string $database, string $url, string $key): Applicati
             'database.connections' => ['pbi20' => [
                 'driver' => 'sqlite', 'database' => $database, 'foreign_key_constraints' => true,
             ]],
+            'filesystems.disks.r2' => ['driver' => 'local', 'root' => $database.'-artifacts/evidence', 'throw' => true],
             'cache.default' => 'array',
             'session.driver' => 'cookie',
             'session.cookie' => 'pbi20_dusk_'.hash('sha256', $database),
@@ -178,7 +179,9 @@ trait PBI20DuskSupport
         $this->assertSame('sqlite', DB::connection()->getDriverName());
         $this->assertSame(self::$database, DB::connection()->getDatabaseName());
         $this->assertSame(1, (int) DB::connection()->getPdo()->query('PRAGMA foreign_keys')->fetchColumn());
-        foreach (['riwayat_kandidat_prioritas', 'kandidat_prioritas', 'pengajuan_plts', 'wilayah', 'staff_profile_assignments',
+        foreach (['riwayat_kandidat_prioritas', 'kandidat_prioritas', 'progres_elektrifikasi', 'bukti_pengajuan', 'riwayat_status_pengajuan',
+            'verification_results', 'inspection_assignments',
+            'pengajuan_plts', 'wilayah', 'staff_profile_assignments',
             'staff_profile_permissions', 'staff_permissions', 'staff_access_profiles', 'admin_activity_logs', 'users'] as $table) {
             Schema::dropIfExists($table);
         }
@@ -192,6 +195,10 @@ trait PBI20DuskSupport
             $table->id();
             $table->string('nama_wilayah', 150);
             $table->string('kode_referensi', 32)->nullable()->unique();
+            $table->string('tingkat_wilayah', 50)->default('desa_kelurahan');
+            $table->text('alamat_deskriptif')->nullable();
+            $table->decimal('latitude', 10, 7)->nullable();
+            $table->decimal('longitude', 11, 7)->nullable();
             $table->string('kondisi_listrik')->nullable();
             $table->unsignedInteger('jumlah_kk_terdampak')->nullable();
             $table->unsignedInteger('jumlah_warga_terdampak')->nullable();
@@ -201,7 +208,27 @@ trait PBI20DuskSupport
         Schema::create('pengajuan_plts', function (Blueprint $table) {
             $table->id();
             $table->foreignId('wilayah_id')->nullable()->constrained('wilayah');
-            $table->string('status_terkini');
+            $table->string('status_terkini')->nullable();
+            $table->timestamp('status_diperbarui_pada')->nullable();
+            $table->string('nomor_tiket')->nullable();
+        });
+        Schema::create('bukti_pengajuan', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('pengajuan_id')->constrained('pengajuan_plts');
+            $table->string('path_file');
+            $table->string('mime_type');
+            $table->text('keterangan')->nullable();
+        });
+        Schema::create('riwayat_status_pengajuan', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('pengajuan_id')->constrained('pengajuan_plts');
+            $table->foreignId('diubah_oleh')->nullable()->constrained('users');
+            $table->string('jenis_tindakan');
+            $table->string('status_sebelumnya')->nullable();
+            $table->string('status_baru');
+            $table->string('hasil_verifikasi')->nullable();
+            $table->text('catatan')->nullable();
+            $table->timestamp('created_at');
         });
         foreach ([
             '2026_11_07_000002_create_admin_activity_logs_table.php',

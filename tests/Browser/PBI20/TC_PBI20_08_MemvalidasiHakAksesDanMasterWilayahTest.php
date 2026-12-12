@@ -29,7 +29,7 @@ class TC_PBI20_08_MemvalidasiHakAksesDanMasterWilayahTest extends DuskTestCase
             $this->openDetail($browser, $id);
             $browser->assertSeeIn('[data-missing]', 'Data master wilayah tidak tersedia.')
                 ->assertSeeIn('[data-identity-values]', 'Desa A')
-                ->assertSeeIn('[data-indicator-values] div:first-child dd', 'Belum tersedia')
+                ->assertSeeIn('[data-needs-values] div:first-child dd', 'Belum tersedia')
                 ->assertPresent('[data-submissions][hidden]')->click('[data-switch-edit]')
                 ->type('#pbi20-edit-note', 'Tindak lanjuti master')->pressForChange('Simpan catatan')
                 ->waitForTextIn('[data-note-text]', 'Tindak lanjuti master');

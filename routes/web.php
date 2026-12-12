@@ -212,6 +212,8 @@ Route::prefix('pemerintah/kandidat-prioritas')->name('pemerintah.kandidat-priori
         Route::get('/riwayat', 'riwayat')->name('riwayat');
         Route::post('/', 'store')->name('store');
         Route::get('/{kandidat}', 'show')->whereNumber('kandidat')->name('show');
+        Route::get('/{kandidat}/dokumentasi', 'dokumentasi')->whereNumber('kandidat')->name('dokumentasi');
+        Route::get('/{kandidat}/dokumentasi/{bukti}', 'foto')->whereNumber(['kandidat', 'bukti'])->name('dokumentasi.foto');
         Route::patch('/{kandidat}', 'update')->whereNumber('kandidat')->name('update');
         Route::patch('/{kandidat}/urutan', 'move')->whereNumber('kandidat')->name('urutan');
         Route::delete('/{kandidat}', 'destroy')->whereNumber('kandidat')->name('destroy');

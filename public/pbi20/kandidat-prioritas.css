@@ -133,7 +133,7 @@
 .pbi20-feedback { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: #edf4f8; color: #294e66; font-size: 13px; overflow-wrap: anywhere; }
 .pbi20-error { background: #fff0ed; color: #912d25; }
 .pbi20-table-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 11px; }
-.pbi20-table { border-collapse: collapse; width: 100%; min-width: 810px; text-align: left; font-size: 12px; line-height: 1.4; }
+.pbi20-table { border-collapse: collapse; width: 100%; text-align: left; font-size: 12px; line-height: 1.4; }
 .pbi20-table :is(th, td) { height: 38px; padding: 5px 8px; }
 .pbi20-table thead { background: #f2b531; color: var(--navy); font-size: 11.5px; border-bottom: 1px solid #d8a12a; }
 .pbi20-table thead th { height: 34px; font-weight: 650; }
@@ -142,7 +142,6 @@
 .pbi20-table tbody .pbi20-first-row { background: #edf4f8; }
 .pbi20-table td:nth-child(2) { width: 17%; overflow-wrap: anywhere; }
 .pbi20-table td:nth-child(2) strong { font-size: 12.5px; font-weight: 650; }
-.pbi20-table .pbi20-table-unavailable { color: #526b80; }
 .pbi20-number { font-variant-numeric: tabular-nums; }
 .pbi20-source { margin-top: 10px; color: #526b80; font-size: 12px; line-height: 1.55; }
 .pbi20-table small, .pbi20-option small { display: block; color: #526b80; margin-top: 3px; overflow-wrap: anywhere; }
@@ -162,6 +161,26 @@
 }
 .pbi20-dialog::backdrop { background: #102e45a0; }
 .pbi20-dialog-heading { margin-bottom: 14px; }
+.pbi20-detail-dialog { width: min(1040px, calc(100vw - 24px)); }
+.pbi20-detail-dialog [data-detail-content]:not([hidden]) { display: grid; gap: 14px; }
+.pbi20-detail-columns { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; }
+.pbi20-detail-card { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 11px; }
+.pbi20-detail-card h3 { margin: 0 0 10px; }
+.pbi20-detail-card .pbi20-indicators { border-radius: 8px; }
+.pbi20-detail-card .pbi20-indicators dt { overflow-wrap: anywhere; }
+.pbi20-detail-card .pbi20-detail-needs { grid-template-columns: minmax(0, 1fr); }
+.pbi20-detail-needs div:first-child { background: #fff4d9; }
+.pbi20-detail-message { margin: 0; color: #526b80; font-size: 13px; }
+.pbi20-photo-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.pbi20-photo-heading h3 { margin: 0; }
+.pbi20-photo-count { padding: 3px 9px; border-radius: 999px; background: #edf4f8; color: #294e66; font-size: 12px; }
+.pbi20-photo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pbi20-photo-grid figure { margin: 0; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 9px; background: #f6f8fa; }
+.pbi20-photo-grid img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #e8eef2; }
+.pbi20-photo-grid figcaption { display: grid; gap: 3px; padding: 9px 10px; font-size: 12px; overflow-wrap: anywhere; }
+.pbi20-photo-grid figcaption :is(span, time) { color: #526b80; }
+.pbi20-photo-error { margin: 0; padding: 12px 10px; color: #912d25; font-size: 13px; }
+.pbi20-detail-card .pbi20-note-read p { padding: 10px; border-radius: 8px; background: #f6f8fa; }
 .pbi20-search { display: flex; gap: 8px; align-items: end; margin-bottom: 10px; }
 .pbi20-search .field { flex: 1; }
 .pbi20-form { display: grid; gap: 12px; }
@@ -188,7 +207,7 @@
     align-items: center;
     gap: 6px;
 }
-.pbi20-row-actions { white-space: normal; min-width: 226px; }
+.pbi20-row-actions { white-space: normal; }
 .pbi20-order-buttons { gap: 4px; }
 .pbi20-page .pbi20-row-actions .button,
 .pbi20-more-actions summary {
@@ -240,6 +259,7 @@
 
 @media (max-width: 760px) {
     .pbi20-summary, .pbi20-filters { gap: 10px; }
+    .pbi20-detail-columns { grid-template-columns: minmax(0, 1fr); }
 }
 @media (pointer: coarse) {
     .pbi20-page .pbi20-row-actions .button,
@@ -253,7 +273,8 @@
     .pbi20 h2 { font-size: 17px; }
     .pbi20-panel-heading, .pbi20-dialog-heading { gap: 8px; }
     .pbi20-activity-comparison { grid-template-columns: minmax(0, 1fr); }
+    .pbi20-photo-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 420px) {
-    [data-detail-dialog] .pbi20-indicators { grid-template-columns: minmax(0, 1fr); }
+    [data-detail-dialog] .pbi20-indicators:not([data-identity-values]) { grid-template-columns: minmax(0, 1fr); }
 }

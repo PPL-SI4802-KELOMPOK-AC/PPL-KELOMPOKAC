@@ -39,7 +39,7 @@
             </article>
             <article class="panel pbi20-card">
                 <span class="pbi20-card-icon">@include('admin.partials.icon', ['name' => 'users'])</span>
-                <p>KK terdampak lima prioritas teratas</p>
+                <p>KK belum berlistrik di lima prioritas teratas</p>
                 <strong data-top-kk>—</strong>
                 <small data-top-kk-caption>Menurut urutan manual</small>
             </article>
@@ -103,9 +103,8 @@
                         <th scope="col">Wilayah</th>
                         <th scope="col">Kabupaten</th>
                         <th scope="col">Belum listrik</th>
-                        <th scope="col">Jarak jaringan</th>
-                        <th scope="col">Akses jalan</th>
-                        <th scope="col">Potensi surya</th>
+                        <th scope="col">Kecamatan</th>
+                        <th scope="col">Jumlah pengajuan</th>
                         <th scope="col">Tindakan</th>
                     </tr></thead>
                     <tbody data-rows></tbody>
@@ -132,7 +131,7 @@
             <form class="pbi20-search" data-search-form>
                 <div class="field">
                     <label for="pbi20-search">Cari wilayah</label>
-                    <input id="pbi20-search" name="q" type="search" maxlength="150" placeholder="Nama atau kode wilayah" autofocus>
+                    <input id="pbi20-search" name="q" type="search" maxlength="150" placeholder="Nama wilayah, kecamatan, atau kabupaten/kota" autofocus>
                 </div>
                 <button class="button" type="submit">Cari</button>
             </form>
@@ -150,6 +149,7 @@
                         <button class="button" type="button" data-next>Berikutnya</button>
                     </div>
                 </nav>
+                <p class="pbi20-feedback" role="status" data-add-selection hidden></p>
                 <div class="field">
                     <label for="pbi20-add-note">Catatan pertimbangan (opsional)</label>
                     <textarea id="pbi20-add-note" name="catatan_pertimbangan" rows="3" maxlength="2000"></textarea>
@@ -161,7 +161,7 @@
             </form>
         </dialog>
 
-        <dialog class="pbi20-dialog" aria-labelledby="pbi20-detail-title" data-detail-dialog>
+        <dialog class="pbi20-dialog pbi20-detail-dialog" aria-labelledby="pbi20-detail-title" data-detail-dialog>
             <div class="pbi20-dialog-heading">
                 <h2 id="pbi20-detail-title">Detail kandidat wilayah</h2>
                 <button class="button" type="button" data-close autofocus>Tutup</button>
@@ -170,33 +170,54 @@
             <p class="pbi20-feedback pbi20-error" role="alert" data-detail-error hidden></p>
             <div data-detail-content hidden>
                 <p class="pbi20-notice" data-missing hidden>Data master wilayah tidak tersedia. Nama dan kode diambil dari snapshot kandidat.</p>
-                <section aria-labelledby="pbi20-identity-title">
-                    <h3 id="pbi20-identity-title">Identitas wilayah</h3>
-                    <dl class="pbi20-indicators" data-identity-values></dl>
+                <div class="pbi20-detail-columns">
+                    <section class="pbi20-detail-card" aria-labelledby="pbi20-identity-title">
+                        <h3 id="pbi20-identity-title">Identitas Wilayah</h3>
+                        <dl class="pbi20-indicators" data-identity-values></dl>
+                    </section>
+                    <section class="pbi20-detail-card" aria-labelledby="pbi20-needs-title">
+                        <h3 id="pbi20-needs-title">Data Prioritas</h3>
+                        <dl class="pbi20-indicators pbi20-detail-needs" data-needs-values></dl>
+                    </section>
+                </div>
+                <section class="pbi20-detail-card" aria-labelledby="pbi20-photos-title">
+                    <div class="pbi20-photo-heading">
+                        <h3 id="pbi20-photos-title">Dokumentasi Kondisi Wilayah</h3>
+                        <span class="pbi20-photo-count" data-photo-count hidden></span>
+                    </div>
+                    <p class="pbi20-detail-message" role="status" data-photo-status></p>
+                    <button class="button" type="button" data-photo-retry hidden>Coba lagi</button>
+                    <div class="pbi20-photo-grid" data-photo-grid></div>
+                    <nav class="pbi20-pagination" aria-label="Halaman dokumentasi foto" data-photo-pagination hidden>
+                        <span data-page-label></span>
+                        <div>
+                            <button class="button" type="button" data-prev>Sebelumnya</button>
+                            <button class="button" type="button" data-next>Berikutnya</button>
+                        </div>
+                    </nav>
                 </section>
-                <section aria-labelledby="pbi20-indicators-title">
-                    <h3 id="pbi20-indicators-title">Indikator pendukung</h3>
-                    <dl class="pbi20-indicators" data-indicator-values></dl>
-                </section>
-                <section aria-labelledby="pbi20-submission-title" data-submissions hidden>
-                    <h3 id="pbi20-submission-title">Pengajuan terkait menurut status</h3>
+                <section class="pbi20-detail-card" aria-labelledby="pbi20-submission-title" data-submissions hidden>
+                    <h3 id="pbi20-submission-title">Pengajuan Terkait Menurut Status</h3>
+                    <p class="pbi20-feedback" role="status" data-submission-warning hidden></p>
                     <dl class="pbi20-indicators" data-submission-values></dl>
                 </section>
-                <section class="pbi20-note-read" data-note-read hidden>
-                    <h3>Catatan pertimbangan</h3>
-                    <p data-note-text></p>
-                    <button class="button" type="button" data-switch-edit>Edit catatan</button>
+                <section class="pbi20-detail-card" aria-labelledby="pbi20-notes-title">
+                    <h3 id="pbi20-notes-title">Catatan Pertimbangan</h3>
+                    <div class="pbi20-note-read" data-note-read hidden>
+                        <p data-note-text></p>
+                        <button class="button" type="button" data-switch-edit>Edit catatan</button>
+                    </div>
+                    <form class="pbi20-form pbi20-note-form" data-note-form hidden>
+                        <div class="field">
+                            <label for="pbi20-edit-note">Catatan pertimbangan</label>
+                            <textarea id="pbi20-edit-note" name="catatan_pertimbangan" rows="4" maxlength="2000"></textarea>
+                        </div>
+                        <p class="pbi20-feedback pbi20-error" role="alert" data-note-error hidden></p>
+                        <div class="pbi20-form-actions">
+                            <button class="button button--primary" type="submit">Simpan catatan</button>
+                        </div>
+                    </form>
                 </section>
-                <form class="pbi20-form pbi20-note-form" data-note-form hidden>
-                    <div class="field">
-                        <label for="pbi20-edit-note">Catatan pertimbangan</label>
-                        <textarea id="pbi20-edit-note" name="catatan_pertimbangan" rows="4" maxlength="2000"></textarea>
-                    </div>
-                    <p class="pbi20-feedback pbi20-error" role="alert" data-note-error hidden></p>
-                    <div class="pbi20-form-actions">
-                        <button class="button button--primary" type="submit">Simpan catatan</button>
-                    </div>
-                </form>
             </div>
         </dialog>
 

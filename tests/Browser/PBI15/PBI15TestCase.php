@@ -3,7 +3,6 @@
 namespace Tests\Browser\PBI15;
 
 use App\Models\User;
-use App\Services\Pengajuan\FinalVerification;
 use App\Services\StaffPermissionCatalog;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -19,13 +18,13 @@ abstract class PBI15TestCase extends PBI24TestCase
 
     protected const PAGE = '/pemerintah/tindak-lanjut/';
 
-    protected const CONTINUE = FinalVerification::SUPPORTS_CONTINUATION;
+    protected const CONTINUE = 'layak';
 
-    protected const REJECT = FinalVerification::SUPPORTS_REJECTION;
+    protected const REJECT = 'tidak_layak';
 
     protected function buildAccessFixture(): array
     {
-        foreach (['inspection_assignments', 'pbi15_test_verifications', 'lokasi_pengajuan', 'bukti_pengajuan'] as $table) {
+        foreach (['inspection_assignments', 'verification_results', 'lokasi_pengajuan', 'bukti_pengajuan'] as $table) {
             Schema::dropIfExists($table);
         }
         $fixture = parent::buildAccessFixture();
@@ -44,12 +43,8 @@ abstract class PBI15TestCase extends PBI24TestCase
                 $table->unsignedBigInteger('pengajuan_id');
             });
         }
-        Schema::create('pbi15_test_verifications', function (Blueprint $table) {
-            $table->unsignedBigInteger('pengajuan_id')->primary();
-            $table->boolean('is_final');
-            $table->string('outcome');
-        });
         (require database_path('migrations/2026_12_01_000001_create_inspection_assignments.php'))->up();
+        (require database_path('migrations/2026_12_01_000002_create_verification_results.php'))->up();
         (require database_path('migrations/2026_12_01_000002_register_follow_up_permission.php'))->up();
 
         $other = new User(['name' => 'Warga Lain', 'email' => 'other@pbi15.example.test', 'password' => 'password-khusus-uji']);
@@ -87,7 +82,7 @@ abstract class PBI15TestCase extends PBI24TestCase
             ]);
         }
         if ($outcome !== null) {
-            DB::table('pbi15_test_verifications')->insert(['pengajuan_id' => $id, 'outcome' => $outcome, 'is_final' => $final]);
+            DB::table('verification_results')->insert(['pengajuan_id' => $id, 'outcome' => $outcome, 'is_final' => $final]);
         }
 
         return $id;
@@ -108,12 +103,15 @@ abstract class PBI15TestCase extends PBI24TestCase
     {
         $this->browse(function (Browser $browser) use ($id, $message) {
             $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
-                ->assertMissing('@form-tindak-lanjut')->visit('/pemerintah/antrean-pemeriksaan');
+                ->assertMissing('@form-tindak-lanjut')->visit(route('pemerintah.kandidat-prioritas.kelola', absolute: false))
+                ->assertPresent('form[data-leave-form] input[name="_token"]');
             $url = json_encode(self::PAGE.$id, JSON_THROW_ON_ERROR);
             $browser->script(<<<JS
                 window.pbi15Access = null;
                 fetch($url, {headers: {'Accept': 'application/json'}}).then(async response => {
                     window.pbi15Access = [response.status, (await response.json()).message];
+                }).catch(error => {
+                    window.pbi15Access = [0, error.message];
                 });
                 JS);
             $browser->waitUntil('window.pbi15Access !== null')
