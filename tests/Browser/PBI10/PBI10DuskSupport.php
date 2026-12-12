@@ -282,6 +282,7 @@ trait PBI10DuskSupport
             ->type('email', $account['email'])
             ->type('password', $account['password'])
             ->press('Masuk')
+            ->waitForLocation('/peta-wilayah')
             ->pause($this->demoPauseDuration());
     }
 
