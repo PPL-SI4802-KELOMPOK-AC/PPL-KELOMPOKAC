@@ -11,8 +11,8 @@ final class TC1501Test extends PBI15TestCase
     {
         $id = $this->submission(self::CONTINUE);
         $this->browse(function (Browser $browser) use ($id) {
-            $browser->loginAs($this->fixture['staff'])->visit('/pemerintah/antrean-pemeriksaan')
-                ->clickLink('Lihat detail')->clickLink('Buka tindak lanjut')->press('Konfirmasi verifikasi')
+            $browser->loginAs($this->fixture['staff'])->visit('/pemerintah/tindak-lanjut')
+                ->clickLink('PLTS-UJI-1')->press('Konfirmasi verifikasi')
                 ->waitForText('Tindak lanjut berhasil disimpan.')->refresh()
                 ->assertSeeIn('@status-pengajuan', 'Diverifikasi')
                 ->assertSeeIn('@riwayat-tindak-lanjut', 'Diajukan → Diverifikasi')

@@ -7,6 +7,7 @@ use App\Http\Middleware\RequirePemerintah;
 use App\Http\Requests\MoveKandidatPrioritasRequest;
 use App\Http\Requests\StoreKandidatPrioritasRequest;
 use App\Http\Requests\UpdateCatatanKandidatPrioritasRequest;
+use App\Services\KandidatPrioritasDokumentasi;
 use App\Services\KandidatPrioritasIndikator;
 use App\Services\KandidatPrioritasService;
 use Closure;
@@ -16,7 +17,11 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Throwable;
 
 class KandidatPrioritasController extends Controller implements HasMiddleware
 {
@@ -62,6 +67,42 @@ class KandidatPrioritasController extends Controller implements HasMiddleware
         });
     }
 
+    public function dokumentasi(Request $request, string $kandidat, KandidatPrioritasDokumentasi $documents): JsonResponse
+    {
+        return $this->respond(fn () => response()->json($documents->forCandidate(
+            $this->service->detail($kandidat), $this->page($request),
+        ))->header('Cache-Control', 'private, no-store'));
+    }
+
+    public function foto(string $kandidat, string $bukti, KandidatPrioritasDokumentasi $documents): StreamedResponse|JsonResponse
+    {
+        return $this->respond(function () use ($kandidat, $bukti, $documents) {
+            $photo = $documents->photo($this->service->detail($kandidat), $bukti);
+            try {
+                $stream = Storage::disk('r2')->readStream($photo->path_file);
+            } catch (Throwable $exception) {
+                Log::warning('Candidate documentation could not be read.', [
+                    'bukti_id' => $photo->getKey(), 'reason' => class_basename($exception),
+                ]);
+                abort(503, 'Foto dokumentasi tidak dapat dimuat saat ini.');
+            }
+            abort_unless(is_resource($stream), 503, 'Foto dokumentasi tidak dapat dimuat saat ini.');
+
+            return response()->stream(function () use ($stream) {
+                try {
+                    fpassthru($stream);
+                } finally {
+                    fclose($stream);
+                }
+            }, 200, [
+                'Content-Type' => $photo->mime_type,
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+                'Content-Security-Policy' => "default-src 'none'; sandbox",
+            ]);
+        });
+    }
+
     public function update(UpdateCatatanKandidatPrioritasRequest $request, string $kandidat): JsonResponse
     {
         return $this->respond(fn () => response()->json($this->service->ubahCatatan(
@@ -93,7 +134,7 @@ class KandidatPrioritasController extends Controller implements HasMiddleware
             ->header('Cache-Control', 'private, no-store'));
     }
 
-    private function respond(Closure $action): Response|JsonResponse
+    private function respond(Closure $action): Response|JsonResponse|StreamedResponse
     {
         try {
             return $action();

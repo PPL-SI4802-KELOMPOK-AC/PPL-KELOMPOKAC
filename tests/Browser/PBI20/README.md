@@ -85,9 +85,9 @@ TC aktif tidak memanggil screenshot pada langkah yang berhasil. Karena itu, hasi
 | TC | Skenario | File pengujian | Cakupan | Status terakhir |
 | --- | --- | --- | --- | --- |
 | TC-PBI20-01 | Melihat Daftar Kandidat | [TC_PBI20_01_MelihatDaftarKandidatTest.php](TC_PBI20_01_MelihatDaftarKandidatTest.php) | Buka halaman sebagai Pemerintah, lalu periksa kandidat yang ditampilkan, ringkasan jumlah, dan prioritas pertama. | Lulus |
-| TC-PBI20-02 | Mencari Wilayah | [TC_PBI20_02_MencariWilayahTest.php](TC_PBI20_02_MencariWilayahTest.php) | Cari wilayah di dialog tambah berdasarkan nama dan kode referensi. Periksa hasil kosong, autocomplete tabel, reset pilihan, serta filter kabupaten dan kondisi listrik. Pastikan filter tidak menambah kandidat atau mengubah urutan prioritas. | Lulus |
+| TC-PBI20-02 | Mencari Wilayah | [TC_PBI20_02_MencariWilayahTest.php](TC_PBI20_02_MencariWilayahTest.php) | Cari wilayah di dialog tambah berdasarkan nama wilayah, kecamatan, atau kabupaten/kota. Periksa identitas hasil, penanda kandidat, pilihan beberapa wilayah lintas halaman, autocomplete tabel, serta filter kabupaten dan kondisi listrik. | Lulus |
 | TC-PBI20-03 | Menambahkan Kandidat Wilayah | [TC_PBI20_03_MenambahkanKandidatWilayahTest.php](TC_PBI20_03_MenambahkanKandidatWilayahTest.php) | Tambahkan wilayah dari satu sesi. Coba simpan pilihan yang sama dari sesi lain yang sudah membuka dialog. Periksa pesan duplikat serta hanya satu kandidat dan satu riwayat tercatat. | Lulus |
-| TC-PBI20-04 | Melihat Detail dan Indikator Kandidat | [TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest.php](TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest.php) | Periksa identitas, pemetaan Kabupaten Garut, 0 KK, data kosong, dan jumlah pengajuan per status. Keterangan acuan 2024 diperiksa di bawah tabel. | Lulus |
+| TC-PBI20-04 | Melihat Detail dan Indikator Kandidat | [TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest.php](TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest.php) | Periksa identitas, koordinat, jumlah KK dan pengajuan per status, serta akses foto dan pagination galeri. Keterangan acuan 2024 diperiksa di bawah tabel. | Lulus |
 | TC-PBI20-05 | Mengelola Catatan Pertimbangan | [TC_PBI20_05_MengelolaCatatanPertimbanganTest.php](TC_PBI20_05_MengelolaCatatanPertimbanganTest.php) | Tambahkan catatan, edit, lalu buka ulang detail. Periksa catatan terbaru tersimpan dan riwayat mencatat petugas. | Lulus |
 | TC-PBI20-06 | Mengubah Urutan Prioritas | [TC_PBI20_06_MengubahUrutanPrioritasTest.php](TC_PBI20_06_MengubahUrutanPrioritasTest.php) | Gunakan Naik dan Turun, serta periksa batas posisi. Buka kembali daftar sebagai petugas lain dan periksa urutan 1–3 tetap tersimpan. | Lulus |
 | TC-PBI20-07 | Mengeluarkan Kandidat | [TC_PBI20_07_MengeluarkanKandidatTest.php](TC_PBI20_07_MengeluarkanKandidatTest.php) | Batalkan pengeluaran, lalu konfirmasi. Periksa posisi kandidat tersisa dirapatkan, riwayat tercatat, serta wilayah master dan pengajuan tetap ada. | Lulus |
@@ -95,7 +95,7 @@ TC aktif tidak memanggil screenshot pada langkah yang berhasil. Karena itu, hasi
 
 ## Status verifikasi
 
-Audit akhir 12 Desember 2026 meluluskan **9 metode GUI pada 8 ID TC** dengan **161 assertion**. TC-PBI20-02 memiliki metode terpisah untuk pencarian penambahan dan filter daftar.
+Regresi integrasi Verifikasi dan Tindak Lanjut pada 12 Desember 2026 meluluskan **15 metode GUI pada 8 ID TC** dengan **531 assertion**. TC-PBI20-02 memiliki metode terpisah untuk pencarian penambahan dan filter daftar.
 
 Dengan jeda bawaan dan Chrome terlihat, **8 dari 8 TC PBI-20 lulus** dengan **112 assertion**. Eksekusi gabungan dengan enam TC utama dan 20 tes regresi PBI-19 meluluskan 34 tes dalam sekitar 12 menit 37 detik. Jumlah assertion dapat berubah karena Dusk mengulang pemeriksaan teks saat menunggu hasil.
 
@@ -103,5 +103,6 @@ Pada verifikasi terpisah, tes backend dan migration PBI-20 melaporkan **11 tes d
 
 ## Keterbatasan
 
-- Untuk data kosong, detail menampilkan **Belum tersedia**. Jarak jaringan, akses jalan, dan potensi surya diperiksa sebagai indikator kosong pada fixture. Keterangan sumber ada di bawah tabel daftar.
+- Untuk data kosong, detail menampilkan **Belum tersedia**. Keterangan sumber KK ada di bawah tabel daftar.
+- Tes perubahan status menjalankan route Verifikasi dan Tindak Lanjut di SQLite dengan layanan `FinalVerification` yang digunakan aplikasi. Tes memeriksa rekap status pada Dashboard Pemerintah dan detail kandidat setelah dibuka ulang.
 - Dua sesi pada TC-PBI20-03 memverifikasi penolakan pilihan yang sudah kedaluwarsa. Suite ini tidak menguji transaksi tulis yang berjalan bersamaan di TiDB.
