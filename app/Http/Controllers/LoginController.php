@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class LoginController extends Controller
@@ -19,13 +22,28 @@ class LoginController extends Controller
             'email' => ['required', 'email', 'max:254'],
             'password' => ['required', 'string', 'max:255'],
         ]);
-        if (! Auth::attempt($credentials)) {
-            throw ValidationException::withMessages(['email' => 'Email atau kata sandi salah']);
-        }
-        if ($request->user()->is_active === false) {
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
+        if (! Auth::attemptWhen($credentials, function (User $user) use ($credentials) {
+            if ($user->is_active === false) {
+                return false;
+            }
+            if ($user->deletion_eligible !== true) {
+                return true;
+            }
+
+            return DB::transaction(function () use ($user, $credentials) {
+                $current = User::query()->lockForUpdate()->find($user->id);
+                if (! $current || $current->is_active === false
+                    || ! Hash::check($credentials['password'], $current->getAuthPassword())) {
+                    return false;
+                }
+                if ($current->deletion_eligible === true) {
+                    $current->deletion_eligible = false;
+                    $current->save();
+                }
+
+                return true;
+            }, 3);
+        })) {
             throw ValidationException::withMessages(['email' => 'Email atau kata sandi salah']);
         }
         $request->session()->regenerate();

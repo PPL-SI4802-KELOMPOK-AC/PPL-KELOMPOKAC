@@ -62,6 +62,8 @@ Route::prefix('admin')->name('admin.')->middleware(RequireAdmin::class)->group(f
     Route::post('/pengguna', [AdminUserController::class, 'store'])->middleware('throttle:admin-users')->name('users.store');
     Route::get('/pengguna/{managedUser}/edit', [AdminUserController::class, 'edit'])->whereNumber('managedUser')->name('users.edit');
     Route::put('/pengguna/{managedUser}', [AdminUserController::class, 'update'])->middleware('throttle:admin-users')->whereNumber('managedUser')->name('users.update');
+    Route::get('/pengguna/{managedUser}/hapus', [AdminUserController::class, 'confirmDelete'])->whereNumber('managedUser')->name('users.delete');
+    Route::delete('/pengguna/{managedUser}', [AdminUserController::class, 'destroy'])->middleware('throttle:admin-users')->whereNumber('managedUser')->name('users.destroy');
     Route::prefix('hak-akses')->name('access.')->group(function () {
         Route::get('/', [StaffAccessController::class, 'index'])->name('index');
         Route::get('/tambah', [StaffAccessController::class, 'create'])->name('create');

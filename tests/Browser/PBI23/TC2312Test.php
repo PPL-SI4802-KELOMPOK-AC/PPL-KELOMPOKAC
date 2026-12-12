@@ -11,6 +11,10 @@ class TC2312Test extends PBI23TestCase
     {
         $admin = $this->fixture['admin'];
         $this->browse(function (Browser $b) use ($admin) {
+            $this->admin($b, '/admin/pengguna/'.$admin->id.'/edit');
+            $result = $this->request($b, 'DELETE', '/admin/pengguna/'.$admin->id, ['confirmed' => true]);
+            $this->assertSame(422, $result['status']);
+            $this->assertStringContainsString('sedang digunakan', $result['body']['errors']['confirmed'][0]);
             foreach (['nonaktif' => ['is_active' => '0'], 'turun-peran' => ['role' => 'masyarakat']] as $kind => $changes) {
                 $this->admin($b, '/admin/pengguna/'.$admin->id.'/edit');
                 $b->assertSee('Ini akun yang sedang Anda gunakan.');
@@ -23,6 +27,5 @@ class TC2312Test extends PBI23TestCase
                 $this->capture($b, 'TC-23-12-'.$kind.'-ditolak');
             }
         });
-        $this->markTestIncomplete('Penonaktifan dan penurunan peran sendiri sudah diperiksa. Bagian DELETE akun sendiri belum dapat diuji karena endpoint hapus akun belum tersedia.');
     }
 }

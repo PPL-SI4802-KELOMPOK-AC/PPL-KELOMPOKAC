@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Http\Requests\SaveAdminUserRequest;
 use App\Models\User;
 use App\Models\AdminActivityLog;
+use App\Services\AccountDeletion;
 use App\Services\AdminActivityRecorder;
 use App\Models\Wilayah;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -61,9 +63,12 @@ class AdminUserController extends Controller
         $input = $request->validated();
         DB::transaction(function () use ($request, $input, $recorder) {
             $actor = User::query()->lockForUpdate()->findOrFail($request->user()->id);
-            abort_unless($actor->role === 'admin' && $actor->is_active !== false, 403);
+            abort_unless($actor->role === 'admin' && $actor->is_active === true, 403);
             $user = new User;
             $this->assign($user, $input);
+            if (Schema::hasColumn('users', 'deletion_eligible')) {
+                $user->deletion_eligible = true;
+            }
             $user->save();
             $recorder->record($actor, $user, created: true);
         });
@@ -83,7 +88,7 @@ class AdminUserController extends Controller
             // Urutan kunci tetap juga melindungi dua admin yang mengubah akses bersamaan.
             User::query()->where('role', 'admin')->orderBy('id')->lockForUpdate()->get();
             $actor = User::query()->lockForUpdate()->findOrFail($request->user()->id);
-            abort_unless($actor->role === 'admin' && $actor->is_active !== false, 403);
+            abort_unless($actor->role === 'admin' && $actor->is_active === true, 403);
             $target = User::query()->lockForUpdate()->findOrFail($managedUser->id);
             if ($target->id === $actor->id && ($input['role'] !== 'admin' || ! $input['is_active'])) {
                 throw ValidationException::withMessages([
@@ -94,9 +99,39 @@ class AdminUserController extends Controller
             $this->assign($target, $input);
             $target->save();
             $recorder->record($actor, $target, $before);
-        });
+        }, 3);
 
-        return redirect()->route('admin.users.index')->with('notice', 'Perubahan pengguna berhasil disimpan.');
+        return redirect()->route('admin.users.index', status: 303)->with('notice', 'Perubahan pengguna berhasil disimpan.');
+    }
+
+    public function confirmDelete(Request $request, User $managedUser, AccountDeletion $deletion)
+    {
+        return view('admin.users.delete', [
+            'managedUser' => $managedUser,
+            'reason' => $deletion->reason($request->user(), $managedUser),
+        ]);
+    }
+
+    public function destroy(Request $request, User $managedUser, AccountDeletion $deletion, AdminActivityRecorder $recorder)
+    {
+        $request->validate(['confirmed' => ['accepted']], [
+            'confirmed.accepted' => 'Setujui penghapusan akun terlebih dahulu.',
+        ]);
+        DB::transaction(function () use ($request, $managedUser, $deletion, $recorder) {
+            // Use the same lock order as account updates and profile assignments.
+            User::query()->where('role', 'admin')->orderBy('id')->lockForUpdate()->get();
+            $actor = User::query()->lockForUpdate()->findOrFail($request->user()->id);
+            abort_unless($actor->role === 'admin' && $actor->is_active === true, 403);
+            $target = User::query()->lockForUpdate()->findOrFail($managedUser->id);
+            if ($reason = $deletion->reason($actor, $target)) {
+                throw ValidationException::withMessages(['confirmed' => $reason]);
+            }
+
+            $recorder->recordDeletion($actor, $target);
+            $target->delete();
+        }, 3);
+
+        return redirect()->route('admin.users.index', status: 303)->with('notice', 'Akun pengguna berhasil dihapus.');
     }
 
     private function assign(User $user, array $input): void

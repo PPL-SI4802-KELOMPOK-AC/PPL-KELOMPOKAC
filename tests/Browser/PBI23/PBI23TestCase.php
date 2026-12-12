@@ -5,6 +5,7 @@ namespace Tests\Browser\PBI23;
 use Facebook\WebDriver\Chrome\ChromeOptions;
 use Facebook\WebDriver\Remote\DesiredCapabilities;
 use Facebook\WebDriver\Remote\RemoteWebDriver;
+use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -152,6 +153,13 @@ abstract class PBI23TestCase extends DuskTestCase
         Schema::table('pengajuan_plts', function (Blueprint $table) {
             $table->foreignId('user_id')->nullable()->constrained('users')->restrictOnDelete();
         });
+        Schema::table('riwayat_status_pengajuan', function (Blueprint $table) {
+            $table->foreignId('diubah_oleh')->nullable()->constrained('users')->restrictOnDelete();
+        });
+        Schema::table('progres_elektrifikasi', function (Blueprint $table) {
+            $table->foreignId('dicatat_oleh')->nullable()->constrained('users')->restrictOnDelete();
+        });
+        (require database_path('migrations/2026_12_12_000001_add_deletion_eligible_to_users.php'))->up();
     }
 
     protected function tearDown(): void
@@ -248,21 +256,49 @@ abstract class PBI23TestCase extends DuskTestCase
     protected function request(Browser $b, string $method, string $url, array $data, ?string $token = null): array
     {
         $b->pause($this->stepPause());
+        $this->startAccountRequest($b, $method, $url, $data, $token);
+
+        return $this->accountResponse($b);
+    }
+
+    protected function startAccountRequest(Browser $b, string $method, string $url, array $data, ?string $token = null): void
+    {
         $script = 'window.pbi23Response=null;fetch('.json_encode($url).',{method:'.json_encode($method).',headers:{Accept:"application/json","Content-Type":"application/json","X-CSRF-TOKEN":'.json_encode($token).' || document.querySelector("input[name=_token]")?.value || ""},body:JSON.stringify('.json_encode($data).')}).then(async r=>{const t=await r.text();let body;try{body=JSON.parse(t)}catch{body={}}window.pbi23Response={status:r.status,body}}).catch(()=>window.pbi23Response={status:0,body:{}})';
         $b->script($script);
+    }
+
+    protected function accountResponse(Browser $b): array
+    {
         $b->waitUntil('window.pbi23Response !== null', 15)->pause($this->stepPause());
 
         return $b->script('return window.pbi23Response')[0];
     }
 
-    protected function pendingDeletion(string $tc): void
+    protected function unusedAccount(string $role = 'masyarakat'): User
     {
-        $this->browse(function (Browser $b) use ($tc) {
-            $this->admin($b);
-            $b->assertSee('Pengguna & akses');
-            $this->capture($b, $tc.'-fitur-hapus-belum-tersedia');
-        });
-        $this->markTestIncomplete($tc.': endpoint, konfirmasi, dan kebijakan hapus akun belum tersedia. Skenario belum dapat diuji; bukan hasil lulus.');
+        $user = new User([
+            'name' => 'Akun Belum Dipakai',
+            'email' => 'belum-dipakai@pbi23.example.test',
+            'password' => 'password-demo-123',
+        ]);
+        $user->forceFill(['role' => $role, 'is_active' => true, 'deletion_eligible' => true])->save();
+
+        return $user;
+    }
+
+    protected function confirmAccountDeletion(Browser $b): void
+    {
+        $b->check('confirmed')->pause($this->stepPause())
+            ->press('Hapus akun')->pause($this->stepPause());
+    }
+
+    protected function addSubmissionReference(User $user): int
+    {
+        return DB::table('pengajuan_plts')->insertGetId([
+            'user_id' => $user->id,
+            'status_terkini' => 'diajukan',
+            'status_diperbarui_pada' => now(),
+        ]);
     }
 
     protected function stepPause(): int
