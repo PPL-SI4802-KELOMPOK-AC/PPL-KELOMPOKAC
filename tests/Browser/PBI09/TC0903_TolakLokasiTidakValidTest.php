@@ -16,6 +16,7 @@ class TC0903_TolakLokasiTidakValidTest extends DuskTestCase
             $this->browse(function (Browser $browser) use ($s) {
                 $this->signIn($browser, $s['email'], $s['password'])
                     ->visit($this->appUrl('/pengajuan/lokasi/ringkasan'))
+                    ->waitForText('Data lokasi belum lengkap.')
                     ->pause($this->demoPauseDuration())
                     ->assertPathIs('/pengajuan/lokasi')->assertSee('Data lokasi belum lengkap.');
                 $this->pauseForDemo($browser);

@@ -16,6 +16,7 @@ class TC0902_TolakDataUtamaKosongTest extends DuskTestCase
             $this->browse(function (Browser $browser) use ($s) {
                 $this->signIn($browser, $s['email'], $s['password'])
                     ->visit($this->appUrl('/pengajuan/lokasi/ringkasan'))
+                    ->waitForText('Data utama pengajuan belum lengkap.')
                     ->pause($this->demoPauseDuration())
                     ->assertPathIs('/pengajuan/lokasi')->assertSee('Data utama pengajuan belum lengkap.');
                 $this->pauseForDemo($browser);

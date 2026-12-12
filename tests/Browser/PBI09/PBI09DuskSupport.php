@@ -251,6 +251,7 @@ trait PBI09DuskSupport
     {
         return $browser->visit(self::$baseUrl.'/login')
             ->type('email', $email)->type('password', $password)->press('Masuk')
+            ->waitForLocation('/peta-wilayah')
             ->pause($this->demoPauseDuration());
     }
 

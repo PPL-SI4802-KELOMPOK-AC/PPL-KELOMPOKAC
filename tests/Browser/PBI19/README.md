@@ -29,21 +29,20 @@ php vendor/bin/phpunit --configuration tests/Browser/PBI19/phpunit.demo.xml --te
 Jalankan [PBI19DashboardRegressionTest.php](PBI19DashboardRegressionTest.php) secara terpisah dari enam TC demo. Regresi mencakup login, validasi filter, data terbaru, peta interaktif, pemulihan setelah galat, serta tampilan seluler.
 
 ```powershell
-$env:PBI_GUI_DEMO = "0"
 php vendor/bin/phpunit --configuration phpunit.dusk.xml --do-not-cache-result tests/Browser/PBI19/PBI19DashboardRegressionTest.php
 ```
 
-## Demo Dosen (Super Slow)
+## Jeda demonstrasi GUI
 
-Konfigurasi `phpunit.demo.xml` mengaktifkan demo di Chrome yang terlihat secara default. Jeda bersama diterapkan oleh [GuiDemoBrowser.php](../../Support/GuiDemoBrowser.php). Pengujian tetap menggunakan `waitFor` dan `waitUntil` untuk menunggu kondisi aplikasi.
+Mode demo aktif secara bawaan untuk PBI-19 dan PBI-20, termasuk saat menjalankan satu TC dengan `phpunit.dusk.xml`. Chrome terlihat secara bawaan. [GuiDemoBrowser.php](../../Support/GuiDemoBrowser.php) menunggu dokumen siap setelah navigasi. Setiap TC tetap memakai `waitFor` dan `waitUntil` untuk menunggu kondisi aplikasi.
 
 | Interaksi | Jeda default | Variabel lingkungan |
 | --- | ---: | --- |
-| Klik, pilihan dropdown, dan setelah mengisi kolom | 7000 ms | `PBI_GUI_DEMO_STEP_MS` |
-| Mengetik | 250 ms per karakter | `PBI_GUI_DEMO_TYPING_MS` |
-| Perpindahan halaman | 7000 ms | `PBI_GUI_DEMO_PAGE_MS` |
-| Aksi simpan, ubah, atau hapus | 8000 ms | `PBI_GUI_DEMO_CHANGE_MS` |
-| Tampilan akhir tiap TC | 20000 ms | `PBI_GUI_DEMO_RESULT_MS` |
+| Klik, pilihan dropdown, hover, ubah ukuran jendela, dan setelah mengisi kolom | 1200 ms | `PBI_GUI_DEMO_STEP_MS` |
+| Mengetik | 120 ms per karakter | `PBI_GUI_DEMO_TYPING_MS` |
+| Buka, muat ulang, kembali, atau maju | 1600 ms | `PBI_GUI_DEMO_PAGE_MS` |
+| Aksi simpan, ubah, atau hapus | 2000 ms | `PBI_GUI_DEMO_CHANGE_MS` |
+| Tampilan akhir tiap TC | 4000 ms | `PBI_GUI_DEMO_RESULT_MS` |
 
 Jalankan satu TC, seluruh TC PBI-19, atau gabungan kedua PBI dari root proyek.
 
@@ -56,15 +55,15 @@ php vendor/bin/phpunit --configuration tests/Browser/PBI19/phpunit.demo.xml --te
 php vendor/bin/phpunit --configuration tests/Browser/PBI19/phpunit.demo.xml
 ```
 
-Untuk mengubah durasi, atur variabel yang sesuai sebelum menjalankan tes. Contoh berikut mengubah jeda tindakan menjadi 4000 ms dan kemudian mengembalikannya ke nilai default. Nilai 0 menonaktifkan jeda untuk tahap yang dipilih.
+Untuk mengubah durasi, atur variabel yang sesuai sebelum menjalankan tes. Contoh berikut mengubah jeda tindakan menjadi 2000 ms dan kemudian mengembalikannya ke nilai default. Nilai 0 menonaktifkan jeda untuk tahap yang dipilih.
 
 ```powershell
-$env:PBI_GUI_DEMO_STEP_MS = "4000"
+$env:PBI_GUI_DEMO_STEP_MS = "2000"
 php vendor/bin/phpunit --configuration tests/Browser/PBI19/phpunit.demo.xml --testsuite 'PBI-19 Demo'
 Remove-Item Env:PBI_GUI_DEMO_STEP_MS
 ```
 
-Untuk kembali ke kecepatan normal dengan konfigurasi yang sama, set `$env:PBI_GUI_DEMO = "0"`. Untuk mengaktifkan kembali demo, set ke `"1"` atau hapus variabel sesi dengan `Remove-Item Env:PBI_GUI_DEMO`. Perintah satu TC yang memakai `phpunit.dusk.xml` di atas berjalan dengan kecepatan normal saat `PBI_GUI_DEMO` tidak disetel. Atur `PBI19_HEADLESS=1` hanya jika Chrome tidak perlu terlihat.
+Untuk menjalankan tes tanpa jeda demo, set `$env:PBI_GUI_DEMO = "0"` sebelum menjalankan perintah PHPUnit. Aktifkan kembali demo dengan `$env:PBI_GUI_DEMO = "1"` atau `Remove-Item Env:PBI_GUI_DEMO`. Atur `PBI19_HEADLESS=1` hanya jika Chrome tidak perlu terlihat.
 
 ## Support, data uji, dan keamanan
 
@@ -92,9 +91,7 @@ Enam TC demo melaporkan hasil lulus di terminal. Suite regresi juga menyimpan sc
 
 ## Status verifikasi
 
-Pada verifikasi integrasi setelah sinkronisasi dengan `origin/main` (`f0a5fb8`), **6 TC utama dan 20 tes regresi PBI-19 lulus** dengan total **565 assertion**. Delapan TC PBI-20 juga lulus pada eksekusi GUI yang sama. Verifikasi ini memakai build Vite baru, Chrome headless, jeda demo nonaktif, dan SQLite sementara.
-
-Pada verifikasi Super Slow sebelumnya, 6 TC PBI-19 dan 8 TC PBI-20 lulus dengan Chrome terlihat dalam sekitar 20 menit 33 detik. Jumlah assertion dapat berubah karena Dusk mengulang pemeriksaan teks saat menunggu hasil.
+Dengan jeda bawaan dan Chrome terlihat, **6 TC utama dan 20 tes regresi PBI-19 lulus** dengan **472 assertion**. Delapan TC PBI-20 juga lulus dalam eksekusi yang sama, dengan durasi total sekitar 12 menit 37 detik. Jumlah assertion dapat berubah karena Dusk mengulang pemeriksaan teks saat menunggu hasil.
 
 ## Keterbatasan
 

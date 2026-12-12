@@ -16,6 +16,7 @@ class TC0904_TolakPengajuanTanpaFotoBuktiTest extends DuskTestCase
             $this->browse(function (Browser $browser) use ($s) {
                 $this->signIn($browser, $s['email'], $s['password'])
                     ->visit($this->appUrl('/pengajuan/lokasi/ringkasan'))
+                    ->waitForText('Bukti wajib belum lengkap')
                     ->pause($this->demoPauseDuration())
                     ->assertPathIs('/pengajuan/lokasi/bukti')
                     ->assertSee('Bukti wajib belum lengkap');

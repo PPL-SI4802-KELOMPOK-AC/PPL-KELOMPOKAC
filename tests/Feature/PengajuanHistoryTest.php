@@ -28,6 +28,7 @@ class PengajuanHistoryTest extends TestCase
         ]);
         DB::purge('sqlite');
         $this->assertSame('sqlite', DB::connection()->getDriverName());
+        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
         $this->withoutVite();
 
         Schema::create('users', function (Blueprint $table) {
@@ -85,6 +86,15 @@ class PengajuanHistoryTest extends TestCase
             $table->string('hasil_verifikasi', 50)->nullable();
             $table->text('catatan')->nullable();
             $table->timestamp('created_at')->useCurrent();
+        });
+
+        Schema::create('verification_results', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('pengajuan_id')->unique()->constrained('pengajuan_plts')->cascadeOnDelete();
+            $table->string('outcome', 30)->nullable();
+            $table->text('reason')->nullable();
+            $table->boolean('is_final')->default(false);
+            $table->timestamp('finalized_at')->nullable();
         });
     }
 

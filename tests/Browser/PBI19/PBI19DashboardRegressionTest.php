@@ -17,7 +17,7 @@ class PBI19DashboardRegressionTest extends DuskTestCase
     {
         $this->browse(function (Browser $browser) {
             $browser->logout()->visit('/login')->type('email', 'pemerintah@pbi19.example.test')
-                ->type('password', 'password-khusus-uji')->press('Masuk')->waitForLocation('/pemerintah/dashboard', 15);
+                ->type('password', 'password-khusus-uji')->pressForNavigation('Masuk')->waitForLocation('/pemerintah/dashboard', 15);
             $this->ready($browser);
             $browser->assertScript('Boolean(document.querySelector(\'script[type="module"][src*="/build/assets/"]\'))', true)
                 ->assertScript('Boolean(document.querySelector(\'script[src*="/@vite/client"]\'))', false)
@@ -144,7 +144,7 @@ class PBI19DashboardRegressionTest extends DuskTestCase
                 ->assertSelected('#gov-saved-district', '3299')->assertQueryStringMissing('kabupaten');
             $this->assertDatabaseHas('government_dashboard_views', ['name' => 'Wilayah lama', 'kabupaten' => '3299']);
             $browser
-                ->select('#gov-saved-district', '')->press('[data-saved-form] [type=submit]')
+                ->select('#gov-saved-district', '')->pressForChange('[data-saved-form] [type=submit]')
                 ->waitForTextIn('[data-saved-status]', 'Tampilan diperbarui.');
             $this->assertDatabaseHas('government_dashboard_views', ['normalized_name' => 'wilayah lama', 'kabupaten' => null]);
         });
@@ -222,7 +222,7 @@ class PBI19DashboardRegressionTest extends DuskTestCase
             $this->open($browser, '?year=2026');
             $browser->assertSeeIn('[data-gov-metric="submitted"]', '2')
                 ->press('Simpan Tampilan')->type('#gov-saved-name', 'Pantauan aktual')
-                ->press('[data-saved-form] [type=submit]')->waitFor('[aria-label="Buka Pantauan aktual"]');
+                ->pressForChange('[data-saved-form] [type=submit]')->waitFor('[aria-label="Buka Pantauan aktual"]');
 
             $submission = DB::table('pengajuan_plts')->insertGetId([
                 'wilayah_id' => $this->fixture['region'], 'status_terkini' => 'diajukan',
@@ -245,7 +245,7 @@ class PBI19DashboardRegressionTest extends DuskTestCase
         $this->browse(function (Browser $browser) {
             $this->open($browser, '?kabupaten=3279');
             $browser->press('Simpan Tampilan')->type('#gov-saved-name', 'Kabupaten tanpa data')
-                ->press('[data-saved-form] [type=submit]')
+                ->pressForChange('[data-saved-form] [type=submit]')
                 ->waitFor('[aria-label="Buka Kabupaten tanpa data"]');
             $this->assertDatabaseHas('government_dashboard_views', [
                 'name' => 'Kabupaten tanpa data', 'kabupaten' => '3279', 'year' => null,
@@ -863,7 +863,7 @@ class PBI19DashboardRegressionTest extends DuskTestCase
             $this->open($browser);
             $message = 'Penyimpanan tampilan belum tersedia karena tabel database belum disiapkan.';
             $browser->press('Simpan Tampilan')->type('#gov-saved-name', 'Bandung')
-                ->press('[data-saved-form] [type=submit]')->waitForTextIn('[data-saved-error]', $message)
+                ->pressForChange('[data-saved-form] [type=submit]')->waitForTextIn('[data-saved-error]', $message)
                 ->assertDontSeeIn('[data-saved-error]', 'SQLSTATE')
                 ->press('[data-saved-cancel]')->click('[data-saved-list] summary')
                 ->waitForTextIn('[data-saved-items]', $message)
