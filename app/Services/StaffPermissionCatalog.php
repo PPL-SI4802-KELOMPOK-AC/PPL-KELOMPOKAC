@@ -6,7 +6,6 @@ use Illuminate\Support\Str;
 
 final class StaffPermissionCatalog
 {
-    // Nama kode sementara untuk koordinasi PBI-24.
     public const FOLLOW_UP = 'tindak-lanjut.manage';
 
     public const ITEMS = [
