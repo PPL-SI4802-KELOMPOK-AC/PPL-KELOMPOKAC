@@ -9,9 +9,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Dusk\Browser;
 use Tests\Browser\PBI24\PBI24TestCase;
+use Tests\Support\StatusNotificationFixture;
 
 abstract class PBI15TestCase extends PBI24TestCase
 {
+    use StatusNotificationFixture;
+
     protected const SERVER_ROUTER = __DIR__.'/../../Support/pbi15-browser-router.php';
 
     protected const CHROME_ARGUMENTS = ['--headless=new', '--disable-gpu', '--remote-debugging-pipe'];
@@ -24,7 +27,7 @@ abstract class PBI15TestCase extends PBI24TestCase
 
     protected function buildAccessFixture(): array
     {
-        foreach (['inspection_assignments', 'verification_results', 'lokasi_pengajuan', 'bukti_pengajuan'] as $table) {
+        foreach (['notifikasi', 'inspection_assignments', 'verification_results', 'lokasi_pengajuan', 'bukti_pengajuan'] as $table) {
             Schema::dropIfExists($table);
         }
         $fixture = parent::buildAccessFixture();
@@ -35,6 +38,7 @@ abstract class PBI15TestCase extends PBI24TestCase
         Schema::table('riwayat_status_pengajuan', function (Blueprint $table) {
             $table->unsignedBigInteger('diubah_oleh')->nullable();
             $table->string('status_sebelumnya')->nullable();
+            $table->string('hasil_verifikasi')->nullable();
             $table->text('catatan')->nullable();
         });
         foreach (['lokasi_pengajuan', 'bukti_pengajuan'] as $name) {
@@ -46,6 +50,7 @@ abstract class PBI15TestCase extends PBI24TestCase
         (require database_path('migrations/2026_12_01_000001_create_inspection_assignments.php'))->up();
         (require database_path('migrations/2026_12_01_000002_create_verification_results.php'))->up();
         (require database_path('migrations/2026_12_01_000002_register_follow_up_permission.php'))->up();
+        $this->migrateNotifications(fn () => $this->beforeNotificationMigration($fixture));
 
         $other = new User(['name' => 'Warga Lain', 'email' => 'other@pbi15.example.test', 'password' => 'password-khusus-uji']);
         $other->role = 'masyarakat';
@@ -54,6 +59,8 @@ abstract class PBI15TestCase extends PBI24TestCase
 
         return $fixture + ['other' => $other];
     }
+
+    protected function beforeNotificationMigration(array $fixture): void {}
 
     protected function submission(
         ?string $outcome = null,
@@ -82,7 +89,10 @@ abstract class PBI15TestCase extends PBI24TestCase
             ]);
         }
         if ($outcome !== null) {
-            DB::table('verification_results')->insert(['pengajuan_id' => $id, 'outcome' => $outcome, 'is_final' => $final]);
+            DB::table('verification_results')->insert([
+                'pengajuan_id' => $id, 'outcome' => $outcome, 'is_final' => $final,
+                'finalized_by' => $final ? $staffId : null, 'finalized_at' => $final ? now() : null,
+            ]);
         }
 
         return $id;

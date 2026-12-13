@@ -25,14 +25,15 @@ class PengajuanFollowUpController extends Controller
 
     private const TERMINAL_STATUSES = ['ditolak', 'selesai'];
 
-    public function index(Request $request)
+    public function index(Request $request, FinalVerification $verification)
     {
         $pengajuans = PengajuanPlts::query()
             ->whereIn('id', DB::table('inspection_assignments')->select('pengajuan_id')->where('staff_id', $request->user()->id))
             ->where('status_terkini', '!=', 'draft')
             ->orderByDesc('status_diperbarui_pada')->orderByDesc('id')->paginate(15);
+        $outcomes = $verification->outcomesFor($pengajuans->getCollection()->modelKeys());
 
-        return response()->view('pemerintah.tindak-lanjut.index', compact('pengajuans'))
+        return response()->view('pemerintah.tindak-lanjut.index', compact('pengajuans', 'outcomes'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -42,8 +43,11 @@ class PengajuanFollowUpController extends Controller
         $outcome = $verification->outcomeFor($pengajuan->id);
         $actions = $this->availableActions($pengajuan->status_terkini, $outcome);
         $terminal = in_array($pengajuan->status_terkini, self::TERMINAL_STATUSES, true);
-        $history = DB::table('riwayat_status_pengajuan')->where('pengajuan_id', $pengajuan->id)
-            ->where('jenis_tindakan', 'tindak_lanjut')->orderBy('created_at')->orderBy('id')->get();
+        $history = DB::table('riwayat_status_pengajuan as r')
+            ->leftJoin('users as petugas', 'petugas.id', '=', 'r.diubah_oleh')
+            ->where('r.pengajuan_id', $pengajuan->id)->where('r.jenis_tindakan', 'tindak_lanjut')
+            ->orderBy('r.created_at')->orderBy('r.id')
+            ->get(['r.status_sebelumnya', 'r.status_baru', 'r.created_at', 'r.catatan', 'petugas.name as nama_petugas']);
 
         return response()->view('pemerintah.tindak-lanjut.show', compact('pengajuan', 'actions', 'history', 'terminal', 'outcome'))
             ->header('Cache-Control', 'private, no-store');
