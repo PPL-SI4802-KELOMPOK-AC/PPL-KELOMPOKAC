@@ -2,12 +2,10 @@
 
 namespace Tests\Browser\PBI08;
 
-use App\Models\PengajuanPlts;
-use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\DuskTestCase;
+use Tests\Support\SubmissionFixture;
 
 class test_tc_08_10_mengakses_fitur_dengan_role_selain_masyarakatTest extends DuskTestCase
 {
@@ -26,29 +24,11 @@ class test_tc_08_10_mengakses_fitur_dengan_role_selain_masyarakatTest extends Du
 
         try {
             foreach ($roles as $role) {
-                $user = new User;
-                $user->name = 'Pengguna Uji PBI08 TC10 '.ucfirst($role);
-                $user->email = 'dusk-pbi08-'.Str::uuid().'@example.test';
-                $user->password = Hash::make('password-uji-tc-08-10');
-                $user->role = $role;
-                $user->is_active = true;
-                $user->save();
+                $user = SubmissionFixture::user('Pengguna Uji PBI08 TC10 '.ucfirst($role), 'dusk-pbi08-'.Str::uuid().'@example.test', 'password-uji-tc-08-10', $role);
 
-                $draft = new PengajuanPlts;
-                $draft->user_id = $user->id;
-                $draft->nomor_tiket = 'DRAFT-DUSK-'.Str::upper(Str::random(12));
-                $draft->ringkasan_pengajuan = 'Draft untuk pengujian TC-08-10';
-                $draft->status_terkini = 'draft';
-                $draft->status_diperbarui_pada = now();
-                $draft->save();
+                $draft = SubmissionFixture::submission($user, 'Draft untuk pengujian TC-08-10', SubmissionFixture::draftTicket());
 
-                $terkirim = new PengajuanPlts;
-                $terkirim->user_id = $user->id;
-                $terkirim->nomor_tiket = 'PLTS-'.now()->format('Ymd').'-'.Str::ulid();
-                $terkirim->ringkasan_pengajuan = 'Pengajuan terkirim untuk pengujian TC-08-10';
-                $terkirim->status_terkini = 'diajukan';
-                $terkirim->status_diperbarui_pada = now();
-                $terkirim->save();
+                $terkirim = SubmissionFixture::submission($user, 'Pengajuan terkirim untuk pengujian TC-08-10', 'PLTS-'.now()->format('Ymd').'-'.Str::ulid(), 'diajukan');
 
                 $createdRecords[] = [$user, $draft, $terkirim];
 

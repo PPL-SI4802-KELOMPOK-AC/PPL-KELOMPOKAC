@@ -31,71 +31,9 @@ class PengajuanHistoryTest extends TestCase
         $this->assertSame(':memory:', DB::connection()->getDatabaseName());
         $this->withoutVite();
 
-        Schema::create('users', function (Blueprint $table) {
-            $table->id();
-            $table->string('name');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->string('role');
-            $table->timestamps();
-        });
-
-        Schema::create('wilayah', function (Blueprint $table) {
-            $table->id();
-            $table->string('kode_referensi')->nullable();
-            $table->string('kondisi_listrik')->nullable();
-            $table->unsignedInteger('jumlah_kk_terdampak')->nullable();
-        });
-
-        Schema::create('pengajuan_plts', function (Blueprint $table) {
-            $table->id();
-            $table->string('nomor_tiket', 50)->unique();
-            $table->foreignId('user_id')->constrained('users');
-            $table->unsignedBigInteger('wilayah_id')->nullable();
-            $table->string('ringkasan_pengajuan');
-            $table->enum('status_terkini', ['draft', 'diajukan', 'diperiksa', 'diverifikasi', 'diproses', 'selesai', 'ditolak']);
-            $table->timestamp('status_diperbarui_pada')->nullable()->useCurrent();
-        });
-
-        Schema::create('lokasi_pengajuan', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('pengajuan_id')->unique()->constrained('pengajuan_plts');
-            $table->text('alamat_deskriptif');
-            $table->decimal('latitude', 10, 7)->nullable();
-            $table->decimal('longitude', 11, 7)->nullable();
-        });
-
-        Schema::create('bukti_pengajuan', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('pengajuan_id')->constrained('pengajuan_plts');
-            $table->string('nama_file_asli', 255);
-            $table->string('path_file', 512)->unique();
-            $table->string('mime_type', 100);
-            $table->unsignedBigInteger('ukuran_byte');
-            $table->string('keterangan', 255)->nullable();
-        });
-
-        Schema::create('riwayat_status_pengajuan', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('pengajuan_id')->constrained('pengajuan_plts');
-            $table->foreignId('diubah_oleh')->constrained('users');
-            $statuses = ['diajukan', 'diperiksa', 'diverifikasi', 'diproses', 'selesai', 'ditolak'];
-            $table->enum('status_sebelumnya', $statuses)->nullable();
-            $table->enum('status_baru', $statuses);
-            $table->string('jenis_tindakan', 50);
-            $table->string('hasil_verifikasi', 50)->nullable();
-            $table->text('catatan')->nullable();
-            $table->timestamp('created_at')->useCurrent();
-        });
-
-        Schema::create('verification_results', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('pengajuan_id')->unique()->constrained('pengajuan_plts')->cascadeOnDelete();
-            $table->string('outcome', 30)->nullable();
-            $table->text('reason')->nullable();
-            $table->boolean('is_final')->default(false);
-            $table->timestamp('finalized_at')->nullable();
-        });
+        $this->createSubmissionTables();
+        $this->createEvidenceTables();
+        $this->createHistoryTables();
     }
 
     private function user(string $role = 'masyarakat'): User
@@ -151,15 +89,15 @@ class PengajuanHistoryTest extends TestCase
         $this->pengajuan($owner, 'DRAFT-OWN-001', 'draft');
         $this->catatanPengajuanBaru($submitted, $owner, '2026-10-28 09:30:00');
 
-        $this->actingAs($owner)->get(route('pengajuan.riwayat'))
-            ->assertOk()
-            ->assertSee('PLTS-OWN-001')
-            ->assertDontSee('PLTS-OTHER-001')
-            ->assertDontSee('DRAFT-OWN-001')
-            ->assertSee('Diajukan')
-            ->assertSee(route('pengajuan.riwayat.show', ['pengajuan' => $submitted->id]), false)
-            ->assertSee('Lihat detail')
-            ->assertDontSee('Timeline');
+        $page = $this->actingAs($owner)->get(route('pengajuan.riwayat'));
+        $page->assertOk();
+        $page->assertSee('PLTS-OWN-001');
+        $page->assertDontSee('PLTS-OTHER-001');
+        $page->assertDontSee('DRAFT-OWN-001');
+        $page->assertSee('Diajukan');
+        $page->assertSee(route('pengajuan.riwayat.show', ['pengajuan' => $submitted->id]), false);
+        $page->assertSee('Lihat detail');
+        $page->assertDontSee('Timeline');
     }
 
     public function test_history_shows_latest_database_status_for_owned_application_only(): void
@@ -180,12 +118,12 @@ class PengajuanHistoryTest extends TestCase
                 ->where('id', $owned->id)
                 ->update(['status_terkini' => $status]);
 
-            $this->get(route('pengajuan.riwayat'))
-                ->assertOk()
-                ->assertSee('PLTS-OWN-STATUS-001')
-                ->assertSee('data-history-status="'.$status.'"', false)
-                ->assertSee($label)
-                ->assertDontSee('PLTS-OTHER-STATUS-001');
+            $page = $this->get(route('pengajuan.riwayat'));
+            $page->assertOk();
+            $page->assertSee('PLTS-OWN-STATUS-001');
+            $page->assertSee('data-history-status="'.$status.'"', false);
+            $page->assertSee($label);
+            $page->assertDontSee('PLTS-OTHER-STATUS-001');
         }
 
         $this->assertSame('diajukan', $foreign->fresh()->status_terkini);
@@ -198,11 +136,11 @@ class PengajuanHistoryTest extends TestCase
         $pengajuan->status_diperbarui_pada = '2026-11-07 14:35:00';
         $pengajuan->save();
 
-        $this->actingAs($owner)->get(route('pengajuan.riwayat'))
-            ->assertOk()
-            ->assertSee('PLTS-STATUS-TIME-001')
-            ->assertSee('Diperbarui:')
-            ->assertSee('07 Nov 2026, 14:35');
+        $page = $this->actingAs($owner)->get(route('pengajuan.riwayat'));
+        $page->assertOk();
+        $page->assertSee('PLTS-STATUS-TIME-001');
+        $page->assertSee('Diperbarui:');
+        $page->assertSee('07 Nov 2026, 14:35');
     }
 
     public function test_history_handles_null_status_updated_timestamp(): void
@@ -213,10 +151,10 @@ class PengajuanHistoryTest extends TestCase
             ->where('id', $pengajuan->id)
             ->update(['status_diperbarui_pada' => null]);
 
-        $this->actingAs($owner)->get(route('pengajuan.riwayat'))
-            ->assertOk()
-            ->assertSee('PLTS-STATUS-TIME-NULL-001')
-            ->assertSee('Waktu pembaruan tidak tersedia');
+        $page = $this->actingAs($owner)->get(route('pengajuan.riwayat'));
+        $page->assertOk();
+        $page->assertSee('PLTS-STATUS-TIME-NULL-001');
+        $page->assertSee('Waktu pembaruan tidak tersedia');
     }
 
     public function test_submission_date_comes_from_initial_history_and_missing_date_is_last(): void
@@ -228,13 +166,13 @@ class PengajuanHistoryTest extends TestCase
         $this->catatanPengajuanBaru($latest, $owner, '2026-10-28 09:30:00');
         $this->catatanPengajuanBaru($earlier, $owner, '2026-10-20 09:30:00');
 
-        $this->actingAs($owner)->get(route('pengajuan.riwayat'))
-            ->assertOk()
-            ->assertSeeInOrder(['PLTS-DATE-NEW', 'PLTS-DATE-OLD', 'PLTS-DATE-MISSING'])
-            ->assertSee('28 Okt 2026')
-            ->assertSee('20 Okt 2026')
-            ->assertSee('Tanggal tidak tersedia')
-            ->assertSee('2026');
+        $page = $this->actingAs($owner)->get(route('pengajuan.riwayat'));
+        $page->assertOk();
+        $page->assertSeeInOrder(['PLTS-DATE-NEW', 'PLTS-DATE-OLD', 'PLTS-DATE-MISSING']);
+        $page->assertSee('28 Okt 2026');
+        $page->assertSee('20 Okt 2026');
+        $page->assertSee('Tanggal tidak tersedia');
+        $page->assertSee('2026');
     }
 
     public function test_location_uses_catalog_names_and_falls_back_to_saved_address(): void
@@ -251,12 +189,12 @@ class PengajuanHistoryTest extends TestCase
         $fallbackAddress = 'Lokasi lama dengan format yang tidak dikenal';
         $this->pengajuan($owner, 'PLTS-LOCATION-FALLBACK', 'diajukan', $fallbackAddress);
 
-        $this->actingAs($owner)->get(route('pengajuan.riwayat'))
-            ->assertOk()
-            ->assertSee('Awassagara')
-            ->assertSee('Kabupaten Garut')
-            ->assertSee($fallbackAddress)
-            ->assertSee('Tidak tersedia');
+        $page = $this->actingAs($owner)->get(route('pengajuan.riwayat'));
+        $page->assertOk();
+        $page->assertSee('Awassagara');
+        $page->assertSee('Kabupaten Garut');
+        $page->assertSee($fallbackAddress);
+        $page->assertSee('Tidak tersedia');
     }
 
     public function test_search_ignores_ticket_number_and_non_village_address_components(): void
@@ -267,10 +205,10 @@ class PengajuanHistoryTest extends TestCase
             'Jalan CARI-001, RT 03, Awassagara, Cikelet, Kabupaten Garut, Jawa Barat');
         $this->pengajuan($other, 'PLTS-CARI-001-OTHER');
 
-        $this->actingAs($owner)->get(route('pengajuan.riwayat', ['q' => 'CARI-001']))
-            ->assertOk()
-            ->assertDontSee('PLTS-CARI-001')
-            ->assertDontSee('PLTS-CARI-001-OTHER');
+        $page = $this->actingAs($owner)->get(route('pengajuan.riwayat', ['q' => 'CARI-001']));
+        $page->assertOk();
+        $page->assertDontSee('PLTS-CARI-001');
+        $page->assertDontSee('PLTS-CARI-001-OTHER');
 
         $this->get(route('pengajuan.riwayat', ['q' => 'AWASSAGARA']))->assertSee('PLTS-CARI-001');
         $this->get(route('pengajuan.riwayat', ['q' => 'Cikelet']))->assertDontSee('PLTS-CARI-001');
@@ -285,11 +223,11 @@ class PengajuanHistoryTest extends TestCase
 
         $this->pengajuan($this->user(), 'PLTS-DESA-OTHER', 'diajukan', 'Kelurahan Sukamaju');
 
-        $this->actingAs($owner)->get(route('pengajuan.riwayat', ['q' => 'KaMaJ']))
-            ->assertOk()
-            ->assertSee('PLTS-DESA-001')
-            ->assertDontSee('PLTS-DESA-002')
-            ->assertDontSee('PLTS-DESA-OTHER');
+        $page = $this->actingAs($owner)->get(route('pengajuan.riwayat', ['q' => 'KaMaJ']));
+        $page->assertOk();
+        $page->assertSee('PLTS-DESA-001');
+        $page->assertDontSee('PLTS-DESA-002');
+        $page->assertDontSee('PLTS-DESA-OTHER');
     }
 
     public function test_status_filter_uses_only_submitted_statuses_for_the_logged_in_user(): void
@@ -301,12 +239,12 @@ class PengajuanHistoryTest extends TestCase
         $this->pengajuan($owner, 'PLTS-STATUS-DRAFT', 'draft');
         $this->pengajuan($other, 'PLTS-STATUS-OTHER', 'diperiksa');
 
-        $response = $this->actingAs($owner)->get(route('pengajuan.riwayat', ['status' => 'diajukan']))
-            ->assertOk()
-            ->assertSee('PLTS-STATUS-SHOW')
-            ->assertDontSee('PLTS-STATUS-HIDE')
-            ->assertDontSee('PLTS-STATUS-DRAFT')
-            ->assertDontSee('PLTS-STATUS-OTHER');
+        $response = $this->actingAs($owner)->get(route('pengajuan.riwayat', ['status' => 'diajukan']));
+        $response->assertOk();
+        $response->assertSee('PLTS-STATUS-SHOW');
+        $response->assertDontSee('PLTS-STATUS-HIDE');
+        $response->assertDontSee('PLTS-STATUS-DRAFT');
+        $response->assertDontSee('PLTS-STATUS-OTHER');
 
         $this->assertSame([
             'diajukan' => 'Diajukan',
@@ -331,30 +269,30 @@ class PengajuanHistoryTest extends TestCase
         $otherPeriod->status_diperbarui_pada = '2026-09-30 00:00:00';
         $otherPeriod->save();
 
-        $this->actingAs($owner)->get(route('pengajuan.riwayat', ['periode' => '2026-09']))
-            ->assertOk()
-            ->assertSee('PLTS-PERIODE-IN')
-            ->assertDontSee('PLTS-PERIODE-OUT')
-            ->assertDontSee('PLTS-PERIODE-MISSING')
-            ->assertSee('name="periode" value="2026-09"', false);
+        $page = $this->actingAs($owner)->get(route('pengajuan.riwayat', ['periode' => '2026-09']));
+        $page->assertOk();
+        $page->assertSee('PLTS-PERIODE-IN');
+        $page->assertDontSee('PLTS-PERIODE-OUT');
+        $page->assertDontSee('PLTS-PERIODE-MISSING');
+        $page->assertSee('name="periode" value="2026-09"', false);
 
-        $this->get(route('pengajuan.riwayat', ['tanggal' => '2026-10-02']))
-            ->assertOk()
-            ->assertDontSee('PLTS-PERIODE-IN')
-            ->assertDontSee('PLTS-PERIODE-OUT');
+        $page = $this->get(route('pengajuan.riwayat', ['tanggal' => '2026-10-02']));
+        $page->assertOk();
+        $page->assertDontSee('PLTS-PERIODE-IN');
+        $page->assertDontSee('PLTS-PERIODE-OUT');
 
-        $this->get(route('pengajuan.riwayat', ['tanggal' => '2026-10-01', 'periode' => '2026-09']))
-            ->assertOk()
-            ->assertSee('PLTS-PERIODE-OUT')
-            ->assertDontSee('PLTS-PERIODE-IN')
-            ->assertSee('value="2026-10-01"', false)
-            ->assertSee('Reset Filter');
+        $page = $this->get(route('pengajuan.riwayat', ['tanggal' => '2026-10-01', 'periode' => '2026-09']));
+        $page->assertOk();
+        $page->assertSee('PLTS-PERIODE-OUT');
+        $page->assertDontSee('PLTS-PERIODE-IN');
+        $page->assertSee('value="2026-10-01"', false);
+        $page->assertSee('Reset Filter');
 
-        $this->get(route('pengajuan.riwayat'))
-            ->assertOk()
-            ->assertSee('PLTS-PERIODE-IN')
-            ->assertSee('PLTS-PERIODE-OUT')
-            ->assertSee('PLTS-PERIODE-MISSING');
+        $page = $this->get(route('pengajuan.riwayat'));
+        $page->assertOk();
+        $page->assertSee('PLTS-PERIODE-IN');
+        $page->assertSee('PLTS-PERIODE-OUT');
+        $page->assertSee('PLTS-PERIODE-MISSING');
     }
 
     public function test_combined_filters_paginate_and_keep_filter_parameters(): void
@@ -374,10 +312,10 @@ class PengajuanHistoryTest extends TestCase
         $this->catatanPengajuanBaru($foreign, $other, '2026-09-20 09:30:00');
 
         $parameters = ['q' => 'Sukamaju', 'status' => 'diajukan', 'tanggal' => '2026-09-20'];
-        $firstPage = $this->actingAs($owner)->get(route('pengajuan.riwayat', $parameters))
-            ->assertOk()
-            ->assertSee('PLTS-PAGE-12')
-            ->assertDontSee('PLTS-PAGE-02');
+        $firstPage = $this->actingAs($owner)->get(route('pengajuan.riwayat', $parameters));
+        $firstPage->assertOk();
+        $firstPage->assertSee('PLTS-PAGE-12');
+        $firstPage->assertDontSee('PLTS-PAGE-02');
         $paginator = $firstPage->viewData('pengajuans');
         $this->assertSame(12, $paginator->total());
         $this->assertCount(10, $paginator->items());
@@ -389,11 +327,11 @@ class PengajuanHistoryTest extends TestCase
         $this->assertSame('2026-09-20', $query['tanggal'] ?? null);
         $this->assertSame('2', (string) ($query['page'] ?? ''));
 
-        $secondPage = $this->get($nextPageUrl)
-            ->assertOk()
-            ->assertSee('PLTS-PAGE-02')
-            ->assertDontSee('PLTS-PAGE-FOREIGN')
-            ->assertDontSee('PLTS-PAGE-WRONG-STATUS');
+        $secondPage = $this->get($nextPageUrl);
+        $secondPage->assertOk();
+        $secondPage->assertSee('PLTS-PAGE-02');
+        $secondPage->assertDontSee('PLTS-PAGE-FOREIGN');
+        $secondPage->assertDontSee('PLTS-PAGE-WRONG-STATUS');
         $this->assertCount(2, $secondPage->viewData('pengajuans')->items());
     }
 
@@ -463,29 +401,29 @@ class PengajuanHistoryTest extends TestCase
             'ukuran_byte' => 100,
         ]);
 
-        $response = $this->actingAs($owner)->get(route('pengajuan.riwayat.show', $submission))
-            ->assertOk()
-            ->assertHeader('Cache-Control', 'no-store, private')
-            ->assertSee('Detail Pengajuan PLTS')
-            ->assertSee('PLTS-DETAIL-001')
-            ->assertSee($owner->name)
-            ->assertSee($address)
-            ->assertSee('Awassagara')
-            ->assertSee('Cikelet')
-            ->assertSee('Kabupaten Garut')
-            ->assertSee('Jawa Barat')
-            ->assertSee('-7.5812345, 107.6984567')
-            ->assertSee($submission->ringkasan_pengajuan)
-            ->assertSee('21 Nov 2026, 09:15')
-            ->assertSee('21 Nov 2026, 10:30')
-            ->assertSee('Diajukan')
-            ->assertSeeInOrder(['Rumah.png', 'Jalan.png'])
-            ->assertDontSee('internal/')
-            ->assertDontSee('Foto pengajuan lain.png')
-            ->assertDontSee('Pengajuan berhasil dikirim')
-            ->assertSee('href="'.route('pengajuan.riwayat').'"', false)
-            ->assertSee('Kembali ke Riwayat')
-            ->assertSee('aria-current="location"', false);
+        $response = $this->actingAs($owner)->get(route('pengajuan.riwayat.show', $submission));
+        $response->assertOk();
+        $response->assertHeader('Cache-Control', 'no-store, private');
+        $response->assertSee('Detail Pengajuan PLTS');
+        $response->assertSee('PLTS-DETAIL-001');
+        $response->assertSee($owner->name);
+        $response->assertSee($address);
+        $response->assertSee('Awassagara');
+        $response->assertSee('Cikelet');
+        $response->assertSee('Kabupaten Garut');
+        $response->assertSee('Jawa Barat');
+        $response->assertSee('-7.5812345, 107.6984567');
+        $response->assertSee($submission->ringkasan_pengajuan);
+        $response->assertSee('21 Nov 2026, 09:15');
+        $response->assertSee('21 Nov 2026, 10:30');
+        $response->assertSee('Diajukan');
+        $response->assertSeeInOrder(['Rumah.png', 'Jalan.png']);
+        $response->assertDontSee('internal/');
+        $response->assertDontSee('Foto pengajuan lain.png');
+        $response->assertDontSee('Pengajuan berhasil dikirim');
+        $response->assertSee('href="'.route('pengajuan.riwayat').'"', false);
+        $response->assertSee('Kembali ke Riwayat');
+        $response->assertSee('aria-current="location"', false);
 
         foreach ($photos as $photo) {
             $response->assertSee('src="'.route('pengajuan.bukti.show', $photo->id).'"', false);
@@ -513,10 +451,11 @@ class PengajuanHistoryTest extends TestCase
         $this->catatanPengajuanBaru($submission, $owner, '2026-11-21 08:15:00');
         $url = route('pengajuan.riwayat.show', $submission);
 
-        $this->actingAs($owner)->get($url)->assertOk()
-            ->assertSee('data-detail-status="diajukan"', false)
-            ->assertDontSee('Sedang Diperiksa')
-            ->assertDontSee('Dalam Proses');
+        $page = $this->actingAs($owner)->get($url);
+        $page->assertOk();
+        $page->assertSee('data-detail-status="diajukan"', false);
+        $page->assertDontSee('Sedang Diperiksa');
+        $page->assertDontSee('Dalam Proses');
 
         foreach ([
             ['diverifikasi', '2026-11-21 11:30:00'],
@@ -537,22 +476,23 @@ class PengajuanHistoryTest extends TestCase
         $submission->status_diperbarui_pada = '2026-11-21 11:45:00';
         $submission->save();
 
-        $this->get($url)->assertOk()
-            ->assertSee('class="submission-detail__badge" data-detail-status="ditolak">Ditolak', false)
-            ->assertSeeInOrder([
-                'aria-label="Riwayat perubahan status"',
-                '<strong>Diajukan</strong>',
-                '21 Nov 2026, 08:15',
-                '<strong>Sedang Diperiksa</strong>',
-                '21 Nov 2026, 10:15',
-                '<strong>Diverifikasi</strong>',
-                '<strong>Ditolak</strong>',
-            ], false)
-            ->assertSee('21 Nov 2026, 11:45')
-            ->assertDontSee('Dalam Proses')
-            ->assertDontSee('Disetujui')
-            ->assertDontSee('Catatan internal petugas')
-            ->assertDontSee('Hasil internal petugas');
+        $page = $this->get($url);
+        $page->assertOk();
+        $page->assertSee('class="submission-detail__badge" data-detail-status="ditolak">Ditolak', false);
+        $page->assertSeeInOrder([
+            'aria-label="Riwayat perubahan status"',
+            '<strong>Diajukan</strong>',
+            '21 Nov 2026, 08:15',
+            '<strong>Sedang Diperiksa</strong>',
+            '21 Nov 2026, 10:15',
+            '<strong>Diverifikasi</strong>',
+            '<strong>Ditolak</strong>',
+        ], false);
+        $page->assertSee('21 Nov 2026, 11:45');
+        $page->assertDontSee('Dalam Proses');
+        $page->assertDontSee('Disetujui');
+        $page->assertDontSee('Catatan internal petugas');
+        $page->assertDontSee('Hasil internal petugas');
     }
 
     public function test_detail_handles_empty_relations_and_legacy_addresses(): void
@@ -565,14 +505,18 @@ class PengajuanHistoryTest extends TestCase
         ]);
         $url = route('pengajuan.riwayat.show', $submission);
 
-        $this->actingAs($owner)->get($url)->assertOk()
-            ->assertSee('Tidak tersedia')
-            ->assertSee('Dalam Proses')
-            ->assertSee('Foto bukti tidak tersedia.')
-            ->assertSee('Riwayat perubahan status belum tersedia.');
+        $page = $this->actingAs($owner)->get($url);
+        $page->assertOk();
+        $page->assertSee('Tidak tersedia');
+        $page->assertSee('Dalam Proses');
+        $page->assertSee('Foto bukti tidak tersedia.');
+        $page->assertSee('Riwayat perubahan status belum tersedia.');
 
         $submission->lokasi()->create(['alamat_deskriptif' => 'Kampung Lama, Blok B']);
-        $this->get($url)->assertOk()->assertSee('Kampung Lama, Blok B')->assertSee('Tidak tersedia');
+        $page = $this->get($url);
+        $page->assertOk();
+        $page->assertSee('Kampung Lama, Blok B');
+        $page->assertSee('Tidak tersedia');
     }
 
     public function test_electrified_city_location_is_rejected_in_review_and_on_direct_submission(): void
@@ -688,5 +632,80 @@ class PengajuanHistoryTest extends TestCase
             ->assertSee('Diajukan');
         $this->get(route('pengajuan.bukti.show', $photo))->assertRedirect('https://photos.example.test/'.$photo->path_file);
         $this->actingAs($this->user())->get(route('pengajuan.bukti.show', $photo))->assertNotFound();
+    }
+
+    private function createHistoryTables(): void
+    {
+        Schema::create('riwayat_status_pengajuan', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('pengajuan_id')->constrained('pengajuan_plts');
+            $table->foreignId('diubah_oleh')->constrained('users');
+            $statuses = ['diajukan', 'diperiksa', 'diverifikasi', 'diproses', 'selesai', 'ditolak'];
+            $table->enum('status_sebelumnya', $statuses)->nullable();
+            $table->enum('status_baru', $statuses);
+            $table->string('jenis_tindakan', 50);
+            $table->string('hasil_verifikasi', 50)->nullable();
+            $table->text('catatan')->nullable();
+            $table->timestamp('created_at')->useCurrent();
+        });
+
+        Schema::create('verification_results', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('pengajuan_id')->unique()->constrained('pengajuan_plts')->cascadeOnDelete();
+            $table->string('outcome', 30)->nullable();
+            $table->text('reason')->nullable();
+            $table->boolean('is_final')->default(false);
+            $table->timestamp('finalized_at')->nullable();
+        });
+    }
+
+    private function createEvidenceTables(): void
+    {
+        Schema::create('lokasi_pengajuan', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('pengajuan_id')->unique()->constrained('pengajuan_plts');
+            $table->text('alamat_deskriptif');
+            $table->decimal('latitude', 10, 7)->nullable();
+            $table->decimal('longitude', 11, 7)->nullable();
+        });
+
+        Schema::create('bukti_pengajuan', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('pengajuan_id')->constrained('pengajuan_plts');
+            $table->string('nama_file_asli', 255);
+            $table->string('path_file', 512)->unique();
+            $table->string('mime_type', 100);
+            $table->unsignedBigInteger('ukuran_byte');
+            $table->string('keterangan', 255)->nullable();
+        });
+    }
+
+    private function createSubmissionTables(): void
+    {
+        Schema::create('users', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->string('password');
+            $table->string('role');
+            $table->timestamps();
+        });
+
+        Schema::create('wilayah', function (Blueprint $table) {
+            $table->id();
+            $table->string('kode_referensi')->nullable();
+            $table->string('kondisi_listrik')->nullable();
+            $table->unsignedInteger('jumlah_kk_terdampak')->nullable();
+        });
+
+        Schema::create('pengajuan_plts', function (Blueprint $table) {
+            $table->id();
+            $table->string('nomor_tiket', 50)->unique();
+            $table->foreignId('user_id')->constrained('users');
+            $table->unsignedBigInteger('wilayah_id')->nullable();
+            $table->string('ringkasan_pengajuan');
+            $table->enum('status_terkini', ['draft', 'diajukan', 'diperiksa', 'diverifikasi', 'diproses', 'selesai', 'ditolak']);
+            $table->timestamp('status_diperbarui_pada')->nullable()->useCurrent();
+        });
     }
 }

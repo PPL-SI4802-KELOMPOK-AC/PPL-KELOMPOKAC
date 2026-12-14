@@ -2,22 +2,9 @@
 
 namespace App\Http\Middleware;
 
-use Closure;
-use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
-
-class RequireAdmin
+class RequireAdmin extends RequireRole
 {
-    public function handle(Request $request, Closure $next): Response
-    {
-        if (! $request->user()) {
-            return $request->expectsJson()
-                ? response()->json(['message' => 'Silakan masuk sebagai admin.'], 401)
-                : redirect()->guest(route('login'));
-        }
-
-        abort_unless($request->user()->role === 'admin', 403, 'Halaman ini hanya tersedia untuk admin.');
-
-        return $next($request);
-    }
+    protected const ROLE = 'admin';
+    protected const GUEST_MESSAGE = 'Silakan masuk sebagai admin.';
+    protected const FORBIDDEN_MESSAGE = 'Halaman ini hanya tersedia untuk admin.';
 }

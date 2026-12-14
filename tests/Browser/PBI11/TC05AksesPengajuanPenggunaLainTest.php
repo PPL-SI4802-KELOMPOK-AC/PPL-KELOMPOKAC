@@ -28,10 +28,7 @@ class TC05AksesPengajuanPenggunaLainTest extends PBI11TestCase
                         '/pengajuan/lokasi/terkirim/'.$this->fixture['pengajuan']
                     );
 
-                $status = $browser->script(
-                    'return performance.getEntriesByType("navigation")[0].responseStatus;'
-                )[0] ?? null;
-
+                $status = $this->navigationStatus($browser);
                 $this->assertSame(404, $status);
             } finally {
                 $browser->pause(3000);

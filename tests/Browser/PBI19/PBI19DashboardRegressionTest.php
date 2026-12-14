@@ -16,18 +16,20 @@ class PBI19DashboardRegressionTest extends DuskTestCase
     public function test_tc_pbi1901_melihat_dashboard(): void
     {
         $this->browse(function (Browser $browser) {
-            $browser->logout()->visit('/login')->type('email', 'pemerintah@pbi19.example.test')
-                ->type('password', 'password-khusus-uji')->pressForNavigation('Masuk')->waitForLocation('/pemerintah/dashboard', 15);
+            $browser->logout()->visit('/login');
+            $browser->type('email', 'pemerintah@pbi19.example.test')->type('password', 'password-khusus-uji');
+            $browser->pressForNavigation('Masuk')->waitForLocation('/pemerintah/dashboard', 15);
             $this->ready($browser);
             $browser->assertScript('Boolean(document.querySelector(\'script[type="module"][src*="/build/assets/"]\'))', true)
-                ->assertScript('Boolean(document.querySelector(\'script[src*="/@vite/client"]\'))', false)
-                ->assertPresent('#sidebar')->assertSee('Petugas ESDM Uji')
-                ->assertSeeIn('[data-gov-metric="submitted"]', '3')
-                ->assertSeeIn('[data-gov-metric="mapped"]', '2')
-                ->assertSeeIn('[data-gov-metric="served_kk"]', 'Belum tersedia')
-                ->assertSeeIn('[data-gov-metric="completed_plts"]', 'Belum tersedia')
-                ->assertCount('.gov-bar', 6)->assertCount('[data-gov-status-rows] tr', 6)
-                ->assertAttribute('#sidebar a[aria-current]', 'href', url('/pemerintah/dashboard'));
+                ->assertScript('Boolean(document.querySelector(\'script[src*="/@vite/client"]\'))', false);
+            $browser->assertPresent('#sidebar')->assertSee('Petugas ESDM Uji');
+            $browser->assertSeeIn('[data-gov-metric="submitted"]', '3');
+            $browser->assertSeeIn('[data-gov-metric="mapped"]', '2');
+            $browser->assertSeeIn('[data-gov-metric="served_kk"]', 'Belum tersedia');
+            $browser->assertSeeIn('[data-gov-metric="completed_plts"]', 'Belum tersedia');
+            $browser->assertCount('.gov-bar', 6);
+            $browser->assertCount('[data-gov-status-rows] tr', 6);
+            $browser->assertAttribute('#sidebar a[aria-current]', 'href', url('/pemerintah/dashboard'));
             $data = $this->dashboardData($browser);
             $this->assertSame(3, array_sum(array_column($data['statuses'], 'count')));
             $this->assertSame(40, $data['metrics']['target_kk']);
@@ -56,62 +58,85 @@ class PBI19DashboardRegressionTest extends DuskTestCase
                 };
                 JS);
             $browser->assertSeeIn('.gov-filter-panel', 'Filter Dashboard')
-                ->assertScript('getComputedStyle(document.querySelector(".gov-filter-fields")).gridTemplateColumns.split(" ").length', 5)
-                ->assertDisabled('#dashboard-subdistrict')->assertDisabled('#dashboard-village')
-                ->select('kabupaten', '3278')
+                ->assertScript('getComputedStyle(document.querySelector(".gov-filter-fields")).gridTemplateColumns.split(" ").length', 5);
+            $browser->assertDisabled('#dashboard-subdistrict')->assertDisabled('#dashboard-village');
+            $browser->select('kabupaten', '3278')
                 ->waitUntil('!document.querySelector("#dashboard-subdistrict").disabled');
-            $browser->select('kecamatan', '32.78.01')->select('desa', '32.78.01.1004')
-                ->select('year', '2026')->select('kondisi', 'akses_terbatas')
-                ->assertVisible('[data-gov-draft-status][data-pending]')->assertQueryStringMissing('kabupaten')
-                ->assertSeeIn('[data-gov-applied-summary]', $defaultSummary)
-                ->assertSeeIn('[data-gov-area]', 'Jawa Barat')->assertSeeIn('[data-gov-period]', 'Semua periode')
-                ->assertSeeIn('[data-gov-chart-total]', '3')->assertCount('[data-gov-village] option', 3)
-                ->assertScript('window.pbi19DashboardRequests', 0);
+            $browser->select('kecamatan', '32.78.01')
+                ->select('desa', '32.78.01.1004')
+                ->select('year', '2026')
+                ->select('kondisi', 'akses_terbatas');
+            $browser->assertVisible('[data-gov-draft-status][data-pending]')->assertQueryStringMissing('kabupaten');
+            $browser->assertSeeIn('[data-gov-applied-summary]', $defaultSummary);
+            $browser->assertSeeIn('[data-gov-area]', 'Jawa Barat');
+            $browser->assertSeeIn('[data-gov-period]', 'Semua periode');
+            $browser->assertSeeIn('[data-gov-chart-total]', '3');
+            $browser->assertCount('[data-gov-village] option', 3)->assertScript('window.pbi19DashboardRequests', 0);
 
-            $browser->press('Terapkan')->waitUntil('typeof window.pbi19ResumeDashboard === "function"')
-                ->assertVisible('.gov-loading-spinner')->assertAttribute('[data-gov-results]', 'aria-busy', 'true')
-                ->assertSeeIn('[data-gov-area]', 'Kota Tasikmalaya › Kecamatan Cihideung › Argasari')
-                ->assertSeeIn('[data-gov-period]', 'Tahun 2026')->assertSeeIn('[data-gov-chart-total]', '—')
-                ->assertCount('[data-gov-village] option', 1);
+            $browser->press('Terapkan')->waitUntil('typeof window.pbi19ResumeDashboard === "function"');
+            $browser->assertVisible('.gov-loading-spinner')->assertAttribute('[data-gov-results]', 'aria-busy', 'true');
+            $browser->assertSeeIn('[data-gov-area]', 'Kota Tasikmalaya › Kecamatan Cihideung › Argasari');
+            $browser->assertSeeIn('[data-gov-period]', 'Tahun 2026');
+            $browser->assertSeeIn('[data-gov-chart-total]', '—');
+            $browser->assertCount('[data-gov-village] option', 1);
             $browser->script('window.pbi19ResumeDashboard();');
             $this->ready($browser);
-            $browser->assertQueryStringHas('desa', '32.78.01.1004')->assertQueryStringHas('year', '2026')
-                ->assertSeeIn('[data-gov-applied-summary]', 'Tahun 2026 • Kota Tasikmalaya • Kecamatan Cihideung • Argasari • Akses listrik terbatas')
-                ->assertSeeIn('[data-gov-map-scope]', 'Argasari')->assertMissing('[data-gov-draft-status][data-pending]')
-                ->assertSeeIn('[data-gov-metric="submitted"]', '2')->assertSeeIn('[data-gov-metric="mapped"]', '1')
-                ->assertSeeIn('[data-gov-chart-total]', '2')->assertSeeIn('[data-gov-follow="waiting"]', '1')
-                ->assertCount('[data-gov-village] option', 2)
+            $browser->assertQueryStringHas('desa', '32.78.01.1004')->assertQueryStringHas('year', '2026');
+            $browser->assertSeeIn('[data-gov-applied-summary]', 'Tahun 2026 • Kota Tasikmalaya • Kecamatan Cihideung • Argasari • Akses listrik terbatas');
+            $browser->assertSeeIn('[data-gov-map-scope]', 'Argasari');
+            $browser->assertMissing('[data-gov-draft-status][data-pending]');
+            $browser->assertSeeIn('[data-gov-metric="submitted"]', '2');
+            $browser->assertSeeIn('[data-gov-metric="mapped"]', '1');
+            $browser->assertSeeIn('[data-gov-chart-total]', '2');
+            $browser->assertSeeIn('[data-gov-follow="waiting"]', '1');
+            $browser->assertCount('[data-gov-village] option', 2)
                 ->assertSeeIn('[data-gov-help="served_kk"]', 'Sasaran: 25 KK');
             $this->capture($browser, 'filter-aktif-laptop');
 
             $browser->refresh();
             $this->ready($browser);
-            $browser->assertSelected('kecamatan', '32.78.01')->assertSelected('desa', '32.78.01.1004')
-                ->assertSelected('kondisi', 'akses_terbatas')->assertSelected('year', '2026')
-                ->select('kecamatan', '32.78.02')->assertSelected('desa', '')
-                ->assertNotPresent('#dashboard-village option[value="32.78.01.1004"]')
-                ->select('kabupaten', '3279')->assertDisabled('#dashboard-village')
-                ->waitUntil('!document.querySelector("#dashboard-subdistrict").disabled')
-                ->assertSeeIn('[data-gov-area]', 'Argasari')->assertSeeIn('[data-gov-chart-total]', '2');
-            $browser->assertSelected('kecamatan', '')->assertSelected('desa', '')->press('Terapkan');
+            $browser->assertSelected('kecamatan', '32.78.01');
+            $browser->assertSelected('desa', '32.78.01.1004');
+            $browser->assertSelected('kondisi', 'akses_terbatas');
+            $browser->assertSelected('year', '2026');
+            $browser->select('kecamatan', '32.78.02')
+                ->assertSelected('desa', '')
+                ->assertNotPresent('#dashboard-village option[value="32.78.01.1004"]');
+            $browser->select('kabupaten', '3279')
+                ->assertDisabled('#dashboard-village')
+                ->waitUntil('!document.querySelector("#dashboard-subdistrict").disabled');
+            $browser->assertSeeIn('[data-gov-area]', 'Argasari')->assertSeeIn('[data-gov-chart-total]', '2');
+            $browser->assertSelected('kecamatan', '')->assertSelected('desa', '');
+            $browser->press('Terapkan');
             $this->ready($browser);
-            $browser->assertQueryStringMissing('desa')->assertQueryStringMissing('kecamatan')
-                ->assertVisible('[data-gov-empty]')->assertSeeIn('[data-gov-chart-total]', '0')
-                ->assertSeeIn('[data-gov-empty]', 'Tidak ada hasil untuk filter aktif')
-                ->assertSeeIn('[data-gov-applied-summary]', 'Kota Banjar • Semua kecamatan • Semua desa/kelurahan')
-                ->assertCount('[data-gov-village] option', 1)->assertSeeIn('[data-gov-metric="served_kk"]', 'Belum tersedia');
+            $browser->assertQueryStringMissing('desa')->assertQueryStringMissing('kecamatan');
+            $browser->assertVisible('[data-gov-empty]');
+            $browser->assertSeeIn('[data-gov-chart-total]', '0');
+            $browser->assertSeeIn('[data-gov-empty]', 'Tidak ada hasil untuk filter aktif');
+            $browser->assertSeeIn('[data-gov-applied-summary]', 'Kota Banjar • Semua kecamatan • Semua desa/kelurahan');
+            $browser->assertCount('[data-gov-village] option', 1)
+                ->assertSeeIn('[data-gov-metric="served_kk"]', 'Belum tersedia');
 
             $browser->press('Reset');
             $this->ready($browser);
-            $browser->assertQueryStringMissing('year')->assertQueryStringMissing('kabupaten')->assertQueryStringMissing('kondisi')
-                ->assertSelected('year', '')->assertSelected('kabupaten', '')->assertSelected('kondisi', '')
-                ->assertDisabled('#dashboard-subdistrict')->assertDisabled('#dashboard-village')
-                ->assertSeeIn('[data-gov-period]', 'Semua periode')->assertSeeIn('[data-gov-area]', 'Jawa Barat')
-                ->assertSeeIn('[data-gov-applied-summary]', $defaultSummary)->assertMissing('[data-gov-empty]')
-                ->assertSeeIn('[data-gov-chart-total]', '3')->assertCount('[data-gov-village] option', 3)
-                ->assertSeeIn('[data-gov-follow="waiting"]', '1')->assertSeeIn('[data-gov-help="served_kk"]', 'Sasaran: 40 KK');
+            $browser->assertQueryStringMissing('year');
+            $browser->assertQueryStringMissing('kabupaten');
+            $browser->assertQueryStringMissing('kondisi');
+            $browser->assertSelected('year', '');
+            $browser->assertSelected('kabupaten', '');
+            $browser->assertSelected('kondisi', '');
+            $browser->assertDisabled('#dashboard-subdistrict')->assertDisabled('#dashboard-village');
+            $browser->assertSeeIn('[data-gov-period]', 'Semua periode');
+            $browser->assertSeeIn('[data-gov-area]', 'Jawa Barat');
+            $browser->assertSeeIn('[data-gov-applied-summary]', $defaultSummary);
+            $browser->assertMissing('[data-gov-empty]');
+            $browser->assertSeeIn('[data-gov-chart-total]', '3');
+            $browser->assertCount('[data-gov-village] option', 3);
+            $browser->assertSeeIn('[data-gov-follow="waiting"]', '1');
+            $browser->assertSeeIn('[data-gov-help="served_kk"]', 'Sasaran: 40 KK');
 
-            $browser->visit('/pemerintah/dashboard?kabupaten=3299')->assertSee('Kabupaten/kota tidak tersedia di katalog wilayah.')
+            $browser->visit('/pemerintah/dashboard?kabupaten=3299');
+            $browser->assertSee('Kabupaten/kota tidak tersedia di katalog wilayah.')
                 ->assertAttribute('[data-government-dashboard]', 'data-state', 'error');
         });
     }
@@ -134,14 +159,14 @@ class PBI19DashboardRegressionTest extends DuskTestCase
                     body: JSON.stringify({ name: 'Hierarki salah', kabupaten: '3279', kecamatan: '32.78.01', desa: '32.78.01.1004' }),
                 }).then(async response => window.invalidSavedView = [response.status, Object.keys((await response.json()).errors ?? {})]);
                 JS);
-            $browser->waitUntil('window.invalidSavedView !== null')
-                ->assertScript('window.invalidSavedView[0]', 422)
+            $browser->waitUntil('window.invalidSavedView !== null');
+            $browser->assertScript('window.invalidSavedView[0]', 422)
                 ->assertScript('window.invalidSavedView[1].includes("kecamatan")', true);
             $this->assertDatabaseMissing('government_dashboard_views', ['name' => 'Hierarki salah']);
-            $browser->click('[data-saved-list] summary')->waitFor('[aria-label="Buka Wilayah lama"]')
-                ->press('[aria-label="Buka Wilayah lama"]')
-                ->waitForTextIn('[data-saved-warning]', 'Konfigurasi tersimpan sudah kedaluwarsa.')
-                ->assertSelected('#gov-saved-district', '3299')->assertQueryStringMissing('kabupaten');
+            $browser->click('[data-saved-list] summary')->waitFor('[aria-label="Buka Wilayah lama"]');
+            $browser->press('[aria-label="Buka Wilayah lama"]')
+                ->waitForTextIn('[data-saved-warning]', 'Konfigurasi tersimpan sudah kedaluwarsa.');
+            $browser->assertSelected('#gov-saved-district', '3299')->assertQueryStringMissing('kabupaten');
             $this->assertDatabaseHas('government_dashboard_views', ['name' => 'Wilayah lama', 'kabupaten' => '3299']);
             $browser
                 ->select('#gov-saved-district', '')->pressForChange('[data-saved-form] [type=submit]')
@@ -157,10 +182,10 @@ class PBI19DashboardRegressionTest extends DuskTestCase
 
         $this->browse(function (Browser $browser) {
             $this->open($browser);
-            $browser->click('[data-saved-list] summary')->waitForTextIn('[data-saved-items]', 'Pantauan saya')
-                ->assertSeeIn('[data-saved-items]', 'Tahun 2026')
-                ->assertDontSeeIn('[data-saved-items]', 'Pantauan petugas lain')
-                ->assertCount('[data-saved-items] > li', 1);
+            $browser->click('[data-saved-list] summary')->waitForTextIn('[data-saved-items]', 'Pantauan saya');
+            $browser->assertSeeIn('[data-saved-items]', 'Tahun 2026');
+            $browser->assertDontSeeIn('[data-saved-items]', 'Pantauan petugas lain');
+            $browser->assertCount('[data-saved-items] > li', 1);
         });
     }
 
@@ -185,20 +210,19 @@ class PBI19DashboardRegressionTest extends DuskTestCase
                 $zooms = [];
                 foreach ($scopes as $name => [$level, $heading, $subdistrict, $village]) {
                     $this->open($browser);
-                    $browser->waitUntil($map.'.areaLevel === "kabupaten"')
-                        ->click('[data-saved-list] summary')->waitFor('[aria-label="'.$action.' '.$name.'"]');
+                    $browser->waitUntil($map.'.areaLevel === "kabupaten"');
+                    $browser->click('[data-saved-list] summary')->waitFor('[aria-label="'.$action.' '.$name.'"]');
                     $browser->script('window.savedViewDocument = true');
                     $browser->press('[aria-label="'.$action.' '.$name.'"]')
-                        ->waitUntil($map.'.areaLevel === "'.$level.'" && Number('.$map.'.zoom) > Number('.$map.'.minZoom)')
-                        ->assertScript('window.savedViewDocument === true', $action === 'Hanya Terapkan')
-                        ->assertScript('Number('.$map.'.areaPolygonCount) > 0', true)
-                        ->assertSelected('#dashboard-year', '2026')
-                        ->assertSelected('#dashboard-district', '3278')
-                        ->assertSelected('[data-gov-period-form] [name="kecamatan"]', $subdistrict ?? '')
-                        ->assertSelected('[data-gov-period-form] [name="desa"]', $village ?? '')
-                        ->assertSelected('[data-gov-period-form] [name="kondisi"]', 'unknown')
-                        ->assertSee($heading)
-                        ->assertSeeIn('[data-gov-metric="submitted"]', '2');
+                        ->waitUntil($map.'.areaLevel === "'.$level.'" && Number('.$map.'.zoom) > Number('.$map.'.minZoom)');
+                    $browser->assertScript('window.savedViewDocument === true', $action === 'Hanya Terapkan')
+                        ->assertScript('Number('.$map.'.areaPolygonCount) > 0', true);
+                    $browser->assertSelected('#dashboard-year', '2026');
+                    $browser->assertSelected('#dashboard-district', '3278');
+                    $browser->assertSelected('[data-gov-period-form] [name="kecamatan"]', $subdistrict ?? '');
+                    $browser->assertSelected('[data-gov-period-form] [name="desa"]', $village ?? '');
+                    $browser->assertSelected('[data-gov-period-form] [name="kondisi"]', 'unknown');
+                    $browser->assertSee($heading)->assertSeeIn('[data-gov-metric="submitted"]', '2');
                     $zooms[] = $browser->script('return Number('.$map.'.zoom)')[0];
                     if ($village) {
                         $browser->waitForTextIn('[data-gov-area-detail]', 'Diajukan: 1')
@@ -220,9 +244,9 @@ class PBI19DashboardRegressionTest extends DuskTestCase
     {
         $this->browse(function (Browser $browser) {
             $this->open($browser, '?year=2026');
-            $browser->assertSeeIn('[data-gov-metric="submitted"]', '2')
-                ->press('Simpan Tampilan')->type('#gov-saved-name', 'Pantauan aktual')
-                ->pressForChange('[data-saved-form] [type=submit]')->waitFor('[aria-label="Buka Pantauan aktual"]');
+            $browser->assertSeeIn('[data-gov-metric="submitted"]', '2');
+            $browser->press('Simpan Tampilan')->type('#gov-saved-name', 'Pantauan aktual');
+            $browser->pressForChange('[data-saved-form] [type=submit]')->waitFor('[aria-label="Buka Pantauan aktual"]');
 
             $submission = DB::table('pengajuan_plts')->insertGetId([
                 'wilayah_id' => $this->fixture['region'], 'status_terkini' => 'diajukan',
@@ -233,10 +257,10 @@ class PBI19DashboardRegressionTest extends DuskTestCase
                 'status_baru' => 'diajukan', 'created_at' => '2026-11-02 00:00:00',
             ]);
 
-            $browser->press('[aria-label="Buka Pantauan aktual"]')
-                ->waitForTextIn('[data-gov-metric="submitted"]', '3')
-                ->assertSelected('#dashboard-year', '2026')->assertSeeIn('[data-gov-chart-total]', '3')
-                ->assertSeeIn('[data-gov-follow="waiting"]', '2');
+            $browser->press('[aria-label="Buka Pantauan aktual"]')->waitForTextIn('[data-gov-metric="submitted"]', '3');
+            $browser->assertSelected('#dashboard-year', '2026');
+            $browser->assertSeeIn('[data-gov-chart-total]', '3');
+            $browser->assertSeeIn('[data-gov-follow="waiting"]', '2');
         });
     }
 
@@ -244,8 +268,8 @@ class PBI19DashboardRegressionTest extends DuskTestCase
     {
         $this->browse(function (Browser $browser) {
             $this->open($browser, '?kabupaten=3279');
-            $browser->press('Simpan Tampilan')->type('#gov-saved-name', 'Kabupaten tanpa data')
-                ->pressForChange('[data-saved-form] [type=submit]')
+            $browser->press('Simpan Tampilan')->type('#gov-saved-name', 'Kabupaten tanpa data');
+            $browser->pressForChange('[data-saved-form] [type=submit]')
                 ->waitFor('[aria-label="Buka Kabupaten tanpa data"]');
             $this->assertDatabaseHas('government_dashboard_views', [
                 'name' => 'Kabupaten tanpa data', 'kabupaten' => '3279', 'year' => null,
@@ -256,8 +280,8 @@ class PBI19DashboardRegressionTest extends DuskTestCase
             $browser->press('[aria-label="Buka Kabupaten tanpa data"]')
                 ->waitUntil('new URLSearchParams(location.search).get("kabupaten") === "3279"');
             $this->ready($browser);
-            $browser->assertSelected('#dashboard-district', '3279')
-                ->assertSeeIn('[data-gov-metric="submitted"]', '0')->assertVisible('[data-gov-empty]');
+            $browser->assertSelected('#dashboard-district', '3279');
+            $browser->assertSeeIn('[data-gov-metric="submitted"]', '0')->assertVisible('[data-gov-empty]');
         });
     }
 
@@ -265,9 +289,9 @@ class PBI19DashboardRegressionTest extends DuskTestCase
     {
         $this->browse(function (Browser $browser) {
             $this->open($browser);
-            $browser->assertSeeIn('[data-gov-metric="submitted"]', '3')
-                ->assertSeeIn('[data-gov-metric="served_kk"]', 'Belum tersedia')
-                ->assertSeeIn('[data-gov-metric="completed_plts"]', 'Belum tersedia');
+            $browser->assertSeeIn('[data-gov-metric="submitted"]', '3');
+            $browser->assertSeeIn('[data-gov-metric="served_kk"]', 'Belum tersedia');
+            $browser->assertSeeIn('[data-gov-metric="completed_plts"]', 'Belum tersedia');
             $metrics = $this->dashboardData($browser)['metrics'];
             $this->assertNull($metrics['served_kk']);
             $this->assertNull($metrics['completed_plts']);
@@ -277,9 +301,13 @@ class PBI19DashboardRegressionTest extends DuskTestCase
     public function test_tc_19_02_akses_pengunjung_dan_role_lain_ditolak(): void
     {
         $this->browse(function (Browser $browser) {
-            $browser->logout()->visit('/pemerintah/dashboard')->assertPathIs('/login');
+            $browser->logout();
+            $browser->visit('/pemerintah/dashboard');
+            $browser->assertPathIs('/login');
             foreach (['masyarakat', 'admin'] as $role) {
-                $browser->loginAs($this->fixture[$role])->visit('/pemerintah/dashboard')->assertSee('403');
+                $browser->loginAs($this->fixture[$role]);
+                $browser->visit('/pemerintah/dashboard');
+                $browser->assertSee('403');
                 $browser->script('window.pbi19Forbidden = null; fetch("/pemerintah/dashboard/data", {headers:{Accept:"application/json"}}).then(r=>window.pbi19Forbidden=r.status)');
                 $browser->waitUntil('window.pbi19Forbidden !== null')->assertScript('window.pbi19Forbidden', 403);
             }
@@ -293,16 +321,19 @@ class PBI19DashboardRegressionTest extends DuskTestCase
             $this->open($browser);
             $browser->select('year', '2026')->click('[data-gov-period-form] button');
             $this->ready($browser);
-            $browser->assertSeeIn('[data-gov-period]', 'Tahun 2026')
-                ->assertSeeIn('[data-gov-metric="submitted"]', '2')->assertSeeIn('[data-gov-metric="mapped"]', '1');
+            $browser->assertSeeIn('[data-gov-period]', 'Tahun 2026');
+            $browser->assertSeeIn('[data-gov-metric="submitted"]', '2');
+            $browser->assertSeeIn('[data-gov-metric="mapped"]', '1');
             $this->assertSame(25, $this->dashboardData($browser)['metrics']['target_kk']);
             $browser->select('year', '2025')->click('[data-gov-period-form] button');
             $this->ready($browser);
             $browser->assertSeeIn('[data-gov-metric="submitted"]', '1')->assertSeeIn('[data-gov-metric="mapped"]', '0');
             $browser->visit('/pemerintah/dashboard?year=2024');
             $this->ready($browser);
-            $browser->assertVisible('[data-gov-empty]')->assertSeeIn('[data-gov-metric="submitted"]', '0')
-                ->assertSeeIn('[data-gov-metric="served_kk"]', 'Belum tersedia')->assertCount('.gov-bar', 6);
+            $browser->assertVisible('[data-gov-empty]');
+            $browser->assertSeeIn('[data-gov-metric="submitted"]', '0');
+            $browser->assertSeeIn('[data-gov-metric="served_kk"]', 'Belum tersedia');
+            $browser->assertCount('.gov-bar', 6);
             $this->capture($browser, 'TC-19-03-keadaan-kosong');
         });
     }
@@ -342,9 +373,11 @@ class PBI19DashboardRegressionTest extends DuskTestCase
             $data = $this->dashboardData($browser);
             $this->assertSame(2, $data['metrics']['mapped']);
             $this->assertSame(5, $data['follow_up']['unlocated']);
-            $browser->click('.gov-map-list summary')->select('#gov-village', (string) $this->fixture['region'])
-                ->waitFor('.leaflet-popup-content')->assertSeeIn('[data-gov-selected]', 'Mekarjaya')
-                ->assertSeeIn('.leaflet-popup-content', 'KK sasaran: 25');
+            $browser->click('.gov-map-list summary');
+            $browser->select('#gov-village', (string) $this->fixture['region']);
+            $browser->waitFor('.leaflet-popup-content');
+            $browser->assertSeeIn('[data-gov-selected]', 'Mekarjaya');
+            $browser->assertSeeIn('.leaflet-popup-content', 'KK sasaran: 25');
             $this->capture($browser, 'TC-19-05-pilih-wilayah');
         });
     }
@@ -354,10 +387,12 @@ class PBI19DashboardRegressionTest extends DuskTestCase
         $this->browse(function (Browser $browser) {
             $this->open($browser);
             $browser->script('document.querySelector("[data-government-dashboard]").dataset.url="/_pbi19-data-fail"');
-            $browser->click('[data-gov-period-form] button')->waitUntil('document.querySelector("[data-government-dashboard]").dataset.state === "error"')
-                ->assertVisible('[data-gov-retry]')->assertSeeIn('[data-gov-status]', 'Data dashboard belum dapat dimuat')
-                ->assertSeeIn('[data-gov-metric="submitted"]', '—')
-                ->assertSeeIn('[data-gov-help="served_kk"]', 'Data sasaran belum dapat dimuat.');
+            $browser->click('[data-gov-period-form] button');
+            $browser->waitUntil('document.querySelector("[data-government-dashboard]").dataset.state === "error"');
+            $browser->assertVisible('[data-gov-retry]');
+            $browser->assertSeeIn('[data-gov-status]', 'Data dashboard belum dapat dimuat');
+            $browser->assertSeeIn('[data-gov-metric="submitted"]', '—');
+            $browser->assertSeeIn('[data-gov-help="served_kk"]', 'Data sasaran belum dapat dimuat.');
             $this->capture($browser, 'TC-19-06-data-gagal');
             $browser->script('document.querySelector("[data-government-dashboard]").dataset.url="/pemerintah/dashboard/data"');
             $browser->click('[data-gov-retry]');
@@ -374,13 +409,15 @@ class PBI19DashboardRegressionTest extends DuskTestCase
             $cdp->execute('Network.setBlockedURLs', ['urls' => ['*/_pbi19-tiles/*']]);
             try {
                 $this->open($browser);
-                $browser->waitForTextIn('[data-gov-tile-status]', 'Sebagian peta dasar gagal dimuat', 15)
-                    ->assertVisible('[data-gov-tile-retry]')->assertSeeIn('[data-gov-metric="submitted"]', '3');
+                $browser->waitForTextIn('[data-gov-tile-status]', 'Sebagian peta dasar gagal dimuat', 15);
+                $browser->assertVisible('[data-gov-tile-retry]');
+                $browser->assertSeeIn('[data-gov-metric="submitted"]', '3');
                 $this->capture($browser, 'TC-19-07-tile-gagal');
                 $cdp->execute('Network.setBlockedURLs', ['urls' => []]);
-                $browser->click('[data-gov-tile-retry]')->waitForTextIn('[data-gov-tile-status]', 'Peta dasar siap', 15)
-                    ->assertMissing('[data-gov-tile-retry]')->waitFor('.leaflet-tile-loaded')
-                    ->assertScript('document.querySelector(".leaflet-tile-loaded").naturalWidth', 256);
+                $browser->click('[data-gov-tile-retry]')->waitForTextIn('[data-gov-tile-status]', 'Peta dasar siap', 15);
+                $browser->assertMissing('[data-gov-tile-retry]');
+                $browser->waitFor('.leaflet-tile-loaded');
+                $browser->assertScript('document.querySelector(".leaflet-tile-loaded").naturalWidth', 256);
             } finally {
                 $cdp->execute('Network.setBlockedURLs', ['urls' => []]);
             }
@@ -391,36 +428,39 @@ class PBI19DashboardRegressionTest extends DuskTestCase
     {
         $this->browse(function (Browser $browser) {
             $this->open($browser);
-            $browser->assertAttribute('[data-gov-report]', 'href', route('pemerintah.laporan.index'))
-                ->assertDisabled('[data-gov-examination]')
-                ->assertSee('Halaman pemeriksaan pengajuan belum tersedia')
-                ->assertScript('getComputedStyle(document.querySelector(".gov-metrics")).gridTemplateColumns.split(" ").length', 4)
-                ->assertScript(<<<'JS'
+            $browser->assertAttribute('[data-gov-report]', 'href', route('pemerintah.laporan.index'));
+            $browser->assertDisabled('[data-gov-examination]');
+            $browser->assertSee('Halaman pemeriksaan pengajuan belum tersedia');
+            $browser->assertScript('getComputedStyle(document.querySelector(".gov-metrics")).gridTemplateColumns.split(" ").length', 4);
+            $browser->assertScript(<<<'JS'
                     ['.gov-intro', '.gov-metrics', '.gov-filter-panel', '.gov-map-panel', '[data-gov-saved-views]']
                         .map(selector => document.querySelector(selector).getBoundingClientRect().top)
                         .every((top, index, tops) => index === 0 || top > tops[index - 1])
-                    JS, true)
-                ->assertPresent('.gov-filter-panel [data-saved-create]');
+                    JS, true);
+            $browser->assertPresent('.gov-filter-panel [data-saved-create]');
             $cdp = new ChromeDevToolsDriver($browser->driver);
             try {
                 $cdp->execute('Emulation.setDeviceMetricsOverride', ['width' => 820, 'height' => 900, 'deviceScaleFactor' => 1, 'mobile' => true]);
                 $browser->waitUntil('document.documentElement.clientWidth === 820')
                     ->assertScript('getComputedStyle(document.querySelector(".gov-metrics")).gridTemplateColumns.split(" ").length', 2);
                 $cdp->execute('Emulation.setDeviceMetricsOverride', ['width' => 390, 'height' => 844, 'deviceScaleFactor' => 1, 'mobile' => true]);
-                $browser->waitUntil('document.documentElement.clientWidth === 390')
-                    ->assertScript('document.documentElement.scrollWidth <= 390', true)
-                    ->assertScript('getComputedStyle(document.querySelector(".gov-metrics")).gridTemplateColumns.split(" ").length', 1)
-                    ->assertScript('document.querySelector("[data-gov-map] .leaflet-control-zoom-in").offsetWidth', 44)
-                    ->assertScript('getComputedStyle(document.querySelector(".gov-filter-fields")).gridTemplateColumns.split(" ").length', 2)
-                    ->assertScript('document.querySelector(".gov-filter-actions button").offsetTop === document.querySelector("[data-gov-reset]").offsetTop', true)
-                    ->assertVisible('[data-drawer-open]')->click('[data-drawer-open]')->waitFor('#sidebar a[aria-current]')
-                    ->click('#sidebar [data-drawer-close]')->waitUntil('!document.body.classList.contains("drawer-is-open")')->assertSee('Gambaran layanan elektrifikasi');
+                $browser->waitUntil('document.documentElement.clientWidth === 390');
+                $browser->assertScript('document.documentElement.scrollWidth <= 390', true);
+                $browser->assertScript('getComputedStyle(document.querySelector(".gov-metrics")).gridTemplateColumns.split(" ").length', 1);
+                $browser->assertScript('document.querySelector("[data-gov-map] .leaflet-control-zoom-in").offsetWidth', 44);
+                $browser->assertScript('getComputedStyle(document.querySelector(".gov-filter-fields")).gridTemplateColumns.split(" ").length', 2);
+                $browser->assertScript('document.querySelector(".gov-filter-actions button").offsetTop === document.querySelector("[data-gov-reset]").offsetTop', true);
+                $browser->assertVisible('[data-drawer-open]');
+                $browser->click('[data-drawer-open]')->waitFor('#sidebar a[aria-current]');
+                $browser->click('#sidebar [data-drawer-close]');
+                $browser->waitUntil('!document.body.classList.contains("drawer-is-open")');
+                $browser->assertSee('Gambaran layanan elektrifikasi');
                 $this->capture($browser, 'TC-19-08-dashboard-seluler');
 
                 $cdp->execute('Emulation.setDeviceMetricsOverride', ['width' => 320, 'height' => 720, 'deviceScaleFactor' => 1, 'mobile' => true]);
-                $browser->waitUntil('document.documentElement.clientWidth === 320')
-                    ->assertScript('document.documentElement.scrollWidth <= 320', true)
-                    ->assertScript('document.querySelector(".gov-filter-actions button").offsetTop === document.querySelector("[data-gov-reset]").offsetTop', true);
+                $browser->waitUntil('document.documentElement.clientWidth === 320');
+                $browser->assertScript('document.documentElement.scrollWidth <= 320', true);
+                $browser->assertScript('document.querySelector(".gov-filter-actions button").offsetTop === document.querySelector("[data-gov-reset]").offsetTop', true);
             } finally {
                 $cdp->execute('Emulation.clearDeviceMetricsOverride');
             }
@@ -450,10 +490,10 @@ class PBI19DashboardRegressionTest extends DuskTestCase
             $browser->script('window.initialScale = '.$scale.';');
             $browser->click('.leaflet-control-zoom-in')->waitUntil($scale.' === window.initialScale + 0.25');
             $browser->script('window.beforeBoundaryScale = '.$scale.'; window.releaseMapBoundary();');
-            $browser->waitForTextIn('[data-gov-tile-status]', 'Peta dasar siap', 15)
-                ->assertScript($scale.' === window.beforeBoundaryScale', true)
-                ->assertPresent('.leaflet-government-province-mask-pane path')
-                ->assertAttribute('.leaflet-government-province-mask-pane path', 'fill-rule', 'evenodd');
+            $browser->waitForTextIn('[data-gov-tile-status]', 'Peta dasar siap', 15);
+            $browser->assertScript($scale.' === window.beforeBoundaryScale', true);
+            $browser->assertPresent('.leaflet-government-province-mask-pane path');
+            $browser->assertAttribute('.leaflet-government-province-mask-pane path', 'fill-rule', 'evenodd');
             $browser->click('.leaflet-control-zoom-out')->waitUntil($scale.' === window.beforeBoundaryScale - 0.25');
             $browser->script('window.initialScale = '.$scale.';');
 
@@ -474,11 +514,13 @@ class PBI19DashboardRegressionTest extends DuskTestCase
 
             $browser->select('year', '2026')->press('Terapkan');
             $this->ready($browser);
-            $browser->assertScript($scale.' === window.filteredScale', true)
-                ->select('kabupaten', '3278')->press('Terapkan');
+            $browser->assertScript($scale.' === window.filteredScale', true);
+            $browser->select('kabupaten', '3278');
+            $browser->press('Terapkan');
             $this->ready($browser);
-            $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kecamatan"')
-                ->assertScript($scale.' === window.filteredScale', true)->press('Reset');
+            $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kecamatan"');
+            $browser->assertScript($scale.' === window.filteredScale', true);
+            $browser->press('Reset');
             $this->ready($browser);
             $browser->assertScript($scale.' === window.filteredScale', true);
 
@@ -528,7 +570,10 @@ class PBI19DashboardRegressionTest extends DuskTestCase
             $this->ready($browser);
             $browser->script('window.backScale = '.$scale.';');
             $browser->click('.leaflet-control-zoom-in')->waitUntil($scale.' !== window.backScale');
-            $browser->visit('/')->visit('/pemerintah/dashboard')->back()->forward();
+            $browser->visit('/');
+            $browser->visit('/pemerintah/dashboard');
+            $browser->back();
+            $browser->forward();
             $this->ready($browser);
             $browser->script('window.forwardScale = '.$scale.';');
             $browser->click('.leaflet-control-zoom-in')->waitUntil($scale.' !== window.forwardScale');
@@ -538,27 +583,7 @@ class PBI19DashboardRegressionTest extends DuskTestCase
     public function test_dashboard_refreshes_open_polygon_on_poll_visibility_and_restored_page(): void
     {
         $code = '32.78.01.1004';
-        $region = DB::table('wilayah')->insertGetId([
-            'kode_referensi' => $code, 'nama_wilayah' => 'Argasari', 'alamat_deskriptif' => 'Argasari, Jawa Barat',
-            'jumlah_kk_terdampak' => 5, 'kondisi_listrik' => 'akses_terbatas',
-        ]);
-        $addSubmission = static function (?array $point = null) use ($region): string {
-            $id = DB::table('pengajuan_plts')->insertGetId([
-                'wilayah_id' => $region, 'status_terkini' => 'diajukan', 'status_diperbarui_pada' => '2026-06-01 00:00:00',
-            ]);
-            DB::table('riwayat_status_pengajuan')->insert([
-                'pengajuan_id' => $id, 'jenis_tindakan' => 'pengajuan_baru', 'status_baru' => 'diajukan',
-                'created_at' => '2026-06-01 00:00:00',
-            ]);
-            if ($point !== null) {
-                DB::table('lokasi_pengajuan')->insert([
-                    'pengajuan_id' => $id, 'latitude' => $point[0], 'longitude' => $point[1],
-                    'alamat_deskriptif' => 'Alamat privat, Argasari, Cihideung, Kota Tasikmalaya, Jawa Barat',
-                ]);
-            }
-
-            return (string) $id;
-        };
+        $addSubmission = $this->submissionFactory($code);
 
         $this->browse(function (Browser $browser) use ($code, $addSubmission) {
             $cdp = new ChromeDevToolsDriver($browser->driver);
@@ -614,9 +639,9 @@ class PBI19DashboardRegressionTest extends DuskTestCase
             try {
                 $query = '?year=2026&kabupaten=3278&kecamatan=32.78.01&desa='.$code.'&kondisi=akses_terbatas';
                 $this->open($browser, $query);
-                $browser->waitForTextIn('[data-gov-area-detail]', '0 pengajuan terhubung')
-                    ->assertScript('pollTest.timerCount()', 1)
-                    ->assertScript('pollTest.strokes.length', 0);
+                $browser->waitForTextIn('[data-gov-area-detail]', '0 pengajuan terhubung');
+                $browser->assertScript('pollTest.timerCount()', 1);
+                $browser->assertScript('pollTest.strokes.length', 0);
                 $browser->script('pollTest.initialZoom = document.querySelector("[data-gov-map]").dataset.zoom;');
                 $browser->click('.leaflet-control-zoom-in')
                     ->waitUntil('document.querySelector("[data-gov-map]").dataset.zoom !== pollTest.initialZoom');
@@ -633,37 +658,38 @@ class PBI19DashboardRegressionTest extends DuskTestCase
                 $browser->script('pollTest.tick(); pollTest.tick();');
                 $browser->assertScript('pollTest.started', 2)->assertScript('pollTest.maxActive', 1);
                 $browser->script('pollTest.hold = false; pollTest.release();');
-                $browser->waitForTextIn('[data-gov-area-detail]', '1 pengajuan terhubung')
-                    ->waitUntil('pollTest.strokes.includes("#ec9d06")')
-                    ->assertScript('pollTest.pane === document.querySelector(".leaflet-overlay-pane canvas")', true)
-                    ->assertScript('Array.from(["zoom","center"], key => document.querySelector("[data-gov-map]").dataset[key]).join("|") === pollTest.viewport', true)
-                    ->assertSelected('#dashboard-year', '2026')
-                    ->assertSelected('#dashboard-condition', 'akses_terbatas');
+                $browser->waitForTextIn('[data-gov-area-detail]', '1 pengajuan terhubung');
+                $browser->waitUntil('pollTest.strokes.includes("#ec9d06")');
+                $browser->assertScript('pollTest.pane === document.querySelector(".leaflet-overlay-pane canvas")', true);
+                $browser->assertScript('Array.from(["zoom","center"], key => document.querySelector("[data-gov-map]").dataset[key]).join("|") === pollTest.viewport', true);
+                $browser->assertSelected('#dashboard-year', '2026');
+                $browser->assertSelected('#dashboard-condition', 'akses_terbatas');
                 $browser->assertScript('document.querySelectorAll(".gov-submission-marker").length', 1);
                 $browser->script('pollTest.detailBeforeClick = pollTest.details;');
-                $browser->click('.gov-submission-marker')->waitForTextIn('.gov-submission-popup', 'ID pengajuan: '.$first)
-                    ->assertSeeIn('.gov-submission-popup', 'PENGAJUAN PLTS')
-                    ->assertSeeIn('.gov-submission-popup', 'Argasari')
-                    ->assertSeeIn('.gov-submission-popup', 'Tanggal pengajuan: 01/06/2026')
-                    ->assertSeeIn('.gov-submission-popup', 'Status: Diajukan')
-                    ->assertScript('pollTest.detailBeforeClick === pollTest.details', true);
-                $browser->assertMissing('.gov-submission-records')
-                    ->press('Diajukan: 1')->waitForTextIn('.gov-submission-records', 'ID pengajuan: '.$first)
-                    ->assertSeeIn('.gov-submission-records', 'Argasari · Cihideung · Kota Tasikmalaya')
-                    ->assertDontSeeIn('.gov-submission-records', 'Alamat privat');
+                $browser->click('.gov-submission-marker')->waitForTextIn('.gov-submission-popup', 'ID pengajuan: '.$first);
+                $browser->assertSeeIn('.gov-submission-popup', 'PENGAJUAN PLTS');
+                $browser->assertSeeIn('.gov-submission-popup', 'Argasari');
+                $browser->assertSeeIn('.gov-submission-popup', 'Tanggal pengajuan: 01/06/2026');
+                $browser->assertSeeIn('.gov-submission-popup', 'Status: Diajukan');
+                $browser->assertScript('pollTest.detailBeforeClick === pollTest.details', true);
+                $browser->assertMissing('.gov-submission-records');
+                $browser->press('Diajukan: 1')->waitForTextIn('.gov-submission-records', 'ID pengajuan: '.$first);
+                $browser->assertSeeIn('.gov-submission-records', 'Argasari · Cihideung · Kota Tasikmalaya');
+                $browser->assertDontSeeIn('.gov-submission-records', 'Alamat privat');
 
                 $browser->script('pollTest.visibility("hidden"); pollTest.tick();');
                 $browser->assertScript('pollTest.timerCount()', 0)->assertScript('pollTest.started', 2);
                 $second = $addSubmission([-7.326, 108.1975]);
                 $browser->script('pollTest.visibility("visible");');
-                $browser->waitForTextIn('[data-gov-area-detail]', '2 pengajuan terhubung')
-                    ->waitForTextIn('.gov-submission-records', 'ID pengajuan: '.$second)
-                    ->assertScript('pollTest.started', 3)->assertScript('pollTest.timerCount()', 1)
-                    ->assertScript('document.querySelectorAll(".gov-submission-marker").length', 1)
-                    ->assertSeeIn('.gov-submission-marker', '2')
-                    ->assertSeeIn('.gov-submission-popup', 'ID pengajuan: '.$first)
-                    ->click('details[data-submission-id="'.$second.'"] summary')
-                    ->assertSeeIn('details[data-submission-id="'.$second.'"]', 'Status: Diajukan');
+                $browser->waitForTextIn('[data-gov-area-detail]', '2 pengajuan terhubung');
+                $browser->waitForTextIn('.gov-submission-records', 'ID pengajuan: '.$second);
+                $browser->assertScript('pollTest.started', 3);
+                $browser->assertScript('pollTest.timerCount()', 1);
+                $browser->assertScript('document.querySelectorAll(".gov-submission-marker").length', 1);
+                $browser->assertSeeIn('.gov-submission-marker', '2');
+                $browser->assertSeeIn('.gov-submission-popup', 'ID pengajuan: '.$first);
+                $browser->click('details[data-submission-id="'.$second.'"] summary');
+                $browser->assertSeeIn('details[data-submission-id="'.$second.'"]', 'Status: Diajukan');
 
                 $browser->script('window.dispatchEvent(new PageTransitionEvent("pagehide", {persisted:true})); pollTest.visibility("hidden");');
                 $addSubmission([-7.3255, 108.1985]);
@@ -672,51 +698,60 @@ class PBI19DashboardRegressionTest extends DuskTestCase
                     window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
                     document.dispatchEvent(new Event('visibilitychange'));
                     JS);
-                $browser->waitForTextIn('[data-gov-area-detail]', '3 pengajuan terhubung')
-                    ->assertScript('pollTest.started', 4)->assertScript('pollTest.maxActive', 1)
-                    ->assertScript('document.querySelectorAll(".gov-submission-marker").length', 2)
-                    ->assertVisible('details[data-submission-id="'.$second.'"][open]')
-                    ->assertScript('pollTest.queries.every(query => query === pollTest.queries[0])', true)
-                    ->assertScript('Array.from(["zoom","center"], key => document.querySelector("[data-gov-map]").dataset[key]).join("|") === pollTest.viewport', true);
-                $browser->press('Kembali ke ringkasan status')->waitForTextIn('[data-gov-area-detail]', 'Diajukan: 3')
-                    ->assertMissing('.gov-submission-records');
+                $browser->waitForTextIn('[data-gov-area-detail]', '3 pengajuan terhubung');
+                $browser->assertScript('pollTest.started', 4);
+                $browser->assertScript('pollTest.maxActive', 1);
+                $browser->assertScript('document.querySelectorAll(".gov-submission-marker").length', 2);
+                $browser->assertVisible('details[data-submission-id="'.$second.'"][open]');
+                $browser->assertScript('pollTest.queries.every(query => query === pollTest.queries[0])', true);
+                $browser->assertScript('Array.from(["zoom","center"], key => document.querySelector("[data-gov-map]").dataset[key]).join("|") === pollTest.viewport', true);
+                $browser->press('Kembali ke ringkasan status')->waitForTextIn('[data-gov-area-detail]', 'Diajukan: 3');
+                $browser->assertMissing('.gov-submission-records');
 
                 $browser->visit('/');
                 $addSubmission();
-                $browser->back()
-                    ->waitForTextIn('[data-gov-area-detail]', '4 pengajuan terhubung')
-                    ->assertSelected('#dashboard-condition', 'akses_terbatas');
-                $browser->visit('/')->visit('/pemerintah/dashboard'.$query)
-                    ->waitForTextIn('[data-gov-area-detail]', '4 pengajuan terhubung')->back();
+                $browser->back()->waitForTextIn('[data-gov-area-detail]', '4 pengajuan terhubung');
+                $browser->assertSelected('#dashboard-condition', 'akses_terbatas');
+                $browser->visit('/');
+                $browser->visit('/pemerintah/dashboard'.$query);
+                $browser->waitForTextIn('[data-gov-area-detail]', '4 pengajuan terhubung');
+                $browser->back();
                 $withoutLocation = $addSubmission();
-                $browser->forward()->waitForTextIn('[data-gov-area-detail]', '5 pengajuan terhubung')
-                    ->press('Diajukan: 5')->waitForTextIn('.gov-submission-records', 'ID pengajuan: '.$withoutLocation)
-                    ->assertSeeIn('.gov-submission-records', 'Lokasi: Belum tersedia');
-                $browser->resize(390, 850)->assertScript(<<<'JS'
+                $browser->forward()->waitForTextIn('[data-gov-area-detail]', '5 pengajuan terhubung');
+                $browser->press('Diajukan: 5')->waitForTextIn('.gov-submission-records', 'ID pengajuan: '.$withoutLocation);
+                $browser->assertSeeIn('.gov-submission-records', 'Lokasi: Belum tersedia');
+                $browser->resize(390, 850);
+                $browser->assertScript(<<<'JS'
                     (() => {
                         const panel = document.querySelector('[data-gov-area-detail]');
                         return panel.scrollWidth <= panel.clientWidth;
                     })()
-                    JS, true)->resize(1440, 1050);
-                $browser->select('#dashboard-year', '2025')->press('Terapkan')
-                    ->waitForTextIn('[data-gov-area-detail]', '0 pengajuan terhubung')->assertMissing('.gov-submission-marker')
-                    ->select('#dashboard-year', '2026')->select('#dashboard-condition', 'sudah_berlistrik')->press('Terapkan')
-                    ->waitForTextIn('[data-gov-area-detail]', 'Tidak cocok dengan filter aktif')->assertMissing('.gov-submission-marker')
-                    ->select('#dashboard-condition', 'akses_terbatas')->press('Terapkan')
-                    ->waitForTextIn('[data-gov-area-detail]', '5 pengajuan terhubung')->waitFor('.gov-submission-marker');
+                    JS, true);
+                $browser->resize(1440, 1050);
+                $browser->select('#dashboard-year', '2025');
+                $browser->press('Terapkan')->waitForTextIn('[data-gov-area-detail]', '0 pengajuan terhubung');
+                $browser->assertMissing('.gov-submission-marker');
+                $browser->select('#dashboard-year', '2026');
+                $browser->select('#dashboard-condition', 'sudah_berlistrik');
+                $browser->press('Terapkan')->waitForTextIn('[data-gov-area-detail]', 'Tidak cocok dengan filter aktif');
+                $browser->assertMissing('.gov-submission-marker');
+                $browser->select('#dashboard-condition', 'akses_terbatas');
+                $browser->press('Terapkan')->waitForTextIn('[data-gov-area-detail]', '5 pengajuan terhubung');
+                $browser->waitFor('.gov-submission-marker');
                 $browser->script('pollTest.holdStatus = true;');
-                $browser->press('Diajukan: 5')->waitUntil('typeof pollTest.releaseStatus === "function"')
-                    ->type('#gov-area-search', 'Cilembang')
-                    ->select('[data-gov-area-options]', '32.78.01.1003')
-                    ->waitForTextIn('[data-gov-area-detail]', 'Master wilayah belum tersedia')
-                    ->assertScript('pollTest.statusSignal.aborted', true)
-                    ->assertMissing('.gov-submission-marker');
+                $browser->press('Diajukan: 5')->waitUntil('typeof pollTest.releaseStatus === "function"');
+                $browser->type('#gov-area-search', 'Cilembang');
+                $browser->select('[data-gov-area-options]', '32.78.01.1003');
+                $browser->waitForTextIn('[data-gov-area-detail]', 'Master wilayah belum tersedia');
+                $browser->assertScript('pollTest.statusSignal.aborted', true);
+                $browser->assertMissing('.gov-submission-marker');
                 $browser->script('pollTest.holdStatus = false; pollTest.releaseStatus();');
-                $browser->assertMissing('.gov-submission-records')
-                    ->type('#gov-area-search', 'Argasari')->select('[data-gov-area-options]', $code)
-                    ->waitFor('.gov-submission-marker')->press('Kembali satu tingkat')
-                    ->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kecamatan"')
-                    ->assertMissing('.gov-submission-marker');
+                $browser->assertMissing('.gov-submission-records');
+                $browser->type('#gov-area-search', 'Argasari');
+                $browser->select('[data-gov-area-options]', $code)->waitFor('.gov-submission-marker');
+                $browser->press('Kembali satu tingkat');
+                $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kecamatan"');
+                $browser->assertMissing('.gov-submission-marker');
             } finally {
                 $cdp->execute('Page.removeScriptToEvaluateOnNewDocument', ['identifier' => $hook['identifier']]);
             }
@@ -748,59 +783,59 @@ class PBI19DashboardRegressionTest extends DuskTestCase
                     return originalStroke.apply(this, args);
                 };
                 JS);
-            $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kabupaten"')
-                ->assertSeeIn('.gov-legend', 'Master wilayah belum tersedia')
-                ->assertSeeIn('.gov-legend', 'Tidak cocok dengan filter aktif')
-                ->assertSeeIn('.gov-legend', 'Ada pengajuan terhubung pada periode aktif')
-                ->select('[data-gov-area-options]', '3278')
-                ->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kecamatan"')
-                ->select('[data-gov-area-options]', '32.78.01')
-                ->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "desa"')
-                ->select('[data-gov-area-options]', '32.78.01.1004')
-                ->waitForTextIn('[data-gov-area-detail]', 'Pengajuan terkait')
-                ->assertSeeIn('[data-gov-area-detail]', 'Akses listrik terbatas')
-                ->assertSeeIn('[data-gov-area-detail]', 'Data master terkini')
-                ->assertSeeIn('[data-gov-area-detail]', '2 dari 2 kolom terisi')
-                ->assertSeeIn('[data-gov-area-detail]', 'Diajukan: 1')
-                ->waitUntil('window.submissionOutlines.includes("#ec9d06")')
-                ->assertScript('window.submissionPolygon.options.weight', 3)
-                ->assertScript('window.submissionPolygon.options.color', '#0d3f5b');
+            $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kabupaten"');
+            $browser->assertSeeIn('.gov-legend', 'Master wilayah belum tersedia');
+            $browser->assertSeeIn('.gov-legend', 'Tidak cocok dengan filter aktif');
+            $browser->assertSeeIn('.gov-legend', 'Ada pengajuan terhubung pada periode aktif');
+            $browser->select('[data-gov-area-options]', '3278');
+            $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kecamatan"');
+            $browser->select('[data-gov-area-options]', '32.78.01');
+            $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "desa"');
+            $browser->select('[data-gov-area-options]', '32.78.01.1004');
+            $browser->waitForTextIn('[data-gov-area-detail]', 'Pengajuan terkait');
+            $browser->assertSeeIn('[data-gov-area-detail]', 'Akses listrik terbatas');
+            $browser->assertSeeIn('[data-gov-area-detail]', 'Data master terkini');
+            $browser->assertSeeIn('[data-gov-area-detail]', '2 dari 2 kolom terisi');
+            $browser->assertSeeIn('[data-gov-area-detail]', 'Diajukan: 1');
+            $browser->waitUntil('window.submissionOutlines.includes("#ec9d06")');
+            $browser->assertScript('window.submissionPolygon.options.weight', 3);
+            $browser->assertScript('window.submissionPolygon.options.color', '#0d3f5b');
             $browser->script(<<<'JS'
                 window.submissionOutlines = [];
                 window.submissionPolygon.fire('mouseover');
                 window.submissionPolygon.fire('mouseout');
                 JS);
-            $browser->waitUntil('window.submissionOutlines.includes("#ec9d06")')
-                ->assertScript('window.submissionPolygon.options.dashArray', '5 4')
-                ->assertScript('window.submissionPolygon.options.weight', 3)
-                ->press('Kembali satu tingkat')
-                ->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kecamatan"')
-                ->press('Lihat Jawa Barat')
-                ->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kabupaten"')
-                ->type('#gov-area-search', 'Argasari')
-                ->select('[data-gov-area-options]', '32.78.01.1004')
-                ->waitForTextIn('[data-gov-area-detail]', 'Progres elektrifikasi')
-                ->assertDontSeeIn('[data-gov-area-detail]', 'Indikator belum tersedia');
+            $browser->waitUntil('window.submissionOutlines.includes("#ec9d06")');
+            $browser->assertScript('window.submissionPolygon.options.dashArray', '5 4');
+            $browser->assertScript('window.submissionPolygon.options.weight', 3);
+            $browser->press('Kembali satu tingkat');
+            $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kecamatan"');
+            $browser->press('Lihat Jawa Barat');
+            $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kabupaten"');
+            $browser->type('#gov-area-search', 'Argasari');
+            $browser->select('[data-gov-area-options]', '32.78.01.1004');
+            $browser->waitForTextIn('[data-gov-area-detail]', 'Progres elektrifikasi');
+            $browser->assertDontSeeIn('[data-gov-area-detail]', 'Indikator belum tersedia');
             $browser->select('year', '2025')->press('Terapkan');
             $this->ready($browser);
-            $browser->waitForTextIn('[data-gov-area-detail]', '0 pengajuan terhubung')
-                ->assertSeeIn('[data-gov-area-detail]', 'Akses listrik terbatas')
-                ->assertSeeIn('[data-gov-area-detail]', 'Belum ada catatan progres');
+            $browser->waitForTextIn('[data-gov-area-detail]', '0 pengajuan terhubung');
+            $browser->assertSeeIn('[data-gov-area-detail]', 'Akses listrik terbatas');
+            $browser->assertSeeIn('[data-gov-area-detail]', 'Belum ada catatan progres');
             $browser->script('window.submissionOutlines = [];');
-            $browser->press('Kembali satu tingkat')
-                ->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kecamatan"')
-                ->select('[data-gov-area-options]', '32.78.01.1004')
-                ->waitForTextIn('[data-gov-area-detail]', '0 pengajuan terhubung')
-                ->assertScript('window.submissionPolygon.options.dashArray', null)
-                ->assertScript('window.submissionOutlines.length', 0);
+            $browser->press('Kembali satu tingkat');
+            $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kecamatan"');
+            $browser->select('[data-gov-area-options]', '32.78.01.1004');
+            $browser->waitForTextIn('[data-gov-area-detail]', '0 pengajuan terhubung');
+            $browser->assertScript('window.submissionPolygon.options.dashArray', null);
+            $browser->assertScript('window.submissionOutlines.length', 0);
             $browser->select('kondisi', 'sudah_berlistrik')->press('Terapkan');
             $this->ready($browser);
             $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "desa"')
                 ->waitForTextIn('[data-gov-area-detail]', 'Tidak cocok dengan filter aktif');
-            $browser->type('#gov-area-search', 'Cilembang')
-                ->select('[data-gov-area-options]', '32.78.01.1003')
-                ->waitForTextIn('[data-gov-area-detail]', 'Master wilayah belum tersedia')
-                ->assertSeeIn('[data-gov-area-detail]', 'Data wilayah dan aktivitas: Belum tersedia');
+            $browser->type('#gov-area-search', 'Cilembang');
+            $browser->select('[data-gov-area-options]', '32.78.01.1003');
+            $browser->waitForTextIn('[data-gov-area-detail]', 'Master wilayah belum tersedia');
+            $browser->assertSeeIn('[data-gov-area-detail]', 'Data wilayah dan aktivitas: Belum tersedia');
         });
     }
 
@@ -808,10 +843,10 @@ class PBI19DashboardRegressionTest extends DuskTestCase
     {
         $this->browse(function (Browser $browser) {
             $this->open($browser);
-            $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kabupaten"')
-                ->assertNotChecked('[data-gov-area-points]')
-                ->select('[data-gov-area-options]', '3205')
-                ->waitUntil('Number(document.querySelector("[data-gov-map]").dataset.areaPolygonCount) === 442');
+            $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kabupaten"');
+            $browser->assertNotChecked('[data-gov-area-points]');
+            $browser->select('[data-gov-area-options]', '3205');
+            $browser->waitUntil('Number(document.querySelector("[data-gov-map]").dataset.areaPolygonCount) === 442');
             $browser->script(<<<'JS'
                 window.mapFetches = 0;
                 const fetchOriginal = window.fetch.bind(window);
@@ -828,21 +863,23 @@ class PBI19DashboardRegressionTest extends DuskTestCase
                 for (let step = 0; step < 3; step++) document.querySelector('.leaflet-control-zoom-in').click();
                 JS);
             $zoom = 'Number(document.querySelector("[data-gov-map]").dataset.zoom)';
-            $browser->waitUntil($zoom.' === window.zoomBefore + 0.75')
-                ->assertScript('window.mapFetches', 0)
-                ->assertScript('JSON.stringify(window.measureDashboard()) === window.beforeLayout', true);
+            $browser->waitUntil($zoom.' === window.zoomBefore + 0.75');
+            $browser->assertScript('window.mapFetches', 0);
+            $browser->assertScript('JSON.stringify(window.measureDashboard()) === window.beforeLayout', true);
             $browser->script(<<<'JS'
                 const map = document.querySelector('[data-gov-map]');
                 const event = new WheelEvent('wheel', { bubbles:true, cancelable:true, ctrlKey:true, deltaY:-120 });
                 window.mapWheelConsumed = !map.dispatchEvent(event);
                 for (let step = 0; step < 3; step++) document.querySelector('.leaflet-control-zoom-out').click();
                 JS);
-            $browser->waitUntil($zoom.' === window.zoomBefore')
-                ->assertScript('window.mapWheelConsumed', true)->assertScript('window.mapFetches', 0);
-            $browser->press('Lihat Jawa Barat')
-                ->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kabupaten"')
-                ->type('#gov-area-search', 'Argasari')->select('[data-gov-area-options]', '32.78.01.1004')
-                ->waitForTextIn('[data-gov-area-detail]', 'Master wilayah belum tersedia');
+            $browser->waitUntil($zoom.' === window.zoomBefore');
+            $browser->assertScript('window.mapWheelConsumed', true);
+            $browser->assertScript('window.mapFetches', 0);
+            $browser->press('Lihat Jawa Barat');
+            $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kabupaten"');
+            $browser->type('#gov-area-search', 'Argasari');
+            $browser->select('[data-gov-area-options]', '32.78.01.1004');
+            $browser->waitForTextIn('[data-gov-area-detail]', 'Master wilayah belum tersedia');
             $browser->script(<<<'JS'
                 window.zoomBefore = Number(document.querySelector('[data-gov-map]').dataset.zoom);
                 window.detailBefore = document.querySelector('[data-gov-area-detail]').textContent;
@@ -850,9 +887,9 @@ class PBI19DashboardRegressionTest extends DuskTestCase
                 document.querySelector('.leaflet-control-zoom-in').click();
                 document.querySelector('.leaflet-control-zoom-in').click();
                 JS);
-            $browser->waitUntil($zoom.' === window.zoomBefore + 0.5')
-                ->assertScript('window.mapFetches', 0)
-                ->assertScript('document.querySelector("[data-gov-area-detail]").textContent === window.detailBefore', true);
+            $browser->waitUntil($zoom.' === window.zoomBefore + 0.5');
+            $browser->assertScript('window.mapFetches', 0);
+            $browser->assertScript('document.querySelector("[data-gov-area-detail]").textContent === window.detailBefore', true);
         });
     }
 
@@ -862,13 +899,14 @@ class PBI19DashboardRegressionTest extends DuskTestCase
         $this->browse(function (Browser $browser) {
             $this->open($browser);
             $message = 'Penyimpanan tampilan belum tersedia karena tabel database belum disiapkan.';
-            $browser->press('Simpan Tampilan')->type('#gov-saved-name', 'Bandung')
-                ->pressForChange('[data-saved-form] [type=submit]')->waitForTextIn('[data-saved-error]', $message)
-                ->assertDontSeeIn('[data-saved-error]', 'SQLSTATE')
-                ->press('[data-saved-cancel]')->click('[data-saved-list] summary')
-                ->waitForTextIn('[data-saved-items]', $message)
-                ->assertSeeIn('[data-gov-metric="submitted"]', '3')
-                ->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kabupaten"');
+            $browser->press('Simpan Tampilan');
+            $browser->type('#gov-saved-name', 'Bandung');
+            $browser->pressForChange('[data-saved-form] [type=submit]')->waitForTextIn('[data-saved-error]', $message);
+            $browser->assertDontSeeIn('[data-saved-error]', 'SQLSTATE');
+            $browser->press('[data-saved-cancel]');
+            $browser->click('[data-saved-list] summary')->waitForTextIn('[data-saved-items]', $message);
+            $browser->assertSeeIn('[data-gov-metric="submitted"]', '3');
+            $browser->waitUntil('document.querySelector("[data-gov-map]").dataset.areaLevel === "kabupaten"');
         });
     }
 
@@ -876,5 +914,30 @@ class PBI19DashboardRegressionTest extends DuskTestCase
     {
         $pause = getenv('DUSK_STEP_PAUSE');
         $browser->pause($pause === false ? 2000 : max(0, (int) $pause))->screenshot('PBI19-'.$name);
+    }
+
+    private function submissionFactory(string $code): \Closure
+    {
+        $region = DB::table('wilayah')->insertGetId([
+            'kode_referensi' => $code, 'nama_wilayah' => 'Argasari', 'alamat_deskriptif' => 'Argasari, Jawa Barat',
+            'jumlah_kk_terdampak' => 5, 'kondisi_listrik' => 'akses_terbatas',
+        ]);
+        return static function (?array $point = null) use ($region): string {
+            $id = DB::table('pengajuan_plts')->insertGetId([
+                'wilayah_id' => $region, 'status_terkini' => 'diajukan', 'status_diperbarui_pada' => '2026-06-01 00:00:00',
+            ]);
+            DB::table('riwayat_status_pengajuan')->insert([
+                'pengajuan_id' => $id, 'jenis_tindakan' => 'pengajuan_baru', 'status_baru' => 'diajukan',
+                'created_at' => '2026-06-01 00:00:00',
+            ]);
+            if ($point !== null) {
+                DB::table('lokasi_pengajuan')->insert([
+                    'pengajuan_id' => $id, 'latitude' => $point[0], 'longitude' => $point[1],
+                    'alamat_deskriptif' => 'Alamat privat, Argasari, Cihideung, Kota Tasikmalaya, Jawa Barat',
+                ]);
+            }
+
+            return (string) $id;
+        };
     }
 }

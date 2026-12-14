@@ -88,21 +88,7 @@ class PengajuanFollowUpController extends Controller
                 ]);
             }
 
-            $actedAt = now();
-            $locked->status_terkini = $next;
-            $locked->status_diperbarui_pada = $actedAt;
-            $locked->save();
-
-            $historyId = DB::table('riwayat_status_pengajuan')->insertGetId([
-                'pengajuan_id' => $locked->id,
-                'diubah_oleh' => $request->user()->id,
-                'status_sebelumnya' => $previous,
-                'status_baru' => $next,
-                'jenis_tindakan' => 'tindak_lanjut',
-                'catatan' => $next === 'ditolak' ? $input['alasan'] : null,
-                'created_at' => $actedAt,
-            ]);
-
+            $historyId = $locked->recordFollowUp($next, $request->user()->id, $next === 'ditolak' ? $input['alasan'] : null);
             event(new PengajuanStatusChanged($locked->id, $historyId, $previous, $next));
         });
 

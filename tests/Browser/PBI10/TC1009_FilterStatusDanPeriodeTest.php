@@ -23,16 +23,10 @@ class TC1009_FilterStatusDanPeriodeTest extends DuskTestCase
             'status' => 'selesai',
             'submitted_at' => Carbon::create(2026, 9, 4, 9, 0),
         ]);
-        $withoutDate = $this->makeSubmission($account['user'], [
-            'ticket' => 'PBI10-FILTER-NO-DATE',
-            'status' => 'diajukan',
-            'submitted_at' => false,
-        ]);
+        $withoutDate = $this->submissionWithoutDate($account['user'], 'PBI10-FILTER-NO-DATE', 'diajukan');
 
         $this->browse(function (Browser $browser) use ($account, $october, $september, $withoutDate) {
-            $this->signIn($browser, $account)
-                ->visit($this->appUrl('/pengajuan/riwayat'))
-                ->pause($this->demoPauseDuration())
+            $this->openHistory($browser, $account)
                 ->select('#history-status', 'selesai')
                 ->press('Terapkan')
                 ->waitUntil('new URLSearchParams(location.search).get("status") === "selesai"')

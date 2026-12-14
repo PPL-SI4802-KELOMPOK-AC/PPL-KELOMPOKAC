@@ -21,8 +21,7 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
 
     public function test_tc_pbi20_04(): void
     {
-        $actor = $this->user();
-        $this->actingAs($actor);
+        $actor = $this->actingOfficer();
         $reported = $this->candidate('32.05.30.2010');
         $missing = $this->candidate('B');
         $wilayah = DB::table('wilayah')->where('kode_referensi', '32.05.30.2010');
@@ -37,15 +36,15 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
             $this->open($browser, $actor);
             $browser->assertSeeIn('.pbi20-source', 'dataset acuan 2024');
             $this->openDetail($browser, $reported);
-            $browser->assertSeeIn('[data-identity-values]', '32.05.30.2010')
-                ->assertSeeIn('[data-identity-values]', 'Kabupaten Garut')
-                ->assertSeeIn('[data-identity-values]', 'Kecamatan')
-                ->assertSeeIn('#pbi20-needs-title', 'Data Prioritas')
-                ->assertSeeIn('[data-needs-values]', '1 pengajuan')
-                ->assertSeeIn('[data-needs-values] div:first-child dd', '0 KK')
-                ->assertSeeIn('[data-submission-values] div:first-child dt', 'Diajukan')
-                ->assertSeeIn('[data-submission-values] div:first-child dd', '1')
-                ->assertDontSeeIn('[data-detail-content]', 'Sumber data');
+            $browser->assertSeeIn('[data-identity-values]', '32.05.30.2010');
+            $browser->assertSeeIn('[data-identity-values]', 'Kabupaten Garut');
+            $browser->assertSeeIn('[data-identity-values]', 'Kecamatan');
+            $browser->assertSeeIn('#pbi20-needs-title', 'Data Prioritas');
+            $browser->assertSeeIn('[data-needs-values]', '1 pengajuan');
+            $browser->assertSeeIn('[data-needs-values] div:first-child dd', '0 KK');
+            $browser->assertSeeIn('[data-submission-values] div:first-child dt', 'Diajukan');
+            $browser->assertSeeIn('[data-submission-values] div:first-child dd', '1');
+            $browser->assertDontSeeIn('[data-detail-content]', 'Sumber data');
 
             foreach (['Jarak Jaringan', 'Akses Jalan', 'Potensi Surya'] as $label) {
                 $browser->assertDontSeeIn('[data-detail-content]', $label);
@@ -59,8 +58,7 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
 
     public function test_documentation_only_shows_photos_from_submitted_applications_in_the_candidate_region(): void
     {
-        $actor = $this->user();
-        $this->actingAs($actor);
+        $actor = $this->actingOfficer();
         $candidate = $this->candidate('32.10.22.2005');
         $empty = $this->candidate('32.12.24.2001');
         $region = $this->regionId('32.10.22.2005');
@@ -104,18 +102,21 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
         $this->browse(function (Browser $browser) use ($actor, $candidate, $empty) {
             $this->open($browser, $actor);
             $this->openDetail($browser, $candidate);
-            $browser->waitForTextIn('[data-photo-count]', '2 foto')->scrollIntoView('[data-photo-grid]')
-                ->waitUntil('Array.from(document.querySelectorAll("[data-photo-grid] img")).filter(img => img.naturalWidth > 0).length === 2')
-                ->assertSeeIn('[data-identity-values]', 'Banjaran')
-                ->assertSeeIn('[data-photo-grid]', 'Foto pemukiman')
-                ->assertSeeIn('[data-photo-grid]', 'PLTS-02')
-                ->assertPresent('[data-photo-grid] time[datetime="2026-12-01"]')
-                ->assertDontSeeIn('[data-photo-grid]', 'Foto wilayah lain')
-                ->assertDontSeeIn('[data-photo-grid]', 'Foto draf');
+            $browser->waitForTextIn('[data-photo-count]', '2 foto');
+            $browser->scrollIntoView('[data-photo-grid]')
+                ->waitUntil('Array.from(document.querySelectorAll("[data-photo-grid] img")).filter(img => img.naturalWidth > 0).length === 2');
+            $browser->assertSeeIn('[data-identity-values]', 'Banjaran');
+            $browser->assertSeeIn('[data-photo-grid]', 'Foto pemukiman');
+            $browser->assertSeeIn('[data-photo-grid]', 'PLTS-02');
+            $browser->assertPresent('[data-photo-grid] time[datetime="2026-12-01"]');
+            $browser->assertDontSeeIn('[data-photo-grid]', 'Foto wilayah lain');
+            $browser->assertDontSeeIn('[data-photo-grid]', 'Foto draf');
 
-            $browser->resize(540, 900)->assertScript(
+            $browser->resize(540, 900)
+                ->assertScript(
                 'getComputedStyle(document.querySelector("[data-photo-grid]")).gridTemplateColumns.split(" ").length', 1,
-            )->click('[data-detail-dialog] [data-close]');
+            );
+            $browser->click('[data-detail-dialog] [data-close]');
             $this->openDetail($browser, $empty);
             $browser->waitForTextIn('[data-photo-status]', 'Dokumentasi foto belum tersedia untuk wilayah ini.')
                 ->assertMissing('[data-photo-grid] img');
@@ -124,8 +125,7 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
 
     public function test_identity_shows_only_the_candidates_own_village_coordinates(): void
     {
-        $actor = $this->user();
-        $this->actingAs($actor);
+        $actor = $this->actingOfficer();
         $bogor = $this->candidate('32.12.24.2001');
         $banjaran = $this->candidate('32.10.22.2005');
         $outside = $this->candidate('32.01.13.2009');
@@ -163,10 +163,10 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
                 $empty => 'Belum tersedia',
             ] as $candidate => $coordinates) {
                 $this->openDetail($browser, $candidate);
-                $browser->assertSeeIn('[data-identity-values] div:nth-child(5) dt', 'Peringkat')
-                    ->assertSeeIn('[data-identity-values] div:nth-child(6) dt', 'Koordinat Wilayah')
-                    ->assertSeeIn('[data-identity-values] div:nth-child(6) dd', $coordinates)
-                    ->click('[data-detail-dialog] [data-close]');
+                $browser->assertSeeIn('[data-identity-values] div:nth-child(5) dt', 'Peringkat');
+                $browser->assertSeeIn('[data-identity-values] div:nth-child(6) dt', 'Koordinat Wilayah');
+                $browser->assertSeeIn('[data-identity-values] div:nth-child(6) dd', $coordinates);
+                $browser->click('[data-detail-dialog] [data-close]');
             }
 
             (new ChromeDevToolsDriver($browser->driver))->execute('Emulation.setDeviceMetricsOverride', [
@@ -174,15 +174,14 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
             ]);
             $this->openDetail($browser, $banjaran);
             $browser->assertScript('window.innerWidth', 390)
-                ->assertScript('getComputedStyle(document.querySelector("[data-identity-values]")).gridTemplateColumns.split(" ").length', 2)
-                ->assertSeeIn('[data-identity-values] div:nth-child(6) dd', '-6.9640597, 108.3126996');
+                ->assertScript('getComputedStyle(document.querySelector("[data-identity-values]")).gridTemplateColumns.split(" ").length', 2);
+            $browser->assertSeeIn('[data-identity-values] div:nth-child(6) dd', '-6.9640597, 108.3126996');
         });
     }
 
     public function test_gallery_keeps_the_page_after_a_failure_and_recovers_when_the_last_page_disappears(): void
     {
-        $actor = $this->user();
-        $this->actingAs($actor);
+        $actor = $this->actingOfficer();
         $candidate = $this->candidate('32.10.22.2005');
         $region = $this->regionId('32.10.22.2005');
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1kAAAAASUVORK5CYII=');
@@ -198,9 +197,8 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
             $pagination = '[data-photo-pagination] [data-page-label]';
             $this->open($browser, $actor);
             $this->openDetail($browser, $candidate);
-            $browser->waitForTextIn($pagination, 'Halaman 1 dari 2')
-                ->assertSeeIn('[data-photo-count]', '13 foto')
-                ->assertSeeIn('[data-photo-grid]', 'Foto 13');
+            $browser->waitForTextIn($pagination, 'Halaman 1 dari 2');
+            $browser->assertSeeIn('[data-photo-count]', '13 foto')->assertSeeIn('[data-photo-grid]', 'Foto 13');
 
             $browser->script(<<<'JS'
                 const originalFetch = window.fetch;
@@ -213,14 +211,13 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
                     return originalFetch(input, options);
                 };
                 JS);
-            $browser->click($next)->waitFor('[data-photo-retry]')
-                ->assertSeeIn($pagination, 'Halaman 1 dari 2')
-                ->assertSeeIn('[data-photo-count]', '13 foto')
-                ->assertSeeIn('[data-photo-grid]', 'Foto 13')
-                ->assertEnabled($next)
-                ->click('[data-photo-retry]')
-                ->waitForTextIn($pagination, 'Halaman 2 dari 2')
-                ->assertSeeIn('[data-photo-grid]', 'Foto 01')
+            $browser->click($next)->waitFor('[data-photo-retry]');
+            $browser->assertSeeIn($pagination, 'Halaman 1 dari 2');
+            $browser->assertSeeIn('[data-photo-count]', '13 foto');
+            $browser->assertSeeIn('[data-photo-grid]', 'Foto 13');
+            $browser->assertEnabled($next);
+            $browser->click('[data-photo-retry]')->waitForTextIn($pagination, 'Halaman 2 dari 2');
+            $browser->assertSeeIn('[data-photo-grid]', 'Foto 01')
                 ->assertScript('document.querySelectorAll("[data-photo-grid] figure").length', 1);
 
             $browser->click($previous)->waitForTextIn($pagination, 'Halaman 1 dari 2');
@@ -228,40 +225,17 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
             $this->getJson(self::URL.'/'.$candidate.'/dokumentasi?page=2')->assertOk()
                 ->assertJsonPath('current_page', 1)->assertJsonPath('last_page', 1)
                 ->assertJsonPath('total', 12)->assertJsonCount(12, 'data');
-            $browser->click($next)->waitForTextIn('[data-photo-count]', '12 foto')
-                ->assertPresent('[data-photo-pagination][hidden]')
-                ->assertScript('document.querySelectorAll("[data-photo-grid] figure").length', 12)
-                ->assertDontSeeIn('[data-photo-grid]', 'Foto 13');
+            $browser->click($next)->waitForTextIn('[data-photo-count]', '12 foto');
+            $browser->assertPresent('[data-photo-pagination][hidden]');
+            $browser->assertScript('document.querySelectorAll("[data-photo-grid] figure").length', 12);
+            $browser->assertDontSeeIn('[data-photo-grid]', 'Foto 13');
         });
     }
 
     public function test_detail_reconciles_current_submission_statuses_after_follow_up(): void
     {
-        $actor = $this->user();
-        $this->actingAs($actor);
-        $profile = DB::table('staff_access_profiles')->insertGetId([
-            'name' => 'Petugas Pemerintah', 'name_key' => StaffPermissionCatalog::key('Petugas Pemerintah'),
-        ]);
-        DB::table('staff_profile_assignments')->insert([
-            'user_id' => $actor->id, 'profile_id' => $profile, 'assigned_at' => now(),
-        ]);
-        foreach ([
-            '2026_12_01_000001_create_inspection_assignments.php',
-            '2026_12_01_000002_create_verification_results.php',
-            '2026_12_01_000002_register_follow_up_permission.php',
-        ] as $migration) {
-            (require database_path('migrations/'.$migration))->up();
-        }
-        DB::table('staff_profile_permissions')->insert([
-            ['profile_id' => $profile, 'permission_code' => StaffPermissionCatalog::FOLLOW_UP],
-            ['profile_id' => $profile, 'permission_code' => 'dashboard.view'],
-        ]);
-        Schema::create('progres_elektrifikasi', function (Blueprint $table) {
-            $table->unsignedBigInteger('wilayah_id');
-            $table->string('status');
-            $table->date('tanggal_progres');
-        });
-        Event::fake([PengajuanStatusChanged::class]);
+        $actor = $this->actingOfficer();
+        $profile = $this->prepareFollowUpAccess($actor);
 
         $bojonggede = $this->candidate('32.01.13.2009');
         $other = $this->candidate('32.12.24.2001');
@@ -349,17 +323,19 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
             $this->openDetail($browser, $bojonggede);
             $this->assertSubmissionCounts($browser, $region, [1, 0, 0, 1, 0, 1]);
             $browser->assertSeeIn('[data-needs-values] div:first-child dd', '6 KK');
-            $browser->click($closeDetail)->assertSeeIn($countCell, '3')->assertScript(
+            $browser->click($closeDetail);
+            $browser->assertSeeIn($countCell, '3')
+                ->assertScript(
                 'Array.from(document.querySelectorAll("[data-rows] tr"), row => [Number(row.dataset.candidateId), Number(row.querySelector("[data-submission-total]").textContent)])',
                 [[$bojonggede, 3], [$other, 1], [$empty, 0]],
             );
 
             $browser->visit(route('pemerintah.dashboard', ['year' => 2026], false))
-                ->waitForTextIn('[data-gov-status-rows] tr[data-status="diproses"]', '1 pengajuan', 10)
-                ->assertSeeIn('[data-gov-status-rows] tr[data-status="ditolak"]', '1 pengajuan')
-                ->assertSeeIn('[data-gov-status-rows] tr[data-status="selesai"]', '1 pengajuan')
-                ->assertSeeIn('[data-gov-status-rows] tr[data-status="diajukan"]', '0 pengajuan')
-                ->assertSeeIn('[data-gov-chart-total]', '3');
+                ->waitForTextIn('[data-gov-status-rows] tr[data-status="diproses"]', '1 pengajuan', 10);
+            $browser->assertSeeIn('[data-gov-status-rows] tr[data-status="ditolak"]', '1 pengajuan');
+            $browser->assertSeeIn('[data-gov-status-rows] tr[data-status="selesai"]', '1 pengajuan');
+            $browser->assertSeeIn('[data-gov-status-rows] tr[data-status="diajukan"]', '0 pengajuan');
+            $browser->assertSeeIn('[data-gov-chart-total]', '3');
         });
 
         $this->assertDatabaseHas('pengajuan_plts', ['id' => $otherSubmission, 'status_terkini' => 'selesai']);
@@ -435,10 +411,12 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
         $browser->assertScript(
             'Array.from(document.querySelectorAll("[data-submission-values] dt"), label => label.textContent)',
             ['Diajukan', 'Diperiksa', 'Diverifikasi', 'Diproses', 'Selesai', 'Ditolak'],
-        )->assertScript(
+        )
+            ->assertScript(
             'Array.from(document.querySelectorAll("[data-submission-values] dd"), value => Number(value.textContent))',
             $expected,
-        )->assertSeeIn('[data-needs-values]', array_sum($expected).' pengajuan');
+        );
+        $browser->assertSeeIn('[data-needs-values]', array_sum($expected).' pengajuan');
     }
 
     private function regionId(string $code): int
@@ -463,5 +441,34 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
         return DB::table('bukti_pengajuan')->insertGetId([
             'pengajuan_id' => $submission, 'path_file' => $path, 'mime_type' => 'image/png', 'keterangan' => $description,
         ]);
+    }
+
+    private function prepareFollowUpAccess($actor): int
+    {
+        $profile = DB::table('staff_access_profiles')->insertGetId([
+            'name' => 'Petugas Pemerintah', 'name_key' => StaffPermissionCatalog::key('Petugas Pemerintah'),
+        ]);
+        DB::table('staff_profile_assignments')->insert([
+            'user_id' => $actor->id, 'profile_id' => $profile, 'assigned_at' => now(),
+        ]);
+        foreach ([
+            '2026_12_01_000001_create_inspection_assignments.php',
+            '2026_12_01_000002_create_verification_results.php',
+            '2026_12_01_000002_register_follow_up_permission.php',
+        ] as $migration) {
+            (require database_path('migrations/'.$migration))->up();
+        }
+        DB::table('staff_profile_permissions')->insert([
+            ['profile_id' => $profile, 'permission_code' => StaffPermissionCatalog::FOLLOW_UP],
+            ['profile_id' => $profile, 'permission_code' => 'dashboard.view'],
+        ]);
+        Schema::create('progres_elektrifikasi', function (Blueprint $table) {
+            $table->unsignedBigInteger('wilayah_id');
+            $table->string('status');
+            $table->date('tanggal_progres');
+        });
+        Event::fake([PengajuanStatusChanged::class]);
+
+        return $profile;
     }
 }

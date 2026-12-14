@@ -2,10 +2,12 @@
 
 namespace Tests\Browser\PBI23;
 
+use Tests\Support\ManagesAdminTestServer;
+
+use App\Models\User;
 use Facebook\WebDriver\Chrome\ChromeOptions;
 use Facebook\WebDriver\Remote\DesiredCapabilities;
 use Facebook\WebDriver\Remote\RemoteWebDriver;
-use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -49,6 +51,12 @@ if (PHP_SAPI === 'cli-server') {
  */
 abstract class PBI23TestCase extends DuskTestCase
 {
+    protected const SERVER_ROUTER = __FILE__;
+
+    private const SERVER_PREFIX = 'pbi23';
+
+    use ManagesAdminTestServer;
+
     use PBI24Fixture;
 
     protected array $fixture;
@@ -73,51 +81,15 @@ abstract class PBI23TestCase extends DuskTestCase
             throw new RuntimeException('Folder database uji tidak dapat dibuat.');
         }
         $token = bin2hex(random_bytes(8));
-        self::$testDatabase = $directory.'/pbi23-dusk-'.$token.'.sqlite';
-        $file = fopen(self::$testDatabase, 'x');
-        if ($file === false) {
-            throw new RuntimeException('Database SQLite uji tidak dapat dibuat.');
-        }
-        fclose($file);
+        self::createDatabase($directory, $token);
 
         // Idempotent: membersihkan proses/berkas milik kelas ini juga saat setup gagal.
         register_shutdown_function([self::class, 'cleanUpTestEnvironment']);
         try {
             $port = self::freePort();
             self::$driverPort = self::freePort();
-            $environment = [
-                'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'APP_URL' => 'http://127.0.0.1:'.$port,
-                'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
-                'APP_CONFIG_CACHE' => $directory.'/pbi23-config-'.$token.'.php',
-                'APP_ROUTES_CACHE' => $directory.'/pbi23-routes-'.$token.'.php',
-                'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => self::$testDatabase, 'DB_URL' => '', 'DATABASE_URL' => '',
-                'DB_FOREIGN_KEYS' => 'true', 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'cookie',
-                // Snapshot peta mempunyai store terpisah. Fixture memakai query builder
-                // (tanpa event model), jadi tiap request harus membaca data skenario terbaru.
-                'MAP_SNAPSHOT_CACHE_STORE' => 'array',
-                'SESSION_COOKIE' => 'pbi23_dusk_'.$token, 'SESSION_SECURE_COOKIE' => 'false', 'SESSION_DOMAIN' => 'null',
-                'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array', 'BCRYPT_ROUNDS' => '4',
-                'MAP_TILE_URL' => 'http://127.0.0.1:'.$port.'/_pbi23-tiles/{z}/{x}/{y}.png',
-                'MAP_ATTRIBUTION' => 'Tile dummy lokal untuk pengujian otomatis',
-            ];
-            foreach ($environment as $key => $value) {
-                self::$originalEnvironment[$key] = [
-                    'env' => $_ENV[$key] ?? null, 'server' => $_SERVER[$key] ?? null, 'process' => getenv($key),
-                ];
-                $_ENV[$key] = $_SERVER[$key] = $value;
-                putenv($key.'='.$value);
-            }
-            self::$testServer = new Process([
-                PHP_BINARY, '-S', '127.0.0.1:'.$port, '-t', $root.'/public',
-                __FILE__,
-            ], $root.'/public', $environment);
-            self::$testServer->setTimeout(null)->disableOutput();
-            self::$testServer->start();
-            self::waitForPort($port, self::$testServer, 'Server Laravel uji');
-
-            // Port sendiri agar tidak mengganggu ChromeDriver/PBI lain.
-            static::startChromeDriver(['--port='.self::$driverPort, '--log-path='.$directory.'/pbi23-chrome.log']);
-            self::waitForPort(self::$driverPort, static::$chromeProcess, 'ChromeDriver');
+            $environment = self::configureEnvironment($directory, $token, $port);
+            self::startAdminServer($root, $directory, $environment);
             static::afterClass(static function () {
                 self::cleanUpTestEnvironment();
             });
@@ -150,15 +122,16 @@ abstract class PBI23TestCase extends DuskTestCase
         $this->assertSame(self::$testDatabase, DB::connection()->getDatabaseName());
         $this->assertSame('array', config('map.snapshot_cache_store'));
         $this->fixture = $this->buildAccessFixture();
-        Schema::table('pengajuan_plts', function (Blueprint $table) {
-            $table->foreignId('user_id')->nullable()->constrained('users')->restrictOnDelete();
-        });
-        Schema::table('riwayat_status_pengajuan', function (Blueprint $table) {
-            $table->foreignId('diubah_oleh')->nullable()->constrained('users')->restrictOnDelete();
-        });
-        Schema::table('progres_elektrifikasi', function (Blueprint $table) {
-            $table->foreignId('dicatat_oleh')->nullable()->constrained('users')->restrictOnDelete();
-        });
+        $userReferences = [
+            'pengajuan_plts' => 'user_id',
+            'riwayat_status_pengajuan' => 'diubah_oleh',
+            'progres_elektrifikasi' => 'dicatat_oleh',
+        ];
+        foreach ($userReferences as $tableName => $column) {
+            Schema::table($tableName, function (Blueprint $table) use ($column) {
+                $table->foreignId($column)->nullable()->constrained('users')->restrictOnDelete();
+            });
+        }
         (require database_path('migrations/2026_12_12_000001_add_deletion_eligible_to_users.php'))->up();
     }
 
@@ -171,74 +144,25 @@ abstract class PBI23TestCase extends DuskTestCase
         }
     }
 
-    private static function freePort(): int
-    {
-        $socket = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
-        if ($socket === false) {
-            throw new RuntimeException('Port uji tidak tersedia: '.$error);
-        }
-        $port = (int) substr(strrchr(stream_socket_get_name($socket, false), ':'), 1);
-        fclose($socket);
-
-        return $port;
-    }
-
-    private static function waitForPort(int $port, Process $process, string $label): void
-    {
-        for ($attempt = 0; $attempt < 100; $attempt++) {
-            if (! $process->isRunning()) {
-                throw new RuntimeException($label.' gagal dimulai. Periksa PHP/ChromeDriver yang terpasang.');
-            }
-            $socket = @fsockopen('127.0.0.1', $port, $errno, $error, 0.1);
-            if ($socket !== false) {
-                fclose($socket);
-
-                return;
-            }
-            usleep(100000);
-        }
-        throw new RuntimeException($label.' belum siap setelah 10 detik.');
-    }
-
-    public static function cleanUpTestEnvironment(): void
-    {
-        self::$testServer?->stop();
-        self::$testServer = null;
-        if (self::$testDatabase !== null) {
-            foreach ([self::$testDatabase, self::$testDatabase.'-wal', self::$testDatabase.'-shm'] as $file) {
-                if (is_file($file)) {
-                    unlink($file);
-                }
-            }
-            self::$testDatabase = null;
-        }
-        foreach (self::$originalEnvironment as $key => $original) {
-            if ($original['env'] === null) {
-                unset($_ENV[$key]);
-            } else {
-                $_ENV[$key] = $original['env'];
-            }
-            if ($original['server'] === null) {
-                unset($_SERVER[$key]);
-            } else {
-                $_SERVER[$key] = $original['server'];
-            }
-            putenv($original['process'] === false ? $key : $key.'='.$original['process']);
-        }
-        self::$originalEnvironment = [];
-    }
-
     protected function admin(Browser $b, string $path = '/admin/pengguna'): void
     {
-        $b->resize(1440, 1050)->pause($this->stepPause())->loginAs($this->fixture['admin'])->visit($path)->pause($this->stepPause())->waitFor('h1');
+        $b->resize(1440, 1050)->pause($this->stepPause());
+        $b->loginAs($this->fixture['admin']);
+        $b->visit($path)->pause($this->stepPause());
+        $b->waitFor('h1');
     }
 
     protected function fillAccount(Browser $b, array $overrides = []): void
     {
         $data = $overrides + ['name' => 'Warga Demo Baru', 'email' => 'baru@pbi23.example.test', 'role' => 'masyarakat',
             'password' => 'password-demo-123', 'password_confirmation' => 'password-demo-123'];
-        $b->typeSlowly('name', $data['name'], $this->typingPause())->pause($this->stepPause())->typeSlowly('email', $data['email'], $this->typingPause())->pause($this->stepPause())->select('role', $data['role'])->pause($this->stepPause())->select('is_active', '1')->pause($this->stepPause())
-            ->typeSlowly('password', $data['password'], $this->typingPause())->pause($this->stepPause())->typeSlowly('password_confirmation', $data['password_confirmation'], $this->typingPause())->pause($this->stepPause());
+        $b->typeSlowly('name', $data['name'], $this->typingPause())->pause($this->stepPause());
+        $b->typeSlowly('email', $data['email'], $this->typingPause())->pause($this->stepPause());
+        $b->select('role', $data['role'])->pause($this->stepPause());
+        $b->select('is_active', '1')->pause($this->stepPause());
+        $b->typeSlowly('password', $data['password'], $this->typingPause())->pause($this->stepPause());
+        $b->typeSlowly('password_confirmation', $data['password_confirmation'], $this->typingPause())
+            ->pause($this->stepPause());
     }
 
     protected function capture(Browser $b, string $name): void
@@ -253,16 +177,18 @@ abstract class PBI23TestCase extends DuskTestCase
             'password_confirmation' => 'password-demo-123'];
     }
 
-    protected function request(Browser $b, string $method, string $url, array $data, ?string $token = null): array
+    protected function request(Browser $b, string $method, string $url, array $data): array
     {
         $b->pause($this->stepPause());
-        $this->startAccountRequest($b, $method, $url, $data, $token);
+        $this->startAccountRequest($b, $method, $url, $data);
 
         return $this->accountResponse($b);
     }
 
-    protected function startAccountRequest(Browser $b, string $method, string $url, array $data, ?string $token = null): void
+    protected function startAccountRequest(Browser $b, string $method, string $url, array $data): void
     {
+        $token = $data['_token'] ?? null;
+        unset($data['_token']);
         $script = 'window.pbi23Response=null;fetch('.json_encode($url).',{method:'.json_encode($method).',headers:{Accept:"application/json","Content-Type":"application/json","X-CSRF-TOKEN":'.json_encode($token).' || document.querySelector("input[name=_token]")?.value || ""},body:JSON.stringify('.json_encode($data).')}).then(async r=>{const t=await r.text();let body;try{body=JSON.parse(t)}catch{body={}}window.pbi23Response={status:r.status,body}}).catch(()=>window.pbi23Response={status:0,body:{}})';
         $b->script($script);
     }
@@ -288,8 +214,8 @@ abstract class PBI23TestCase extends DuskTestCase
 
     protected function confirmAccountDeletion(Browser $b): void
     {
-        $b->check('confirmed')->pause($this->stepPause())
-            ->press('Hapus akun')->pause($this->stepPause());
+        $b->check('confirmed')->pause($this->stepPause());
+        $b->press('Hapus akun')->pause($this->stepPause());
     }
 
     protected function addSubmissionReference(User $user): int
@@ -320,5 +246,14 @@ abstract class PBI23TestCase extends DuskTestCase
         $value = getenv('DUSK_RESULT_PAUSE');
 
         return $value === false || $value === '' ? 5000 : max(0, (int) $value);
+    }
+
+    protected function attemptPreviousPassword(Browser $b, string $email): Browser
+    {
+        $b->logout();
+        $b->visit('/login')->pause($this->stepPause());
+        $b->typeSlowly('email', $email, $this->typingPause())->pause($this->stepPause());
+        $b->typeSlowly('password', 'password-khusus-uji', $this->typingPause())->pause($this->stepPause());
+        return $b->press('Masuk')->pause($this->stepPause());
     }
 }

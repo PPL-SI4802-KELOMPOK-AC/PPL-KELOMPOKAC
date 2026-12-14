@@ -11,10 +11,7 @@ class TC2112Test extends PBI21TestCase
         $id = $this->finalRecord(['catatan_progres' => 'Catatan final asli']);
         $this->browse(function (Browser $browser) use ($id) {
             $this->signInAndOpen($browser);
-            $update = $this->api($browser, 'PUT', '/pemerintah/progres-elektrifikasi/'.$id, $this->payload(['keterangan' => 'Perubahan ilegal']));
-            $delete = $this->api($browser, 'DELETE', '/pemerintah/progres-elektrifikasi/'.$id);
-            $this->assertSame(403, $update['status']);
-            $this->assertSame(403, $delete['status']);
+            $this->assertChangesForbidden($browser, $id, $this->payload(['keterangan' => 'Perubahan ilegal']));
         });
         $this->assertDatabaseHas('progres_elektrifikasi', ['id' => $id, 'status' => 'final', 'catatan_progres' => 'Catatan final asli']);
     }

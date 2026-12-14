@@ -145,7 +145,7 @@ class StaffAccessController extends Controller
         $input = $request->validated();
 
         return $this->mutation($request, route('admin.access.assignment', $input['user_id']), function () use ($request, $manager, $input) {
-            $manager->assign($request->user(), (int) $input['user_id'], (int) $input['profile_id'], isset($input['expected_profile_id']) ? (int) $input['expected_profile_id'] : null, (int) $input['expected_version']);
+            $manager->assign($request->user(), $input);
 
             return null;
         }, 'Profil petugas berhasil ditetapkan.');

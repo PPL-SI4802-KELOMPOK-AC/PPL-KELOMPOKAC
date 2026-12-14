@@ -12,8 +12,7 @@ class TC_PBI20_06_MengubahUrutanPrioritasTest extends DuskTestCase
 
     public function test_tc_pbi20_06(): void
     {
-        $actor = $this->user();
-        $this->actingAs($actor);
+        $actor = $this->actingOfficer();
         $first = $this->candidate('A');
         $second = $this->candidate('B');
         $third = $this->candidate('C');

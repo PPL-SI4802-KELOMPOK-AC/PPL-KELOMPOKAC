@@ -6,7 +6,6 @@ use App\Services\Map\Geometry;
 use Facebook\WebDriver\Chrome\ChromeDevToolsDriver;
 use Facebook\WebDriver\Chrome\ChromeOptions;
 use Facebook\WebDriver\Remote\DesiredCapabilities;
-use Facebook\WebDriver\Remote\DriverCommand;
 use Facebook\WebDriver\Remote\RemoteWebDriver;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +42,8 @@ if (PHP_SAPI === 'cli-server') {
  */
 class PBI02Test extends DuskTestCase
 {
+    use InteractsWithRegionMap;
+
     private array $fixture;
 
     private static ?Process $testServer = null;
@@ -77,28 +78,7 @@ class PBI02Test extends DuskTestCase
         try {
             $port = self::freePort();
             self::$driverPort = self::freePort();
-            $environment = [
-                'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'APP_URL' => 'http://127.0.0.1:'.$port,
-                'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
-                'APP_CONFIG_CACHE' => $directory.'/pbi02-config-'.$token.'.php',
-                'APP_ROUTES_CACHE' => $directory.'/pbi02-routes-'.$token.'.php',
-                'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => self::$testDatabase, 'DB_URL' => '', 'DATABASE_URL' => '',
-                'DB_FOREIGN_KEYS' => 'true', 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'cookie',
-                // Snapshot peta mempunyai store terpisah. Fixture memakai query builder
-                // (tanpa event model), jadi tiap request harus membaca data skenario terbaru.
-                'MAP_SNAPSHOT_CACHE_STORE' => 'array',
-                'SESSION_COOKIE' => 'pbi02_dusk_'.$token, 'SESSION_SECURE_COOKIE' => 'false', 'SESSION_DOMAIN' => 'null',
-                'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array', 'BCRYPT_ROUNDS' => '4',
-                'MAP_TILE_URL' => 'http://127.0.0.1:'.$port.'/_pbi02-tiles/{z}/{x}/{y}.png',
-                'MAP_ATTRIBUTION' => 'Tile dummy lokal untuk pengujian otomatis',
-            ];
-            foreach ($environment as $key => $value) {
-                self::$originalEnvironment[$key] = [
-                    'env' => $_ENV[$key] ?? null, 'server' => $_SERVER[$key] ?? null, 'process' => getenv($key),
-                ];
-                $_ENV[$key] = $_SERVER[$key] = $value;
-                putenv($key.'='.$value);
-            }
+            $environment = self::configureEnvironment($directory, $token, $port);
             self::$testServer = new Process([
                 PHP_BINARY, '-S', '127.0.0.1:'.$port, '-t', $root.'/public',
                 __FILE__,
@@ -354,74 +334,6 @@ class PBI02Test extends DuskTestCase
         });
     }
 
-    private function openMap(Browser $browser, bool $tilesReady = true): void
-    {
-        $browser->resize(1920, 1400)->visit('/peta-wilayah')
-            ->waitUntil('document.querySelector("[data-map-data-state]")?.dataset.mapDataState === "ready"', 20)
-            ->assertAttribute('[data-boundary-state]', 'data-boundary-state', 'ready')
-            ->assertSee('Peta Wilayah Jawa Barat');
-        if ($tilesReady) {
-            $browser->waitUntil('document.querySelector("[data-map-panel]").dataset.state === "ready"', 20);
-        }
-        $browser->scrollIntoView('[data-region-map]')->pause($this->stepPause());
-    }
-
-    private function mapData(Browser $browser): array
-    {
-        $response = $browser->driver->executeAsyncScript(
-            'const done = arguments[arguments.length - 1]; fetch("/peta-wilayah/data?zoom=19", {headers:{Accept:"application/json"}}).then(async r => done({status:r.status, body:await r.json()})).catch(e => done({status:0, error:String(e)}));'
-        );
-        $this->assertSame(200, $response['status']);
-
-        return $response['body'];
-    }
-
-    /** Klik titik yang benar-benar berada di dalam polygon, bukan tengah bounding box. */
-    private function clickArea(Browser $browser, string $selector): void
-    {
-        $browser->scrollIntoView('[data-region-map]')->pause(max(500, $this->stepPause()));
-        $point = $browser->driver->executeScript(<<<'JS'
-            const path = document.querySelector(arguments[0]);
-            const box = path.getBBox(), matrix = path.getScreenCTM();
-            for (let y = .05; y < 1; y += .05) for (let x = .05; x < 1; x += .05) {
-                const p = new DOMPoint(box.x + box.width*x, box.y + box.height*y).matrixTransform(matrix);
-                const xPixel = Math.round(p.x), yPixel = Math.round(p.y);
-                if (document.elementFromPoint(xPixel, yPixel) === path) return {x: xPixel, y: yPixel};
-            }
-            return null;
-            JS, [$selector]);
-        $this->assertNotNull($point, 'Area tidak mempunyai titik klik yang terlihat: '.$selector);
-        $browser->driver->execute(DriverCommand::ACTIONS, ['actions' => [[
-            'type' => 'pointer', 'id' => 'pbi02-mouse', 'parameters' => ['pointerType' => 'mouse'],
-            'actions' => [
-                ['type' => 'pointerMove', 'duration' => min(600, $this->stepPause()), 'origin' => 'viewport', 'x' => $point['x'], 'y' => $point['y']],
-                ['type' => 'pointerDown', 'button' => 0], ['type' => 'pointerUp', 'button' => 0],
-            ],
-        ]]]);
-        $browser->pause($this->stepPause());
-    }
-
-    /** Jeda demo per langkah, dalam milidetik. Isi 0 untuk menjalankan tanpa jeda. */
-    private function stepPause(): int
-    {
-        $value = getenv('DUSK_STEP_PAUSE');
-
-        return $value !== false && ctype_digit($value) ? min((int) $value, 10000) : 2000;
-    }
-
-    private function capture(Browser $browser, string $name): void
-    {
-        $browser->scrollIntoView('[data-region-map]')->pause(max($this->stepPause(), (int) (getenv('PBI02_DEMO_PAUSE') ?: 1000)))
-            ->screenshot('PBI02/'.$name);
-        $devTools = new ChromeDevToolsDriver($browser->driver);
-        $size = $devTools->execute('Page.getLayoutMetrics')['cssContentSize'];
-        $image = $devTools->execute('Page.captureScreenshot', [
-            'format' => 'png', 'captureBeyondViewport' => true,
-            'clip' => ['x' => 0, 'y' => 0, 'width' => $size['width'], 'height' => $size['height'], 'scale' => 1],
-        ]);
-        file_put_contents(Browser::$storeScreenshotsAt.'/PBI02/'.$name.'-full.png', base64_decode($image['data']));
-    }
-
     private function rebuildFixture(): array
     {
         if (DB::connection()->getDriverName() !== 'sqlite' || DB::connection()->getDatabaseName() !== self::$testDatabase) {
@@ -475,5 +387,33 @@ class PBI02Test extends DuskTestCase
         ]);
 
         return compact('id', 'coordinates');
+    }
+
+    private static function configureEnvironment(string $directory, string $token, int $port): array
+    {
+        $environment = [
+            'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'APP_URL' => 'http://127.0.0.1:'.$port,
+            'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
+            'APP_CONFIG_CACHE' => $directory.'/pbi02-config-'.$token.'.php',
+            'APP_ROUTES_CACHE' => $directory.'/pbi02-routes-'.$token.'.php',
+            'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => self::$testDatabase, 'DB_URL' => '', 'DATABASE_URL' => '',
+            'DB_FOREIGN_KEYS' => 'true', 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'cookie',
+            // Snapshot peta mempunyai store terpisah. Fixture memakai query builder
+            // (tanpa event model), jadi tiap request harus membaca data skenario terbaru.
+            'MAP_SNAPSHOT_CACHE_STORE' => 'array',
+            'SESSION_COOKIE' => 'pbi02_dusk_'.$token, 'SESSION_SECURE_COOKIE' => 'false', 'SESSION_DOMAIN' => 'null',
+            'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array', 'BCRYPT_ROUNDS' => '4',
+            'MAP_TILE_URL' => 'http://127.0.0.1:'.$port.'/_pbi02-tiles/{z}/{x}/{y}.png',
+            'MAP_ATTRIBUTION' => 'Tile dummy lokal untuk pengujian otomatis',
+        ];
+        foreach ($environment as $key => $value) {
+            self::$originalEnvironment[$key] = [
+                'env' => $_ENV[$key] ?? null, 'server' => $_SERVER[$key] ?? null, 'process' => getenv($key),
+            ];
+            $_ENV[$key] = $_SERVER[$key] = $value;
+            putenv($key.'='.$value);
+        }
+
+        return $environment;
     }
 }

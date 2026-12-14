@@ -14,8 +14,7 @@ class TC0901_KirimPengajuanDenganDataValidTest extends DuskTestCase
         $s = $this->makeDraft(['photos' => 1, 'latitude' => -7.6522, 'longitude' => 107.6834]);
         try {
             $this->browse(function (Browser $browser) use ($s) {
-                $this->signIn($browser, $s['email'], $s['password'])
-                    ->visit($this->appUrl('/pengajuan/lokasi/ringkasan'))
+                $this->openSummary($browser, $s)
                     ->pause($this->demoPauseDuration())
                     ->assertPathIs('/pengajuan/lokasi/ringkasan')->check('#pernyataan')
                     ->press('Kirim pengajuan')->waitForText('Pengajuan berhasil dikirim')

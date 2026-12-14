@@ -2,13 +2,11 @@
 
 namespace Tests\Browser\PBI07;
 
-use App\Models\PengajuanPlts;
-use App\Models\User;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\DuskTestCase;
+use Tests\Support\SubmissionFixture;
 
 class test_tc_07_13_pembatasan_upload_berdasarkan_roleTest extends DuskTestCase
 {
@@ -35,21 +33,9 @@ class test_tc_07_13_pembatasan_upload_berdasarkan_roleTest extends DuskTestCase
 
         try {
             foreach ($roles as $role) {
-                $user = new User;
-                $user->name = 'Pengguna Uji PBI07 TC13 '.ucfirst($role);
-                $user->email = 'dusk-pbi07-'.Str::uuid().'@example.test';
-                $user->password = Hash::make('password-uji-tc-07-13');
-                $user->role = $role;
-                $user->is_active = true;
-                $user->save();
+                $user = SubmissionFixture::user('Pengguna Uji PBI07 TC13 '.ucfirst($role), 'dusk-pbi07-'.Str::uuid().'@example.test', 'password-uji-tc-07-13', $role);
 
-                $draft = new PengajuanPlts;
-                $draft->user_id = $user->id;
-                $draft->nomor_tiket = 'DUSK-'.Str::upper(Str::random(16));
-                $draft->ringkasan_pengajuan = 'Draft pengujian TC-07-13 role '.$role;
-                $draft->status_terkini = 'draft';
-                $draft->status_diperbarui_pada = now();
-                $draft->save();
+                $draft = SubmissionFixture::submission($user, 'Draft pengujian TC-07-13 role '.$role, 'DUSK-'.Str::upper(Str::random(16)));
 
                 $createdRecords[] = [$user, $draft];
 

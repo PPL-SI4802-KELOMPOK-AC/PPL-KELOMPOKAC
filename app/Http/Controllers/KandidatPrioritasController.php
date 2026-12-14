@@ -10,6 +10,7 @@ use App\Http\Requests\UpdateCatatanKandidatPrioritasRequest;
 use App\Services\KandidatPrioritasDokumentasi;
 use App\Services\KandidatPrioritasIndikator;
 use App\Services\KandidatPrioritasService;
+use App\Services\PencarianWilayahKandidat;
 use Closure;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -41,11 +42,11 @@ class KandidatPrioritasController extends Controller implements HasMiddleware
             ->header('Cache-Control', 'private, no-store'));
     }
 
-    public function wilayah(Request $request): JsonResponse
+    public function wilayah(Request $request, PencarianWilayahKandidat $search): JsonResponse
     {
         $input = $request->validate(['q' => ['nullable', 'string', 'max:150']]);
 
-        return $this->respond(fn () => response()->json($this->service->cariWilayah(trim($input['q'] ?? ''), $this->page($request)))
+        return $this->respond(fn () => response()->json($search->cariWilayah(trim($input['q'] ?? ''), $this->page($request)))
             ->header('Cache-Control', 'private, no-store'));
     }
 

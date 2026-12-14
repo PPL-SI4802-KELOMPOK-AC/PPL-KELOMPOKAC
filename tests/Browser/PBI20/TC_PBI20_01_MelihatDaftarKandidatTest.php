@@ -12,8 +12,7 @@ class TC_PBI20_01_MelihatDaftarKandidatTest extends DuskTestCase
 
     public function test_tc_pbi20_01_melihat_daftar_di_halaman(): void
     {
-        $actor = $this->user();
-        $this->actingAs($actor);
+        $actor = $this->actingOfficer();
         $id = $this->candidate('A');
 
         $this->browse(function (Browser $browser) use ($id) {
@@ -25,8 +24,7 @@ class TC_PBI20_01_MelihatDaftarKandidatTest extends DuskTestCase
 
     public function test_ringkasan_kk_memakai_sumber_acuan_yang_sama_dengan_tabel(): void
     {
-        $actor = $this->user();
-        $this->actingAs($actor);
+        $actor = $this->actingOfficer();
         $first = $this->candidate('32.05.30.2010');
         $second = $this->candidate('32.78.01.1004');
         $this->candidate('32.10.22.2005');

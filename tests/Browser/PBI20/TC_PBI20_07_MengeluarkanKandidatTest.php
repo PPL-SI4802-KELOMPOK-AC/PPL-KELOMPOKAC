@@ -12,8 +12,7 @@ class TC_PBI20_07_MengeluarkanKandidatTest extends DuskTestCase
 
     public function test_tc_pbi20_07(): void
     {
-        $actor = $this->user();
-        $this->actingAs($actor);
+        $actor = $this->actingOfficer();
         $removed = $this->candidate('A');
         $remaining = $this->candidate('B');
         $region = DB::table('wilayah')->where('kode_referensi', 'A')->value('id');

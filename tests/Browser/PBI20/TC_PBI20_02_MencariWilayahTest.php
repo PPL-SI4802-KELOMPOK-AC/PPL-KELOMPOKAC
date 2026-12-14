@@ -12,8 +12,7 @@ class TC_PBI20_02_MencariWilayahTest extends DuskTestCase
 
     public function test_tc_pbi20_02(): void
     {
-        $actor = $this->user();
-        $this->actingAs($actor);
+        $actor = $this->actingOfficer();
         $region = $this->region('32.05.30.2010');
         DB::table('wilayah')->where('id', $region)->update(['nama_wilayah' => 'Desa Awassagara']);
         $city = $this->region('32.78.01.1004');
@@ -116,8 +115,7 @@ class TC_PBI20_02_MencariWilayahTest extends DuskTestCase
 
     public function test_tc_pbi20_02_filter_daftar_tidak_mengubah_kandidat(): void
     {
-        $actor = $this->user();
-        $this->actingAs($actor);
+        $actor = $this->actingOfficer();
         $garut = $this->candidate('32.05.30.2010');
         $tasikmalaya = $this->candidate('32.78.01.1004');
         DB::table('wilayah')->where('kode_referensi', '32.05.30.2010')

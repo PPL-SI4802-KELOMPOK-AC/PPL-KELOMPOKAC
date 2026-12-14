@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Services\Map\VillageLocationMatcher;
 use Illuminate\Console\Command;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use RuntimeException;
@@ -30,46 +31,11 @@ class FillVillageLocations extends Command
                 if ($this->option('apply')) $query->lockForUpdate();
                 $rows = $query->get()->map(fn ($r) => (array) $r)->all();
                 $plan = $matcher->plan($rows, $reference['references'], $boundary['geometry']);
-                $stamp = now()->format('Ymd-His').'-'.bin2hex(random_bytes(3));
-                $audit = storage_path('app/map-reference/'.$stamp);
-                File::ensureDirectoryExists($audit);
-                // Persist rollback evidence before changing the online database.
-                File::put($audit.'/before.json', json_encode($rows, JSON_THROW_ON_ERROR));
-                File::put($audit.'/plan.json', json_encode([
-                    'mode' => $this->option('apply') ? 'apply' : 'preview',
-                    'reference_sha256' => hash_file('sha256', $path),
-                    'source' => $reference['source'] ?? null, 'source_url' => $reference['source_url'],
-                    'points_retrieved_at' => $reference['points_retrieved_at'] ?? null,
-                    'administration_verified_at' => $reference['administration_verified_at'] ?? null,
-                    ...$plan,
-                ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+                $audit = $this->writeAudit($reference, $rows, $plan);
                 $affected = 0;
                 if ($this->option('apply')) {
-                    foreach (array_chunk($plan['updates'], 100) as $batch) {
-                        $lat = $lng = $ids = [];
-                        $cases = implode(' ', array_fill(0, count($batch), 'WHEN ? THEN ?'));
-                        foreach ($batch as $item) {
-                            array_push($lat, $item['id'], $item['latitude']);
-                            array_push($lng, $item['id'], $item['longitude']);
-                            $ids[] = $item['id'];
-                        }
-                        $placeholders = implode(',', array_fill(0, count($ids), '?'));
-                        $affected += $db->update("UPDATE wilayah SET latitude = CASE id $cases END, longitude = CASE id $cases END WHERE id IN ($placeholders) AND latitude IS NULL AND longitude IS NULL", [...$lat, ...$lng, ...$ids]);
-                    }
-                    if ($affected !== count($plan['updates'])) throw new RuntimeException('Jumlah perubahan tidak sesuai rencana.');
-                    $expected = array_column($plan['updates'], null, 'id');
-                    $after = $db->table('wilayah')->orderBy('id')->get()->map(fn ($r) => (array) $r)->all();
-                    if (count($after) !== count($rows)) throw new RuntimeException('Jumlah wilayah berubah.');
-                    foreach ($after as $i => $row) {
-                        $before = $rows[$i];
-                        if (isset($expected[$row['id']])) {
-                            foreach (['latitude', 'longitude'] as $column) {
-                                if (abs((float) $row[$column] - $expected[$row['id']][$column]) > 0.0000001) throw new RuntimeException('Koordinat tersimpan tidak sesuai.');
-                                unset($row[$column], $before[$column]);
-                            }
-                        }
-                        if ($row !== $before) throw new RuntimeException('Atribut di luar rencana berubah.');
-                    }
+                    $affected = $this->applyUpdates($db, $plan['updates']);
+                    $this->verifyUpdates($db, $rows, $plan['updates']);
                     $db->commit();
                     \App\Services\Map\MapSnapshotCache::invalidate();
                 } else {
@@ -90,6 +56,61 @@ class FillVillageLocations extends Command
             $this->error('Pengisian lokasi gagal; transaksi yang belum selesai dibatalkan. Periksa log aplikasi.');
 
             return self::FAILURE;
+        }
+    }
+
+    private function writeAudit(array $reference, array $rows, array $plan): string
+    {
+        $stamp = now()->format('Ymd-His').'-'.bin2hex(random_bytes(3));
+        $audit = storage_path('app/map-reference/'.$stamp);
+        File::ensureDirectoryExists($audit);
+        // Persist rollback evidence before changing the online database.
+        File::put($audit.'/before.json', json_encode($rows, JSON_THROW_ON_ERROR));
+        File::put($audit.'/plan.json', json_encode([
+            'mode' => $this->option('apply') ? 'apply' : 'preview',
+            'reference_sha256' => hash_file('sha256', $this->argument('reference')),
+            'source' => $reference['source'] ?? null, 'source_url' => $reference['source_url'],
+            'points_retrieved_at' => $reference['points_retrieved_at'] ?? null,
+            'administration_verified_at' => $reference['administration_verified_at'] ?? null,
+            ...$plan,
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+
+        return $audit;
+    }
+
+    private function applyUpdates(Connection $db, array $updates): int
+    {
+        $affected = 0;
+        foreach (array_chunk($updates, 100) as $batch) {
+            $lat = $lng = $ids = [];
+            $cases = implode(' ', array_fill(0, count($batch), 'WHEN ? THEN ?'));
+            foreach ($batch as $item) {
+                array_push($lat, $item['id'], $item['latitude']);
+                array_push($lng, $item['id'], $item['longitude']);
+                $ids[] = $item['id'];
+            }
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $affected += $db->update("UPDATE wilayah SET latitude = CASE id $cases END, longitude = CASE id $cases END WHERE id IN ($placeholders) AND latitude IS NULL AND longitude IS NULL", [...$lat, ...$lng, ...$ids]);
+        }
+        if ($affected !== count($updates)) throw new RuntimeException('Jumlah perubahan tidak sesuai rencana.');
+
+        return $affected;
+    }
+
+    private function verifyUpdates(Connection $db, array $rows, array $updates): void
+    {
+        $expected = array_column($updates, null, 'id');
+        $after = $db->table('wilayah')->orderBy('id')->get()->map(fn ($r) => (array) $r)->all();
+        if (count($after) !== count($rows)) throw new RuntimeException('Jumlah wilayah berubah.');
+        foreach ($after as $i => $row) {
+            $before = $rows[$i];
+            if (isset($expected[$row['id']])) {
+                foreach (['latitude', 'longitude'] as $column) {
+                    if (abs((float) $row[$column] - $expected[$row['id']][$column]) > 0.0000001) throw new RuntimeException('Koordinat tersimpan tidak sesuai.');
+                    unset($row[$column], $before[$column]);
+                }
+            }
+            if ($row !== $before) throw new RuntimeException('Atribut di luar rencana berubah.');
         }
     }
 }

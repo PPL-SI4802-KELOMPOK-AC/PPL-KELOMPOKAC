@@ -2,16 +2,15 @@
 
 namespace Tests\Browser\PBI07;
 
-use App\Models\PengajuanPlts;
-use App\Models\User;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
+use Tests\Support\SubmissionFixture;
 
 class test_tc_07_04_penyimpanan_beberapa_foto_validTest extends DuskTestCase
 {
+    use SignsInForSubmission;
+
     /**
      * ID TC: TC-07-04
      * Skenario: Mengunggah beberapa foto valid.
@@ -30,58 +29,16 @@ class test_tc_07_04_penyimpanan_beberapa_foto_validTest extends DuskTestCase
     public function test_tc_07_04_penyimpanan_beberapa_foto_valid(): void
     {
         sleep(3); // Jeda demo agar durasi test mudah diamati.
-        $email = 'dusk-pbi07-'.Str::uuid().'@example.test';
-        $password = 'password-uji-tc-07-04';
-        $address = 'Desa Uji PBI07 TC04, Kecamatan Uji, Kabupaten Uji';
         $photoNames = ['tc-07-04-a.png', 'tc-07-04-b.png'];
-        $photoPaths = array_map(
-            fn ($name) => __DIR__.DIRECTORY_SEPARATOR.$name,
-            $photoNames
-        );
+        $photoPaths = $this->photoPaths($photoNames);
 
-        $user = new User;
-        $user->name = 'Pengguna Uji PBI07 TC04';
-        $user->email = $email;
-        $user->password = Hash::make($password);
-        $user->role = 'masyarakat';
-        $user->is_active = true;
-        $user->save();
-
-        $draft = new PengajuanPlts;
-        $draft->user_id = $user->id;
-        $draft->nomor_tiket = 'DUSK-'.Str::upper(Str::random(16));
-        $draft->ringkasan_pengajuan = 'Draft lokasi untuk pengujian TC-07-04';
-        $draft->status_terkini = 'draft';
-        $draft->status_diperbarui_pada = now();
-        $draft->save();
-
-        $draft->lokasi()->create([
-            'alamat_deskriptif' => $address,
-            'latitude' => -6.914744,
-            'longitude' => 107.609810,
-        ]);
-
-        $png = base64_decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6l1sAAAAASUVORK5CYII=',
-            true
-        );
+        [$user, $draft, $email, $password] = SubmissionFixture::evidenceCase('04');
 
         try {
-            foreach ($photoPaths as $photoPath) {
-                file_put_contents($photoPath, $png);
-            }
+            $this->writeTestPhotos($photoPaths);
 
             $this->browse(function (Browser $browser) use ($email, $password, $photoNames, $photoPaths) {
-                $browser->visit('http://127.0.0.1:8000/login')
-                    ->type('email', $email)
-                        ->pause(500)
-                    ->type('password', $password)
-                        ->pause(500)
-                    ->press('Masuk')
-                    ->pause(700)
-                    ->visit('http://127.0.0.1:8000/pengajuan/lokasi/bukti')
-                    ->pause(900)
-                    ->assertPathIs('/pengajuan/lokasi/bukti')
+                $this->openEvidence($browser, $email, $password)
                     ->assertSee('Tunjukkan kondisi di lapangan')
                     ->attach('#photos', implode("\n", $photoPaths))
                     ->pause(900)
@@ -91,31 +48,7 @@ class test_tc_07_04_penyimpanan_beberapa_foto_validTest extends DuskTestCase
                     ->assertSeeIn('[data-evidence-preview]', $photoNames[1])
                     ->assertEnabled('[data-evidence-submit]');
 
-                // Cegah submit pertama agar keadaan loading bisa diperiksa.
-                $browser->script("
-                    const form = document.querySelector('[data-evidence-upload]');
-
-                    form.addEventListener('submit', event => {
-                        event.preventDefault();
-                    }, { once: true });
-
-                    document.querySelector('[data-evidence-submit]').click();
-                ");
-
-                $browser->assertDisabled('[data-evidence-submit]')
-                    ->assertSeeIn('[data-evidence-submit]', 'Mengunggah foto…')
-                    ->assertSeeIn(
-                        '[data-evidence-status]',
-                        'Foto sedang diunggah. Jangan tutup halaman ini.'
-                    );
-
-                // Kirim unggahan sungguhan setelah status loading diperiksa.
-                $browser->script("
-                    document.querySelector('[data-evidence-upload]').submit();
-                ");
-
-                $browser->waitForText('2 foto bukti berhasil disimpan.')
-                    ->assertSee('2 foto bukti berhasil disimpan.');
+                $this->checkLoadingAndSubmit($browser);
             });
 
             $photos = $draft->bukti()->orderBy('nama_file_asli')->get();
@@ -129,20 +62,36 @@ class test_tc_07_04_penyimpanan_beberapa_foto_validTest extends DuskTestCase
                 $this->assertTrue(Storage::disk('r2')->exists($photo->path_file));
             }
         } finally {
-            try {
-                Storage::disk('r2')->deleteDirectory('bukti-pengajuan/'.$draft->id);
-            } finally {
-                $draft->bukti()->delete();
-                $draft->lokasi()->delete();
-                $draft->delete();
-                $user->delete();
-
-                foreach ($photoPaths as $photoPath) {
-                    if (file_exists($photoPath)) {
-                        unlink($photoPath);
-                    }
-                }
-            }
+            $this->removeStoredEvidence($user, $draft, $photoPaths);
         }
+    }
+
+    private function checkLoadingAndSubmit(Browser $browser): void
+    {
+        // Cegah submit pertama agar keadaan loading bisa diperiksa.
+        $browser->script("
+            const form = document.querySelector('[data-evidence-upload]');
+
+            form.addEventListener('submit', event => {
+                event.preventDefault();
+            }, { once: true });
+
+            document.querySelector('[data-evidence-submit]').click();
+        ");
+
+        $browser->assertDisabled('[data-evidence-submit]')
+            ->assertSeeIn('[data-evidence-submit]', 'Mengunggah foto…')
+            ->assertSeeIn(
+                '[data-evidence-status]',
+                'Foto sedang diunggah. Jangan tutup halaman ini.'
+            );
+
+        // Kirim unggahan sungguhan setelah status loading diperiksa.
+        $browser->script("
+            document.querySelector('[data-evidence-upload]').submit();
+        ");
+
+        $browser->waitForText('2 foto bukti berhasil disimpan.')
+            ->assertSee('2 foto bukti berhasil disimpan.');
     }
 }

@@ -58,9 +58,7 @@ class GovernmentDashboardController extends Controller
         $district = substr($code, 0, 2).substr($code, 3, 2);
         abort_unless(in_array($code, array_column($catalog->villages($district), 'code'), true), 404);
 
-        return response()->json($dashboard->areaDetail(
-            $code, $filters['year'], $codes, $filters['kondisi'], $input['status_pengajuan'] ?? null, (int) ($input['halaman'] ?? 1),
-        ))
+        return response()->json($dashboard->areaDetail($input, $filters, $codes))
             ->header('Cache-Control', 'private, no-store');
     }
 

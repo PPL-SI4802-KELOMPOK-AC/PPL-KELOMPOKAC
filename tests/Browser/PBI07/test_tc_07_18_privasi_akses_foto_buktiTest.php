@@ -2,14 +2,12 @@
 
 namespace Tests\Browser\PBI07;
 
-use App\Models\PengajuanPlts;
-use App\Models\User;
 use Illuminate\Filesystem\FilesystemAdapter;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Mockery;
 use Tests\DuskTestCase;
+use Tests\Support\SubmissionFixture;
 
 class test_tc_07_18_privasi_akses_foto_buktiTest extends DuskTestCase
 {
@@ -29,29 +27,11 @@ class test_tc_07_18_privasi_akses_foto_buktiTest extends DuskTestCase
     public function test_tc_07_18_privasi_akses_foto_bukti(): void
     {
         sleep(3); // Jeda demo agar durasi test mudah diamati.
-        $pemilik = new User;
-        $pemilik->name = 'Pemilik Foto Uji PBI07 TC18';
-        $pemilik->email = 'dusk-pbi07-'.Str::uuid().'@example.test';
-        $pemilik->password = Hash::make('password-uji-tc-07-18');
-        $pemilik->role = 'masyarakat';
-        $pemilik->is_active = true;
-        $pemilik->save();
+        $pemilik = SubmissionFixture::user('Pemilik Foto Uji PBI07 TC18', 'dusk-pbi07-'.Str::uuid().'@example.test', 'password-uji-tc-07-18');
 
-        $penggunaLain = new User;
-        $penggunaLain->name = 'Pengguna Lain Uji PBI07 TC18';
-        $penggunaLain->email = 'dusk-pbi07-'.Str::uuid().'@example.test';
-        $penggunaLain->password = Hash::make('password-uji-tc-07-18');
-        $penggunaLain->role = 'masyarakat';
-        $penggunaLain->is_active = true;
-        $penggunaLain->save();
+        $penggunaLain = SubmissionFixture::user('Pengguna Lain Uji PBI07 TC18', 'dusk-pbi07-'.Str::uuid().'@example.test', 'password-uji-tc-07-18');
 
-        $draft = new PengajuanPlts;
-        $draft->user_id = $pemilik->id;
-        $draft->nomor_tiket = 'DUSK-'.Str::upper(Str::random(16));
-        $draft->ringkasan_pengajuan = 'Draft pemilik foto untuk pengujian TC-07-18';
-        $draft->status_terkini = 'draft';
-        $draft->status_diperbarui_pada = now();
-        $draft->save();
+        $draft = SubmissionFixture::submission($pemilik, 'Draft pemilik foto untuk pengujian TC-07-18', 'DUSK-'.Str::upper(Str::random(16)));
 
         $temporaryUrl = 'https://r2.example.test/foto-private.png?temporary-token=tc-07-18';
         $photoPath = "bukti-pengajuan/{$draft->id}/foto-private.png";

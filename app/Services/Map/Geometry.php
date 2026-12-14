@@ -37,4 +37,22 @@ class Geometry
 
         return $inside;
     }
+
+    public static function villageBoundary(string $code): ?array
+    {
+        $district = str_replace('.', '', substr($code, 0, 5));
+        $path = public_path("data/map-boundaries/villages-{$district}.geojson");
+        $features = is_readable($path) ? (json_decode(file_get_contents($path), true)['features'] ?? []) : [];
+        $geometry = collect($features)->firstWhere('properties.code', $code)['geometry'] ?? null;
+        if (! in_array($geometry['type'] ?? null, ['Polygon', 'MultiPolygon'], true)) {
+            return null;
+        }
+
+        return $geometry;
+    }
+
+    public static function validCoordinates(float $latitude, float $longitude): bool
+    {
+        return is_finite($latitude) && is_finite($longitude) && abs($latitude) <= 90 && abs($longitude) <= 180;
+    }
 }

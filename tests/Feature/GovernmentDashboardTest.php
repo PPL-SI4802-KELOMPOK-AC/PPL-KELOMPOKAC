@@ -23,57 +23,8 @@ class GovernmentDashboardTest extends TestCase
         $this->assertSame('sqlite', DB::connection()->getDriverName());
         $this->assertSame(':memory:', DB::connection()->getDatabaseName());
         $this->withoutVite();
-        Schema::create('users', function (Blueprint $t) {
-            $t->id();
-            $t->string('name');
-            $t->string('email');
-            $t->string('password');
-            $t->string('role');
-            $t->boolean('is_active')->default(true);
-            $t->timestamps();
-        });
-        Schema::create('wilayah', function (Blueprint $t) {
-            $t->id();
-            $t->string('kode_referensi')->nullable();
-            $t->string('nama_wilayah');
-            $t->text('alamat_deskriptif');
-            $t->text('latitude')->nullable();
-            $t->text('longitude')->nullable();
-            $t->string('kondisi_listrik')->nullable();
-            $t->integer('jumlah_kk_terdampak')->nullable();
-        });
-        Schema::create('pengajuan_plts', function (Blueprint $t) {
-            $t->id();
-            $t->unsignedBigInteger('user_id')->nullable();
-            $t->unsignedBigInteger('wilayah_id')->nullable();
-            $t->string('nomor_tiket')->nullable();
-            $t->string('ringkasan_pengajuan')->nullable();
-            $t->string('status_terkini')->nullable();
-            $t->timestamp('status_diperbarui_pada')->nullable();
-        });
-        Schema::create('lokasi_pengajuan', function (Blueprint $t) {
-            $t->id();
-            $t->unsignedBigInteger('pengajuan_id');
-            $t->text('alamat_deskriptif');
-            $t->decimal('latitude', 10, 7)->nullable();
-            $t->decimal('longitude', 10, 7)->nullable();
-        });
-        Schema::create('bukti_pengajuan', function (Blueprint $t) {
-            $t->id();
-            $t->unsignedBigInteger('pengajuan_id');
-            $t->string('mime_type');
-            $t->unsignedInteger('ukuran_byte');
-        });
-        Schema::create('riwayat_status_pengajuan', function (Blueprint $t) {
-            $t->id();
-            $t->unsignedBigInteger('pengajuan_id');
-            $t->unsignedBigInteger('diubah_oleh')->nullable();
-            $t->string('status_sebelumnya')->nullable();
-            $t->text('catatan')->nullable();
-            $t->string('status_baru');
-            $t->string('jenis_tindakan');
-            $t->timestamp('created_at');
-        });
+        $this->createUserAndRegionTables();
+        $this->createSubmissionTables();
         Schema::create('progres_elektrifikasi', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('wilayah_id');
@@ -126,7 +77,9 @@ class GovernmentDashboardTest extends TestCase
         $this->assertEquals($region, $draft->wilayah_id);
         $dashboard = '/pemerintah/dashboard/data?year=2026';
         $government = $this->user();
-        $this->actingAs($government)->getJson($dashboard)->assertOk()->assertJsonPath('areas_with_submissions', []);
+        $dashboardResponse = $this->actingAs($government)->getJson($dashboard);
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('areas_with_submissions', []);
 
         DB::table('bukti_pengajuan')->insert(['pengajuan_id' => $draft->id, 'mime_type' => 'image/png', 'ukuran_byte' => 100]);
         $this->actingAs($applicant)->post(route('pengajuan.kirim'), [
@@ -134,8 +87,9 @@ class GovernmentDashboardTest extends TestCase
         ])->assertRedirect(route('pengajuan.terkirim', $draft->id));
         $this->assertDatabaseHas('pengajuan_plts', ['id' => $draft->id, 'wilayah_id' => $region, 'status_terkini' => 'diajukan']);
 
-        $this->actingAs($government)->getJson($dashboard)->assertOk()
-            ->assertJsonPath('areas_with_submissions', ['32.78.01.1004']);
+        $dashboardResponse = $this->actingAs($government)->getJson($dashboard);
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('areas_with_submissions', ['32.78.01.1004']);
         $this->getJson($dashboard.'&desa=32.78.01.1003&kecamatan=32.78.01&kabupaten=3278')->assertOk()
             ->assertJsonPath('areas_with_submissions', []);
         $this->getJson('/pemerintah/dashboard/wilayah?wilayah=32.78.01.1004&year=2026')->assertOk()
@@ -178,10 +132,11 @@ class GovernmentDashboardTest extends TestCase
 
         $this->actingAs($this->user());
         $dashboard = '/pemerintah/dashboard/data?';
-        $this->getJson($dashboard.'year=2026')->assertOk()
-            ->assertJsonPath('follow_up.waiting', 1)
-            ->assertJsonPath('follow_up.unlinked_submissions_global', $expectedId === null ? 1 : 0)
-            ->assertJsonPath('areas_with_submissions', $expectedId === null ? [] : [$code]);
+        $dashboardResponse = $this->getJson($dashboard.'year=2026');
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('follow_up.waiting', 1);
+        $dashboardResponse->assertJsonPath('follow_up.unlinked_submissions_global', $expectedId === null ? 1 : 0);
+        $dashboardResponse->assertJsonPath('areas_with_submissions', $expectedId === null ? [] : [$code]);
         $this->getJson($dashboard.'year=2026&kabupaten=3278&kondisi=akses_terbatas')->assertOk()
             ->assertJsonPath('areas_with_submissions', $expectedId === null ? [] : [$code]);
         $this->getJson($dashboard.'year=2025')->assertOk()->assertJsonPath('areas_with_submissions', []);
@@ -262,17 +217,23 @@ class GovernmentDashboardTest extends TestCase
         $add(-7.326, 108.1975, $other);
         $this->actingAs($this->user());
         $url = '/pemerintah/dashboard/wilayah?wilayah=32.78.01.1004';
-        $response = $this->getJson($url.'&year=2026&kondisi=akses_terbatas')->assertOk()
-            ->assertJsonPath('detail.linked_submissions', 8)
-            ->assertJsonPath('detail.submission_points.0.submitted_at', '2026-06-01 00:00:00')
-            ->assertJsonPath('detail.submission_points.1.status', 'Diperiksa')
-            ->assertDontSee('Alamat privat fixture');
+        $response = $this->getJson($url.'&year=2026&kondisi=akses_terbatas');
+        $response->assertOk();
+        $response->assertJsonPath('detail.linked_submissions', 8);
+        $response->assertJsonPath('detail.submission_points.0.submitted_at', '2026-06-01 00:00:00');
+        $response->assertJsonPath('detail.submission_points.1.status', 'Diperiksa');
+        $response->assertDontSee('Alamat privat fixture');
         $points = $response->json('detail.submission_points');
         $this->assertSame([$first, $second, $third], array_column($points, 'id'));
         $this->assertSame([-7.326, -7.326, -7.3255], array_column($points, 'latitude'));
-        $this->getJson($url.'&year=2025')->assertOk()->assertJsonCount(1, 'detail.submission_points')
-            ->assertJsonPath('detail.submission_points.0.id', $old);
-        $this->getJson($url.'&kondisi=unknown')->assertOk()->assertJsonPath('status', 'outside')->assertJsonPath('detail', null);
+        $dashboardResponse = $this->getJson($url.'&year=2025');
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonCount(1, 'detail.submission_points');
+        $dashboardResponse->assertJsonPath('detail.submission_points.0.id', $old);
+        $dashboardResponse = $this->getJson($url.'&kondisi=unknown');
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('status', 'outside');
+        $dashboardResponse->assertJsonPath('detail', null);
     }
 
     public function test_polygon_detail_uses_government_scope_and_preserves_zero_without_coordinates(): void
@@ -293,15 +254,22 @@ class GovernmentDashboardTest extends TestCase
             ->assertOk()->assertJsonPath('metrics.mapped', 0);
         $this->assertSame(['32.78.01.1004' => 'unserved'], $response->json('areas'));
         $response->assertJsonPath('areas_with_submissions', ['32.78.01.1004']);
-        $this->getJson($url)->assertOk()
-            ->assertJsonPath('detail.condition', 'Akses listrik terbatas')
-            ->assertJsonPath('detail.affected_kk', 0)
-            ->assertJsonPath('detail.submissions.0.status', 'Diajukan')
-            ->assertJsonCount(1, 'detail.submissions')
-            ->assertJsonPath('detail.progress.0.tahap_progres', 'pendataan')
-            ->assertJsonCount(1, 'detail.progress');
-        $this->getJson($url.'&kondisi=unknown')->assertOk()->assertJsonPath('status', 'outside')->assertJsonPath('detail', null);
-        $this->getJson($url.'&kabupaten=3279')->assertOk()->assertJsonPath('status', 'outside')->assertJsonPath('detail', null);
+        $dashboardResponse = $this->getJson($url);
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('detail.condition', 'Akses listrik terbatas');
+        $dashboardResponse->assertJsonPath('detail.affected_kk', 0);
+        $dashboardResponse->assertJsonPath('detail.submissions.0.status', 'Diajukan');
+        $dashboardResponse->assertJsonCount(1, 'detail.submissions');
+        $dashboardResponse->assertJsonPath('detail.progress.0.tahap_progres', 'pendataan');
+        $dashboardResponse->assertJsonCount(1, 'detail.progress');
+        $dashboardResponse = $this->getJson($url.'&kondisi=unknown');
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('status', 'outside');
+        $dashboardResponse->assertJsonPath('detail', null);
+        $dashboardResponse = $this->getJson($url.'&kabupaten=3279');
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('status', 'outside');
+        $dashboardResponse->assertJsonPath('detail', null);
     }
 
     public function test_status_list_reuses_the_village_scope_and_does_not_require_coordinates(): void
@@ -324,27 +292,39 @@ class GovernmentDashboardTest extends TestCase
         $this->getJson($url.'&status_pengajuan=diajukan')->assertUnauthorized();
         $this->actingAs($this->user('masyarakat'))->getJson($url.'&status_pengajuan=diajukan')->assertForbidden();
         $this->actingAs($this->user());
-        $this->getJson($url)->assertOk()->assertJsonPath('detail.linked_submissions', 3)
-            ->assertJsonMissingPath('submission_list')->assertJsonPath('detail.submission_points', []);
-        $this->getJson($url.'&status_pengajuan=diajukan')->assertOk()->assertHeader('Cache-Control', 'no-store, private')
-            ->assertJsonPath('submission_list.total', 2)->assertJsonCount(2, 'submission_list.items')
-            ->assertJsonPath('submission_list.items.0.id', (string) $second)
-            ->assertJsonPath('submission_list.items.0.location', null)
-            ->assertJsonPath('submission_list.items.1.id', (string) $first)
-            ->assertJsonPath('submission_list.items.1.submitted_at', '2026-01-01 00:00:00')
-            ->assertJsonPath('submission_list.items.1.location', 'Argasari · Cihideung · Kota Tasikmalaya')
-            ->assertDontSee('Jalan privat')->assertJsonMissingPath('detail');
+        $dashboardResponse = $this->getJson($url);
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('detail.linked_submissions', 3);
+        $dashboardResponse->assertJsonMissingPath('submission_list');
+        $dashboardResponse->assertJsonPath('detail.submission_points', []);
+        $dashboardResponse = $this->getJson($url.'&status_pengajuan=diajukan');
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertHeader('Cache-Control', 'no-store, private');
+        $dashboardResponse->assertJsonPath('submission_list.total', 2);
+        $dashboardResponse->assertJsonCount(2, 'submission_list.items');
+        $dashboardResponse->assertJsonPath('submission_list.items.0.id', (string) $second);
+        $dashboardResponse->assertJsonPath('submission_list.items.0.location', null);
+        $dashboardResponse->assertJsonPath('submission_list.items.1.id', (string) $first);
+        $dashboardResponse->assertJsonPath('submission_list.items.1.submitted_at', '2026-01-01 00:00:00');
+        $dashboardResponse->assertJsonPath('submission_list.items.1.location', 'Argasari · Cihideung · Kota Tasikmalaya');
+        $dashboardResponse->assertDontSee('Jalan privat');
+        $dashboardResponse->assertJsonMissingPath('detail');
         $this->getJson($url.'&status_pengajuan=selesai')->assertOk()->assertJsonPath('submission_list.items.0.id', (string) $done);
         $this->getJson($url.'&status_pengajuan=draf')->assertUnprocessable()->assertJsonValidationErrors('status_pengajuan');
-        $this->getJson($url.'&status_pengajuan=diajukan&kondisi=unknown')->assertOk()->assertJsonPath('status', 'outside')
-            ->assertJsonMissingPath('submission_list');
+        $dashboardResponse = $this->getJson($url.'&status_pengajuan=diajukan&kondisi=unknown');
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('status', 'outside');
+        $dashboardResponse->assertJsonMissingPath('submission_list');
         for ($i = 0; $i < 9; $i++) {
             $this->submission('diajukan', $master, '2026-03-01 00:00:00');
         }
-        $this->getJson($url.'&status_pengajuan=diajukan&halaman=2')->assertOk()
-            ->assertJsonPath('submission_list.total', 11)->assertJsonPath('submission_list.page', 2)
-            ->assertJsonPath('submission_list.last_page', 2)->assertJsonCount(1, 'submission_list.items')
-            ->assertJsonPath('submission_list.items.0.id', (string) $first);
+        $dashboardResponse = $this->getJson($url.'&status_pengajuan=diajukan&halaman=2');
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('submission_list.total', 11);
+        $dashboardResponse->assertJsonPath('submission_list.page', 2);
+        $dashboardResponse->assertJsonPath('submission_list.last_page', 2);
+        $dashboardResponse->assertJsonCount(1, 'submission_list.items');
+        $dashboardResponse->assertJsonPath('submission_list.items.0.id', (string) $first);
     }
 
     public function test_polygon_master_survives_a_year_without_linked_activity(): void
@@ -355,11 +335,17 @@ class GovernmentDashboardTest extends TestCase
         $this->submission('diajukan', null, '2026-03-04 00:00:00');
         $this->actingAs($this->user());
         $base = '/pemerintah/dashboard/data?kabupaten=3278';
-        $allPeriods = $this->getJson($base)->assertOk()->assertJsonPath('metrics.submitted', 1)
-            ->assertJsonPath('follow_up.regions', 1)->assertJsonPath('follow_up.unlinked_submissions_global', 1);
-        $year = $this->getJson($base.'&year=2026')->assertOk()->assertJsonPath('metrics.submitted', 0)
-            ->assertJsonPath('metrics.mapped', 0)->assertJsonPath('follow_up.regions', 0)
-            ->assertJsonPath('follow_up.unlinked_submissions_global', 1);
+        $allPeriods = $this->getJson($base);
+        $allPeriods->assertOk();
+        $allPeriods->assertJsonPath('metrics.submitted', 1);
+        $allPeriods->assertJsonPath('follow_up.regions', 1);
+        $allPeriods->assertJsonPath('follow_up.unlinked_submissions_global', 1);
+        $year = $this->getJson($base.'&year=2026');
+        $year->assertOk();
+        $year->assertJsonPath('metrics.submitted', 0);
+        $year->assertJsonPath('metrics.mapped', 0);
+        $year->assertJsonPath('follow_up.regions', 0);
+        $year->assertJsonPath('follow_up.unlinked_submissions_global', 1);
         $this->assertSame(['32.78.01.1004' => 'needs_data'], $year->json('areas'));
         $this->assertSame($allPeriods->json('areas'), $year->json('areas'));
         $allPeriods->assertJsonPath('areas_with_submissions', ['32.78.01.1004']);
@@ -369,12 +355,18 @@ class GovernmentDashboardTest extends TestCase
 
         $detail = '/pemerintah/dashboard/wilayah?wilayah=32.78.01.1004&kabupaten=3278';
         $this->getJson($detail)->assertOk()->assertJsonPath('detail.linked_submissions', 1);
-        $this->getJson($detail.'&year=2026&kondisi=unknown')->assertOk()->assertJsonPath('status', 'available')
-            ->assertJsonPath('detail.condition', null)->assertJsonPath('detail.affected_kk', null)
-            ->assertJsonPath('detail.linked_submissions', 0)->assertJsonCount(0, 'detail.submissions')
-            ->assertJsonCount(0, 'detail.progress');
-        $this->getJson('/pemerintah/dashboard/wilayah?wilayah=32.78.01.1003&year=2026')
-            ->assertOk()->assertJsonPath('status', 'missing_master')->assertJsonPath('detail', null);
+        $dashboardResponse = $this->getJson($detail.'&year=2026&kondisi=unknown');
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('status', 'available');
+        $dashboardResponse->assertJsonPath('detail.condition', null);
+        $dashboardResponse->assertJsonPath('detail.affected_kk', null);
+        $dashboardResponse->assertJsonPath('detail.linked_submissions', 0);
+        $dashboardResponse->assertJsonCount(0, 'detail.submissions');
+        $dashboardResponse->assertJsonCount(0, 'detail.progress');
+        $dashboardResponse = $this->getJson('/pemerintah/dashboard/wilayah?wilayah=32.78.01.1003&year=2026');
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('status', 'missing_master');
+        $dashboardResponse->assertJsonPath('detail', null);
     }
 
     public function test_dashboard_and_data_are_protected_by_role_and_active_account(): void
@@ -387,8 +379,12 @@ class GovernmentDashboardTest extends TestCase
             $this->getJson('/pemerintah/dashboard/data')->assertForbidden();
             $this->getJson('/pemerintah/dashboard/administrasi?kabupaten=3278')->assertForbidden();
         }
-        $this->actingAs($this->user())->get('/pemerintah/dashboard')->assertOk()->assertSee('Gambaran layanan elektrifikasi')
-            ->assertSee('id="sidebar"', false)->assertSee('Pemerintah')->assertSee('data-government-dashboard', false);
+        $dashboardResponse = $this->actingAs($this->user())->get('/pemerintah/dashboard');
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertSee('Gambaran layanan elektrifikasi');
+        $dashboardResponse->assertSee('id="sidebar"', false);
+        $dashboardResponse->assertSee('Pemerintah');
+        $dashboardResponse->assertSee('data-government-dashboard', false);
         $inactive = $this->user('pemerintah', false);
         $this->actingAs($inactive)->getJson('/pemerintah/dashboard/data')->assertUnauthorized();
     }
@@ -400,9 +396,13 @@ class GovernmentDashboardTest extends TestCase
             $this->submission($status, $id);
         }
         $this->submission('draft', $id);
-        $response = $this->actingAs($this->user())->getJson('/pemerintah/dashboard/data')->assertOk()
-            ->assertJsonPath('metrics.submitted', 6)->assertJsonPath('metrics.mapped', 1)->assertJsonPath('metrics.target_kk', 25)
-            ->assertJsonCount(6, 'statuses')->assertJsonCount(1, 'map.features');
+        $response = $this->actingAs($this->user())->getJson('/pemerintah/dashboard/data');
+        $response->assertOk();
+        $response->assertJsonPath('metrics.submitted', 6);
+        $response->assertJsonPath('metrics.mapped', 1);
+        $response->assertJsonPath('metrics.target_kk', 25);
+        $response->assertJsonCount(6, 'statuses');
+        $response->assertJsonCount(1, 'map.features');
         $this->assertSame(6, array_sum(array_column($response->json('statuses'), 'count')));
         $response->assertHeader('Cache-Control', 'no-store, private');
         $this->assertArrayNotHasKey('created_by', $response->json('map.features.0.properties'));
@@ -445,12 +445,13 @@ class GovernmentDashboardTest extends TestCase
             ['kabupaten=3278&kecamatan=32.78.01', [$village, $sameSubdistrict], 2],
             ['kabupaten=3278&kecamatan=32.78.01&desa=32.78.01.1004', [$village], 1],
         ] as [$query, $expectedIds, $expectedSubmissions]) {
-            $response = $this->getJson('/pemerintah/dashboard/data?'.$query)->assertOk()
-                ->assertJsonPath('metrics.submitted', $expectedSubmissions)
-                ->assertJsonPath('metrics.mapped', count($expectedIds))
-                ->assertJsonPath('follow_up.regions', count($expectedIds))
-                ->assertJsonPath('follow_up.waiting', $expectedSubmissions)
-                ->assertJsonCount(6, 'statuses');
+            $response = $this->getJson('/pemerintah/dashboard/data?'.$query);
+            $response->assertOk();
+            $response->assertJsonPath('metrics.submitted', $expectedSubmissions);
+            $response->assertJsonPath('metrics.mapped', count($expectedIds));
+            $response->assertJsonPath('follow_up.regions', count($expectedIds));
+            $response->assertJsonPath('follow_up.waiting', $expectedSubmissions);
+            $response->assertJsonCount(6, 'statuses');
             $this->assertSame($expectedIds, array_column($response->json('map.features'), 'id'));
             $this->assertSame($expectedSubmissions, array_sum(array_column($response->json('statuses'), 'count')));
         }
@@ -470,14 +471,22 @@ class GovernmentDashboardTest extends TestCase
 
         $this->actingAs($this->user());
         $this->getJson('/pemerintah/dashboard/data?year=2026')->assertOk()->assertJsonPath('metrics.submitted', 5);
-        $this->getJson('/pemerintah/dashboard/data?kondisi=akses_terbatas')->assertOk()
-            ->assertJsonPath('metrics.submitted', 1)->assertJsonPath('follow_up.unlinked_submissions', 0)
-            ->assertJsonPath('metrics.target_kk', 0)->assertJsonPath('metrics.served_kk', null)
-            ->assertJsonPath('map.features.0.id', $recorded)->assertJsonCount(1, 'map.features');
-        $this->getJson('/pemerintah/dashboard/data?kondisi=unknown')->assertOk()
-            ->assertJsonPath('metrics.submitted', 1)->assertJsonPath('metrics.target_kk', null)
-            ->assertJsonPath('metrics.completed_plts', null)->assertJsonPath('empty', false)
-            ->assertJsonPath('map.features.0.id', $unknown)->assertJsonCount(1, 'map.features');
+        $dashboardResponse = $this->getJson('/pemerintah/dashboard/data?kondisi=akses_terbatas');
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('metrics.submitted', 1);
+        $dashboardResponse->assertJsonPath('follow_up.unlinked_submissions', 0);
+        $dashboardResponse->assertJsonPath('metrics.target_kk', 0);
+        $dashboardResponse->assertJsonPath('metrics.served_kk', null);
+        $dashboardResponse->assertJsonPath('map.features.0.id', $recorded);
+        $dashboardResponse->assertJsonCount(1, 'map.features');
+        $dashboardResponse = $this->getJson('/pemerintah/dashboard/data?kondisi=unknown');
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('metrics.submitted', 1);
+        $dashboardResponse->assertJsonPath('metrics.target_kk', null);
+        $dashboardResponse->assertJsonPath('metrics.completed_plts', null);
+        $dashboardResponse->assertJsonPath('empty', false);
+        $dashboardResponse->assertJsonPath('map.features.0.id', $unknown);
+        $dashboardResponse->assertJsonCount(1, 'map.features');
         $this->assertDatabaseHas('pengajuan_plts', ['wilayah_id' => null]);
     }
 
@@ -494,21 +503,37 @@ class GovernmentDashboardTest extends TestCase
 
         $this->actingAs($this->user());
         $baseUrl = '/pemerintah/dashboard/data?year=2026&kabupaten=3278&kecamatan=32.78.01&kondisi=belum_berlistrik';
-        $this->getJson($baseUrl)->assertOk()->assertJsonPath('metrics.submitted', 2)
-            ->assertJsonPath('follow_up.regions', 3)->assertJsonPath('follow_up.unlocated', 1)
-            ->assertJsonPath('metrics.mapped', 2)->assertJsonCount(2, 'map.features');
+        $dashboardResponse = $this->getJson($baseUrl);
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('metrics.submitted', 2);
+        $dashboardResponse->assertJsonPath('follow_up.regions', 3);
+        $dashboardResponse->assertJsonPath('follow_up.unlocated', 1);
+        $dashboardResponse->assertJsonPath('metrics.mapped', 2);
+        $dashboardResponse->assertJsonCount(2, 'map.features');
         $url = $baseUrl.'&desa=32.78.01.1004';
-        $this->getJson($url)->assertOk()->assertJsonPath('period.year', 2026)->assertJsonPath('empty', false)
-            ->assertJsonPath('metrics.submitted', 1)->assertJsonPath('statuses.0.count', 1)
-            ->assertJsonPath('statuses.4.count', 0)->assertJsonPath('follow_up.waiting', 1)
-            ->assertJsonPath('metrics.mapped', 1)->assertJsonPath('metrics.target_kk', 25)
-            ->assertJsonPath('map.features.0.id', $selected)->assertJsonCount(1, 'map.features');
+        $dashboardResponse = $this->getJson($url);
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('period.year', 2026);
+        $dashboardResponse->assertJsonPath('empty', false);
+        $dashboardResponse->assertJsonPath('metrics.submitted', 1);
+        $dashboardResponse->assertJsonPath('statuses.0.count', 1);
+        $dashboardResponse->assertJsonPath('statuses.4.count', 0);
+        $dashboardResponse->assertJsonPath('follow_up.waiting', 1);
+        $dashboardResponse->assertJsonPath('metrics.mapped', 1);
+        $dashboardResponse->assertJsonPath('metrics.target_kk', 25);
+        $dashboardResponse->assertJsonPath('map.features.0.id', $selected);
+        $dashboardResponse->assertJsonCount(1, 'map.features');
 
         DB::table('wilayah')->where('id', $selected)->update(['kondisi_listrik' => 'sudah_berlistrik']);
-        $this->getJson($url)->assertOk()->assertJsonPath('empty', true)
-            ->assertJsonPath('metrics.submitted', 0)->assertJsonPath('metrics.mapped', 0)
-            ->assertJsonPath('metrics.target_kk', 0)->assertJsonPath('metrics.served_kk', null)
-            ->assertJsonPath('follow_up.regions', 0)->assertJsonCount(0, 'map.features');
+        $dashboardResponse = $this->getJson($url);
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonPath('empty', true);
+        $dashboardResponse->assertJsonPath('metrics.submitted', 0);
+        $dashboardResponse->assertJsonPath('metrics.mapped', 0);
+        $dashboardResponse->assertJsonPath('metrics.target_kk', 0);
+        $dashboardResponse->assertJsonPath('metrics.served_kk', null);
+        $dashboardResponse->assertJsonPath('follow_up.regions', 0);
+        $dashboardResponse->assertJsonCount(0, 'map.features');
     }
 
     public function test_filter_validation_checks_hierarchy_and_options_are_served_for_the_selected_district(): void
@@ -527,12 +552,15 @@ class GovernmentDashboardTest extends TestCase
             $this->getJson('/pemerintah/dashboard/data?'.$query)->assertUnprocessable()->assertJsonValidationErrors($field);
         }
 
-        $this->get('/pemerintah/dashboard?kabupaten=3299')->assertUnprocessable()
-            ->assertSee('Kabupaten/kota tidak tersedia di katalog wilayah.')->assertSee('data-state="error"', false);
+        $dashboardResponse = $this->get('/pemerintah/dashboard?kabupaten=3299');
+        $dashboardResponse->assertUnprocessable();
+        $dashboardResponse->assertSee('Kabupaten/kota tidak tersedia di katalog wilayah.');
+        $dashboardResponse->assertSee('data-state="error"', false);
         $this->getJson('/pemerintah/dashboard/administrasi?kabupaten=3299')->assertUnprocessable()->assertJsonValidationErrors('kabupaten');
-        $this->getJson('/pemerintah/dashboard/administrasi?kabupaten=3278')->assertOk()
-            ->assertJsonFragment(['32.78.01' => 'Cihideung'])
-            ->assertJsonFragment(['code' => '32.78.01.1004', 'name' => 'Argasari', 'subdistrict' => '32.78.01']);
+        $dashboardResponse = $this->getJson('/pemerintah/dashboard/administrasi?kabupaten=3278');
+        $dashboardResponse->assertOk();
+        $dashboardResponse->assertJsonFragment(['32.78.01' => 'Cihideung']);
+        $dashboardResponse->assertJsonFragment(['code' => '32.78.01.1004', 'name' => 'Argasari', 'subdistrict' => '32.78.01']);
     }
 
     public function test_missing_submission_dates_are_disclosed_and_not_invented_from_status_time(): void
@@ -605,7 +633,9 @@ class GovernmentDashboardTest extends TestCase
     public function test_unmapped_status_is_reported_instead_of_presenting_inconsistent_totals(): void
     {
         $this->submission('status_lama');
-        $this->actingAs($this->user())->getJson('/pemerintah/dashboard/data')->assertStatus(503)->assertSee('Pemetaan status perlu diperiksa');
+        $dashboardResponse = $this->actingAs($this->user())->getJson('/pemerintah/dashboard/data');
+        $dashboardResponse->assertStatus(503);
+        $dashboardResponse->assertSee('Pemetaan status perlu diperiksa');
     }
 
     public function test_invalid_period_and_data_failure_do_not_expose_secrets(): void
@@ -615,6 +645,68 @@ class GovernmentDashboardTest extends TestCase
             $this->getJson('/pemerintah/dashboard/data?year='.$year)->assertUnprocessable();
         }
         $this->mock(GovernmentDashboard::class, fn ($mock) => $mock->shouldReceive('data')->once()->andThrow(new \RuntimeException('secret-password private-sql')));
-        $this->getJson('/pemerintah/dashboard/data')->assertStatus(503)->assertDontSee('secret-password')->assertDontSee('private-sql');
+        $dashboardResponse = $this->getJson('/pemerintah/dashboard/data');
+        $dashboardResponse->assertStatus(503);
+        $dashboardResponse->assertDontSee('secret-password');
+        $dashboardResponse->assertDontSee('private-sql');
+    }
+
+    private function createSubmissionTables(): void
+    {
+        Schema::create('pengajuan_plts', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->unsignedBigInteger('wilayah_id')->nullable();
+            $t->string('nomor_tiket')->nullable();
+            $t->string('ringkasan_pengajuan')->nullable();
+            $t->string('status_terkini')->nullable();
+            $t->timestamp('status_diperbarui_pada')->nullable();
+        });
+        Schema::create('lokasi_pengajuan', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('pengajuan_id');
+            $t->text('alamat_deskriptif');
+            $t->decimal('latitude', 10, 7)->nullable();
+            $t->decimal('longitude', 10, 7)->nullable();
+        });
+        Schema::create('bukti_pengajuan', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('pengajuan_id');
+            $t->string('mime_type');
+            $t->unsignedInteger('ukuran_byte');
+        });
+        Schema::create('riwayat_status_pengajuan', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('pengajuan_id');
+            $t->unsignedBigInteger('diubah_oleh')->nullable();
+            $t->string('status_sebelumnya')->nullable();
+            $t->text('catatan')->nullable();
+            $t->string('status_baru');
+            $t->string('jenis_tindakan');
+            $t->timestamp('created_at');
+        });
+    }
+
+    private function createUserAndRegionTables(): void
+    {
+        Schema::create('users', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('email');
+            $t->string('password');
+            $t->string('role');
+            $t->boolean('is_active')->default(true);
+            $t->timestamps();
+        });
+        Schema::create('wilayah', function (Blueprint $t) {
+            $t->id();
+            $t->string('kode_referensi')->nullable();
+            $t->string('nama_wilayah');
+            $t->text('alamat_deskriptif');
+            $t->text('latitude')->nullable();
+            $t->text('longitude')->nullable();
+            $t->string('kondisi_listrik')->nullable();
+            $t->integer('jumlah_kk_terdampak')->nullable();
+        });
     }
 }

@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 class User extends Authenticatable
 {
@@ -61,5 +63,23 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'deletion_eligible' => 'boolean',
         ];
+    }
+
+    /** Recheck credentials under lock before cancelling a pending deletion. */
+    public function cancelDeletionOnLogin(string $password): bool
+    {
+        return DB::transaction(function () use ($password) {
+            $current = self::query()->lockForUpdate()->find($this->id);
+            if (! $current || $current->is_active === false
+                || ! Hash::check($password, $current->getAuthPassword())) {
+                return false;
+            }
+            if ($current->deletion_eligible === true) {
+                $current->deletion_eligible = false;
+                $current->save();
+            }
+
+            return true;
+        }, 3);
     }
 }

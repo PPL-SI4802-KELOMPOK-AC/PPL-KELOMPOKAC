@@ -5,8 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class LoginController extends Controller
@@ -22,50 +20,76 @@ class LoginController extends Controller
             'email' => ['required', 'email', 'max:254'],
             'password' => ['required', 'string', 'max:255'],
         ]);
-        if (! Auth::attemptWhen($credentials, function (User $user) use ($credentials) {
-            if ($user->is_active === false) {
-                return false;
-            }
-            if ($user->deletion_eligible !== true) {
-                return true;
-            }
-
-            return DB::transaction(function () use ($user, $credentials) {
-                $current = User::query()->lockForUpdate()->find($user->id);
-                if (! $current || $current->is_active === false
-                    || ! Hash::check($credentials['password'], $current->getAuthPassword())) {
-                    return false;
-                }
-                if ($current->deletion_eligible === true) {
-                    $current->deletion_eligible = false;
-                    $current->save();
-                }
-
-                return true;
-            }, 3);
-        })) {
+        $allowed = fn (User $user): bool => $this->canSignIn($user, $credentials['password']);
+        if (! Auth::attemptWhen($credentials, $allowed)) {
             throw ValidationException::withMessages(['email' => 'Email atau kata sandi salah']);
         }
-        $request->session()->regenerate();
 
-        $role = $request->user()->role;
-        $destination = match ($role) {
-            'pemerintah' => $request->user()->can('staff.permission', 'dashboard.view') ? 'pemerintah.dashboard'
-                : ($request->user()->can('staff.permission', 'wilayah.view') ? 'wilayah.index' : 'wilayah.map'),
+        $request->session()->regenerate();
+        $user = $request->user();
+        $intended = $request->session()->pull('url.intended');
+
+        return $this->canRedirectTo($user, $intended)
+            ? redirect()->to($intended)
+            : redirect()->route($this->defaultDestination($user));
+    }
+
+    private function canSignIn(User $user, string $password): bool
+    {
+        if ($user->is_active === false) {
+            return false;
+        }
+        if ($user->deletion_eligible !== true) {
+            return true;
+        }
+
+        return $user->cancelDeletionOnLogin($password);
+    }
+
+    private function defaultDestination(User $user): string
+    {
+        return match ($user->role) {
+            'pemerintah' => match (true) {
+                $user->can('staff.permission', 'dashboard.view') => 'pemerintah.dashboard',
+                $user->can('staff.permission', 'wilayah.view') => 'wilayah.index',
+                default => 'wilayah.map',
+            },
             'masyarakat' => 'wilayah.map',
             'admin' => 'admin.dashboard',
             default => 'home',
         };
-        $intended = $request->session()->pull('url.intended');
-        $path = $intended ? parse_url($intended, PHP_URL_PATH) : null;
-        $local = is_string($intended) && ($intended === url('/') || str_starts_with($intended, url('/').'/'));
-        $allowed = in_array($path, ['/', '/peta-wilayah'], true)
-            || ($role === 'masyarakat' && ($path === '/pengajuan/riwayat' || $path === '/pengajuan/lokasi' || str_starts_with($path ?? '', '/pengajuan/lokasi/')))
-            || ($role === 'pemerintah' && (($path === '/pemerintah/dashboard' && $request->user()->can('staff.permission', 'dashboard.view'))
-                || (($path === '/pemerintah/wilayah' || str_starts_with($path ?? '', '/pemerintah/wilayah/')) && $request->user()->can('staff.permission', 'wilayah.view'))))
-            || ($role === 'admin' && ($path === '/admin' || str_starts_with($path ?? '', '/admin/')));
+    }
 
-        return $local && $allowed ? redirect()->to($intended) : redirect()->route($destination);
+    private function canRedirectTo(User $user, mixed $url): bool
+    {
+        if (! is_string($url) || ! $this->matchesSection($url, url('/'))) {
+            return false;
+        }
+        $path = parse_url($url, PHP_URL_PATH);
+        if (! is_string($path)) {
+            return false;
+        }
+        if (in_array($path, ['/', '/peta-wilayah'], true)) {
+            return true;
+        }
+
+        return match ($user->role) {
+            'masyarakat' => $path === '/pengajuan/riwayat' || $this->matchesSection($path, '/pengajuan/lokasi'),
+            'pemerintah' => $this->canVisitStaffPage($user, $path),
+            'admin' => $this->matchesSection($path, '/admin'),
+            default => false,
+        };
+    }
+
+    private function canVisitStaffPage(User $user, string $path): bool
+    {
+        return ($path === '/pemerintah/dashboard' && $user->can('staff.permission', 'dashboard.view'))
+            || ($this->matchesSection($path, '/pemerintah/wilayah') && $user->can('staff.permission', 'wilayah.view'));
+    }
+
+    private function matchesSection(string $url, string $base): bool
+    {
+        return $url === $base || str_starts_with($url, $base.'/');
     }
 
     public function destroy(Request $request)

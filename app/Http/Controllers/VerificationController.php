@@ -130,18 +130,7 @@ class VerificationController extends Controller
             if ($input['outcome'] === 'tidak_layak' && trim((string) ($input['reason'] ?? '')) === '') {
                 throw ValidationException::withMessages(['reason' => 'Alasan wajib diisi untuk hasil tidak layak.']);
             }
-            $now = now();
-            DB::table('verification_results')->updateOrInsert(['pengajuan_id' => $locked->id], [
-                'outcome' => $input['outcome'], 'reason' => $input['reason'] ?? null, 'notes' => $input['notes'] ?? null,
-                'is_final' => true, 'saved_by' => $request->user()->id, 'saved_at' => $now,
-                'finalized_by' => $request->user()->id, 'finalized_at' => $now, 'updated_at' => $now, 'created_at' => $now,
-            ]);
-            DB::table('riwayat_status_pengajuan')->insert([
-                'pengajuan_id' => $locked->id, 'diubah_oleh' => $request->user()->id,
-                'status_sebelumnya' => $locked->status_terkini, 'status_baru' => $locked->status_terkini,
-                'jenis_tindakan' => 'hasil_verifikasi', 'hasil_verifikasi' => $input['outcome'],
-                'catatan' => $input['reason'] ?? null, 'created_at' => $now,
-            ]);
+            $this->recordFinalResult($locked, $request->user()->id, $input);
 
             return false;
         });
@@ -169,5 +158,21 @@ class VerificationController extends Controller
             'Penugasan untuk pengajuan ini sudah berubah.');
         abort_unless(in_array($status, ['diajukan', 'diperiksa'], true), 409,
             'Pengajuan tidak lagi menunggu verifikasi.');
+    }
+
+    private function recordFinalResult(PengajuanPlts $locked, int $actorId, array $input): void
+    {
+        $now = now();
+        DB::table('verification_results')->updateOrInsert(['pengajuan_id' => $locked->id], [
+            'outcome' => $input['outcome'], 'reason' => $input['reason'] ?? null, 'notes' => $input['notes'] ?? null,
+            'is_final' => true, 'saved_by' => $actorId, 'saved_at' => $now,
+            'finalized_by' => $actorId, 'finalized_at' => $now, 'updated_at' => $now, 'created_at' => $now,
+        ]);
+        DB::table('riwayat_status_pengajuan')->insert([
+            'pengajuan_id' => $locked->id, 'diubah_oleh' => $actorId,
+            'status_sebelumnya' => $locked->status_terkini, 'status_baru' => $locked->status_terkini,
+            'jenis_tindakan' => 'hasil_verifikasi', 'hasil_verifikasi' => $input['outcome'],
+            'catatan' => $input['reason'] ?? null, 'created_at' => $now,
+        ]);
     }
 }

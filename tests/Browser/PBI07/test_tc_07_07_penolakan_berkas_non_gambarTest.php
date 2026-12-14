@@ -2,15 +2,14 @@
 
 namespace Tests\Browser\PBI07;
 
-use App\Models\PengajuanPlts;
-use App\Models\User;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
+use Tests\Support\SubmissionFixture;
 
 class test_tc_07_07_penolakan_berkas_non_gambarTest extends DuskTestCase
 {
+    use SignsInForSubmission;
+
     /**
      * ID: TC-07-07
      * Fokus pengujian: Penolakan berkas non-gambar.
@@ -20,49 +19,17 @@ class test_tc_07_07_penolakan_berkas_non_gambarTest extends DuskTestCase
     public function test_tc_07_07_penolakan_berkas_non_gambar(): void
     {
         sleep(3); // Jeda demo agar durasi test mudah diamati.
-        $email = 'dusk-pbi07-'.Str::uuid().'@example.test';
-        $password = 'password-uji-tc-07-07';
-        $address = 'Desa Uji PBI07 TC07, Kecamatan Uji, Kabupaten Uji';
         $fileName = 'tc-07-07-bukan-gambar.txt';
         $filePath = __DIR__.DIRECTORY_SEPARATOR.$fileName;
         $errorMessage = 'The foto bukti field must be a file of type: jpg, jpeg, png, webp.';
 
-        $user = new User;
-        $user->name = 'Pengguna Uji PBI07 TC07';
-        $user->email = $email;
-        $user->password = Hash::make($password);
-        $user->role = 'masyarakat';
-        $user->is_active = true;
-        $user->save();
-
-        $draft = new PengajuanPlts;
-        $draft->user_id = $user->id;
-        $draft->nomor_tiket = 'DUSK-'.Str::upper(Str::random(16));
-        $draft->ringkasan_pengajuan = 'Draft lokasi untuk pengujian TC-07-07';
-        $draft->status_terkini = 'draft';
-        $draft->status_diperbarui_pada = now();
-        $draft->save();
-
-        $draft->lokasi()->create([
-            'alamat_deskriptif' => $address,
-            'latitude' => -6.914744,
-            'longitude' => 107.609810,
-        ]);
+        [$user, $draft, $email, $password] = SubmissionFixture::evidenceCase('07');
 
         try {
             file_put_contents($filePath, 'File uji ini bukan gambar.');
 
             $this->browse(function (Browser $browser) use ($email, $password, $filePath, $errorMessage) {
-                $browser->visit('http://127.0.0.1:8000/login')
-                    ->type('email', $email)
-                        ->pause(500)
-                    ->type('password', $password)
-                        ->pause(500)
-                    ->press('Masuk')
-                    ->pause(700)
-                    ->visit('http://127.0.0.1:8000/pengajuan/lokasi/bukti')
-                    ->pause(900)
-                    ->assertPathIs('/pengajuan/lokasi/bukti')
+                $this->openEvidence($browser, $email, $password)
                     ->attach('#photos', $filePath);
                     $browser->pause(900);
 
@@ -78,13 +45,7 @@ class test_tc_07_07_penolakan_berkas_non_gambarTest extends DuskTestCase
 
             $this->assertSame(0, $draft->bukti()->count());
         } finally {
-            $draft->lokasi()->delete();
-            $draft->delete();
-            $user->delete();
-
-            if (file_exists($filePath)) {
-                unlink($filePath);
-            }
+            $this->removeEvidenceCase($user, $draft, [$filePath]);
         }
     }
 }

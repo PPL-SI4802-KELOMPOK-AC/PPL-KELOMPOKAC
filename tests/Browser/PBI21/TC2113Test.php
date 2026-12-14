@@ -15,10 +15,7 @@ class TC2113Test extends PBI21TestCase
             $this->signInAndOpen($browser, $other);
             $this->selectRegion($browser);
             $browser->assertDontSee('Survei');
-            $update = $this->api($browser, 'PUT', '/pemerintah/progres-elektrifikasi/'.$id, $this->payload());
-            $delete = $this->api($browser, 'DELETE', '/pemerintah/progres-elektrifikasi/'.$id);
-            $this->assertSame(403, $update['status']);
-            $this->assertSame(403, $delete['status']);
+            $this->assertChangesForbidden($browser, $id, $this->payload());
         });
         $this->assertSame('draft', DB::table('progres_elektrifikasi')->where('id', $id)->value('status'));
     }

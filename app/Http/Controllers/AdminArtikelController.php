@@ -191,19 +191,7 @@ class AdminArtikelController extends Controller
                 throw $exception;
             }
 
-            $message = $exception->getPrevious()?->getMessage() ?? '';
-            $kategoriTidakTersedia = match ($artikel->getConnection()->getDriverName()) {
-                'mysql', 'mariadb' => (int) ($exception->errorInfo[1] ?? 0) === 1452
-                    && str_contains($message, 'CONSTRAINT `artikel_kategori_id_foreign`'),
-                // SQLite tidak menyebutkan nama foreign key pada pesan error.
-                'sqlite' => (
-                    ($exception->errorInfo[0] ?? null) === '23000'
-                    || (($exception->errorInfo[0] ?? null) === 'HY000' && (int) ($exception->errorInfo[1] ?? 0) === 787)
-                )
-                    && str_ends_with($message, 'FOREIGN KEY constraint failed')
-                    && ! KategoriEdukasi::query()->useWritePdo()->whereKey($kategoriId)->exists(),
-                default => false,
-            };
+            $kategoriTidakTersedia = $this->categoryUnavailable($exception, $artikel->getConnection()->getDriverName(), $kategoriId);
 
             if (! $kategoriTidakTersedia) {
                 throw $exception;
@@ -227,5 +215,23 @@ class AdminArtikelController extends Controller
             'isi.string' => 'Isi artikel harus berupa teks.',
             'ringkasan.string' => 'Ringkasan artikel harus berupa teks.',
         ]);
+    }
+
+    private function categoryUnavailable(QueryException $exception, string $driver, int|string $kategoriId): bool
+    {
+        $message = $exception->getPrevious()?->getMessage() ?? '';
+
+        return match ($driver) {
+            'mysql', 'mariadb' => (int) ($exception->errorInfo[1] ?? 0) === 1452
+                && str_contains($message, 'CONSTRAINT `artikel_kategori_id_foreign`'),
+            // SQLite tidak menyebutkan nama foreign key pada pesan error.
+            'sqlite' => (
+                ($exception->errorInfo[0] ?? null) === '23000'
+                || (($exception->errorInfo[0] ?? null) === 'HY000' && (int) ($exception->errorInfo[1] ?? 0) === 787)
+            )
+                && str_ends_with($message, 'FOREIGN KEY constraint failed')
+                && ! KategoriEdukasi::query()->useWritePdo()->whereKey($kategoriId)->exists(),
+            default => false,
+        };
     }
 }

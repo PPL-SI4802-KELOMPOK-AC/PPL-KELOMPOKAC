@@ -13,7 +13,7 @@ final class TC1510Test extends PBI15TestCase
         $ticket = 'PLTS-20261212-01ABCDEFGHJKMNPQRSTVWXYZ12';
         $id = $this->submission(self::CONTINUE);
         DB::table('pengajuan_plts')->where('id', $id)->update(['nomor_tiket' => $ticket]);
-        $this->submission(self::REJECT, assigned: false);
+        $this->submission(self::REJECT, access: ['assigned' => false]);
 
         $this->browse(function (Browser $browser) use ($ticket, $id) {
             $cdp = new ChromeDevToolsDriver($browser->driver);

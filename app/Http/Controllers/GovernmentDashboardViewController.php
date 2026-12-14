@@ -28,26 +28,8 @@ class GovernmentDashboardViewController extends Controller
                 $district = $districts[$view->kabupaten] ?? null;
                 $options = $district === null ? GovernmentDashboardFilters::EMPTY_OPTIONS
                     : ($optionsByDistrict[$view->kabupaten] ??= $this->filters->districtOptions($view->kabupaten));
-                $subdistrict = $options['subdistricts'][$view->kecamatan] ?? null;
-                $village = null;
-                if ($subdistrict !== null && $view->desa !== null) {
-                    foreach ($options['villages'] as $record) {
-                        if ($record['code'] === $view->desa && $record['subdistrict'] === $view->kecamatan) {
-                            $village = $record['name'];
-                            break;
-                        }
-                    }
-                }
-                $label = fn ($value, $name, $fallback) => $value === null ? $fallback : ($name ?? "$value (tidak tersedia)");
 
-                return $view->toArray() + ['filter_labels' => [
-                    'year' => $view->year === null ? 'Semua periode' : "Tahun {$view->year}",
-                    'kabupaten' => $label($view->kabupaten, $district, 'Semua kabupaten/kota'),
-                    'kecamatan' => $label($view->kecamatan, $subdistrict, 'Semua kecamatan'),
-                    'desa' => $label($view->desa, $village, 'Semua desa/kelurahan'),
-                    'kondisi' => $label($view->kondisi, $view->kondisi === 'unknown'
-                        ? 'Data belum tersedia' : ($conditions[$view->kondisi] ?? null), 'Semua kondisi listrik'),
-                ]];
+                return $view->toArray() + ['filter_labels' => $view->filterLabels($district, $options, $conditions)];
             });
 
         return response()->json($views)->header('Cache-Control', 'private, no-store');

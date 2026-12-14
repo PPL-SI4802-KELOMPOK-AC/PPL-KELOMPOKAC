@@ -65,25 +65,18 @@ abstract class PBI15TestCase extends PBI24TestCase
     protected function submission(
         ?string $outcome = null,
         bool $final = true,
-        bool $hasPermission = true,
-        bool $assigned = true,
+        array $access = [],
         string $status = 'diajukan',
     ): int {
         $staffId = $this->fixture['staff']->id;
-        $profileId = DB::table('staff_profile_assignments')->where('user_id', $staffId)->value('profile_id');
-        if ($hasPermission) {
-            DB::table('staff_profile_permissions')->insertOrIgnore([
-                'profile_id' => $profileId,
-                'permission_code' => StaffPermissionCatalog::FOLLOW_UP,
-            ]);
-        }
+        $this->configureFollowUpPermission($staffId, $access);
         $id = DB::table('pengajuan_plts')->insertGetId([
             'user_id' => $this->fixture['society']->id,
             'nomor_tiket' => 'PLTS-UJI-'.(DB::table('pengajuan_plts')->count() + 1),
             'status_terkini' => $status,
             'status_diperbarui_pada' => now(),
         ]);
-        if ($assigned) {
+        if ($access['assigned'] ?? true) {
             DB::table('inspection_assignments')->insert([
                 'pengajuan_id' => $id, 'staff_id' => $staffId, 'assigned_by' => $staffId, 'assigned_at' => now(),
             ]);
@@ -104,7 +97,7 @@ abstract class PBI15TestCase extends PBI24TestCase
             $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
                 ->assertSee('Hasil verifikasi final belum tersedia untuk pengajuan ini.')
                 ->assertMissing('@form-tindak-lanjut')->assertSeeIn('@status-pengajuan', 'Diajukan');
-            $this->postFromBrowser($browser, $id, 422);
+            $this->postFromBrowser($browser, $id, [422]);
         });
         $this->assertState($id, 'diajukan', 0);
     }
@@ -126,7 +119,7 @@ abstract class PBI15TestCase extends PBI24TestCase
                 JS);
             $browser->waitUntil('window.pbi15Access !== null')
                 ->assertScript('window.pbi15Access', [403, $message]);
-            $this->postFromBrowser($browser, $id, 403);
+            $this->postFromBrowser($browser, $id, [403]);
         });
         $this->assertState($id, 'diajukan', 0);
     }
@@ -134,14 +127,12 @@ abstract class PBI15TestCase extends PBI24TestCase
     protected function postFromBrowser(
         Browser $browser,
         int $id,
-        int $expected = 200,
-        bool $twice = false,
-        string $action = 'diverifikasi',
-        string $initialStatus = 'diajukan',
+        array $expected = [200],
+        array $transition = ['tindakan' => 'diverifikasi', 'status_awal' => 'diajukan'],
     ): void {
         $url = json_encode(self::PAGE.$id, JSON_THROW_ON_ERROR);
-        $input = json_encode(['tindakan' => $action, 'status_awal' => $initialStatus], JSON_THROW_ON_ERROR);
-        $requests = $twice ? 2 : 1;
+        $input = json_encode($transition, JSON_THROW_ON_ERROR);
+        $requests = count($expected);
         $browser->script(<<<JS
             window.pbi15Responses = null;
             const token = document.querySelector('input[name="_token"]').value;
@@ -156,7 +147,7 @@ abstract class PBI15TestCase extends PBI24TestCase
             JS);
         $browser->waitUntil('window.pbi15Responses !== null')->assertScript(
             'window.pbi15Responses',
-            $twice ? [200, 422] : [$expected],
+            $expected,
         );
     }
 
@@ -164,5 +155,16 @@ abstract class PBI15TestCase extends PBI24TestCase
     {
         $this->assertSame($status, DB::table('pengajuan_plts')->where('id', $id)->value('status_terkini'));
         $this->assertSame($historyCount, DB::table('riwayat_status_pengajuan')->where('pengajuan_id', $id)->count());
+    }
+
+    private function configureFollowUpPermission(int|string $staffId, array $access): void
+    {
+        $profileId = DB::table('staff_profile_assignments')->where('user_id', $staffId)->value('profile_id');
+        if ($access['hasPermission'] ?? true) {
+            DB::table('staff_profile_permissions')->insertOrIgnore([
+                'profile_id' => $profileId,
+                'permission_code' => StaffPermissionCatalog::FOLLOW_UP,
+            ]);
+        }
     }
 }

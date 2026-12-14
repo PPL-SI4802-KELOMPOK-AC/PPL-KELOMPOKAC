@@ -15,10 +15,7 @@ class TC0508PencarianPublikTanpaLoginTest extends PBI05BrowserTestCase
             $this->openMap($browser, self::KEYWORD)->assertGuest();
             // assertGuest() Dusk mengunjungi endpoint sesi, lalu memuat ulang halaman.
             $this->waitForResults($browser, self::KEYWORD);
-            $browser->assertPathIs('/peta-wilayah')
-                ->assertInputValue('q', self::KEYWORD);
-            $this->assertGreaterThan(0, $this->resultTotal($browser));
-            $this->assertMatchingRows($browser, self::KEYWORD);
+            $this->assertKeywordResults($browser);
             $browser->screenshot('tc-05-08-pencarian-tanpa-login');
         });
     }

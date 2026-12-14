@@ -80,7 +80,10 @@ class PublicNavigationTest extends TestCase
     public function test_login_respects_an_authorized_intended_page_but_rejects_cross_role_and_external_destinations(): void
     {
         $this->user('masyarakat');
-        foreach ([url('/pengajuan/riwayat') => '/pengajuan/riwayat', url('/pemerintah/wilayah') => '/peta-wilayah',
+        foreach ([url('/pengajuan/riwayat') => '/pengajuan/riwayat',
+            url('/pengajuan/lokasi/bukti') => '/pengajuan/lokasi/bukti',
+            url('/pengajuan/lokasi-palsu') => '/peta-wilayah',
+            url('/pemerintah/wilayah') => '/peta-wilayah',
             'https://untrusted.example/pengajuan/lokasi' => '/peta-wilayah'] as $intended => $destination) {
             $this->withSession(['url.intended' => $intended])->post('/login', [
                 'email' => 'masyarakat@example.test', 'password' => 'navigation-password',

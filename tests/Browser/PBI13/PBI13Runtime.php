@@ -44,31 +44,10 @@ trait PBI13Runtime
         try {
             $port = self::testPort();
             $origin = 'http://127.0.0.1:'.$port;
-            foreach ([
-                'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'APP_URL' => $origin,
-                'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
-                'APP_CONFIG_CACHE' => $directory.'/pbi13-config-'.$token.'.php',
-                'APP_ROUTES_CACHE' => $directory.'/pbi13-routes-'.$token.'.php',
-                'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => self::$database, 'DB_URL' => '', 'DATABASE_URL' => '',
-                'DB_FOREIGN_KEYS' => 'true', 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'cookie',
-                'SESSION_COOKIE' => 'pbi13_dusk_'.$token, 'SESSION_SECURE_COOKIE' => 'false', 'SESSION_DOMAIN' => 'null',
-                'QUEUE_CONNECTION' => 'sync', 'BCRYPT_ROUNDS' => '4',
-            ] as $key => $value) {
-                self::$environment[$key] = [$_ENV[$key] ?? null, $_SERVER[$key] ?? null, getenv($key)];
-                $_ENV[$key] = $_SERVER[$key] = $value;
-                putenv($key.'='.$value);
-            }
+            self::configureInspectionEnvironment($directory, $token, $origin);
             self::startTestServer($port, $root.'/public');
 
-            self::$driverPort = self::testPort();
-            $driver = getenv('PBI13_CHROMEDRIVER') ?: $root.'/vendor/laravel/dusk/bin/chromedriver-'.OperatingSystem::id();
-            if (! getenv('PBI13_CHROMEDRIVER') && OperatingSystem::onWindows()) {
-                $driver .= '.exe';
-            }
-            if (! is_file($driver)) {
-                throw new RuntimeException('Jalankan php artisan dusk:chrome-driver dengan versi Chrome yang terpasang.');
-            }
-            self::startLocalProcess([$driver, '--port='.self::$driverPort], $root, self::$driverPort);
+            self::startInspectionDriver($root);
         } catch (Throwable $error) {
             self::stopTestEnvironment();
             throw $error;
@@ -170,5 +149,36 @@ trait PBI13Runtime
             putenv($process === false ? $key : $key.'='.$process);
         }
         self::$environment = [];
+    }
+
+    private static function startInspectionDriver(string $root): void
+    {
+        self::$driverPort = self::testPort();
+        $driver = getenv('PBI13_CHROMEDRIVER') ?: $root.'/vendor/laravel/dusk/bin/chromedriver-'.OperatingSystem::id();
+        if (! getenv('PBI13_CHROMEDRIVER') && OperatingSystem::onWindows()) {
+            $driver .= '.exe';
+        }
+        if (! is_file($driver)) {
+            throw new RuntimeException('Jalankan php artisan dusk:chrome-driver dengan versi Chrome yang terpasang.');
+        }
+        self::startLocalProcess([$driver, '--port='.self::$driverPort], $root, self::$driverPort);
+    }
+
+    private static function configureInspectionEnvironment(string $directory, string $token, string $origin): void
+    {
+        foreach ([
+            'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'APP_URL' => $origin,
+            'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
+            'APP_CONFIG_CACHE' => $directory.'/pbi13-config-'.$token.'.php',
+            'APP_ROUTES_CACHE' => $directory.'/pbi13-routes-'.$token.'.php',
+            'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => self::$database, 'DB_URL' => '', 'DATABASE_URL' => '',
+            'DB_FOREIGN_KEYS' => 'true', 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'cookie',
+            'SESSION_COOKIE' => 'pbi13_dusk_'.$token, 'SESSION_SECURE_COOKIE' => 'false', 'SESSION_DOMAIN' => 'null',
+            'QUEUE_CONNECTION' => 'sync', 'BCRYPT_ROUNDS' => '4',
+        ] as $key => $value) {
+            self::$environment[$key] = [$_ENV[$key] ?? null, $_SERVER[$key] ?? null, getenv($key)];
+            $_ENV[$key] = $_SERVER[$key] = $value;
+            putenv($key.'='.$value);
+        }
     }
 }
