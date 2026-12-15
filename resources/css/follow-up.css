@@ -1,0 +1,309 @@
+.follow-up-page .sidebar {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #ffffff50 transparent;
+}
+
+.follow-up-page .sidebar nav {
+    margin-bottom: 14px;
+}
+
+@media (max-height: 820px) {
+    .follow-up-page .sidebar {
+        padding-block: 18px;
+    }
+
+    .follow-up-page .sidebar-label {
+        margin-block: 20px 12px;
+    }
+
+    .follow-up-page .sidebar nav {
+        gap: 5px;
+    }
+}
+
+.follow-up {
+    grid-template-columns: minmax(0, 1fr);
+    container-type: inline-size;
+}
+
+.follow-up-banner {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(105deg, #fff 20%, #e4f3fb);
+}
+
+.follow-up-banner::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 -5px auto;
+    width: min(45%, 520px);
+    background: url('../images/submission-detail-banner.png') right bottom / contain no-repeat;
+    mask-image: linear-gradient(to right, transparent, black 18%);
+    pointer-events: none;
+}
+
+.follow-up-banner > div {
+    min-width: 0;
+    max-width: max(57%, calc(100% - 490px));
+}
+
+.follow-up-banner h1 {
+    text-wrap: balance;
+}
+
+.follow-up-banner p {
+    max-width: 60ch;
+}
+
+.follow-up .inspection-card h2,
+.follow-up-end,
+.follow-up-outcome {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.follow-up .inspection-card h2 svg {
+    width: 21px;
+    height: 21px;
+    color: var(--inspection-accent);
+}
+
+.follow-up-table {
+    min-width: 0;
+}
+
+.follow-up-table td,
+.follow-up-table th {
+    padding: 15px clamp(12px, 1.5vw, 24px);
+}
+
+.follow-up-table thead th {
+    padding-block: 12px;
+}
+
+.follow-up-table tr > :last-child {
+    text-align: right;
+}
+
+.follow-up-table .inspection-ticket {
+    color: #125e86;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: #a2c7da;
+}
+
+.follow-up-table .inspection-ticket:hover {
+    text-decoration-color: currentColor;
+}
+
+.follow-up-table .inspection-table__secondary {
+    margin-top: 6px;
+    font-weight: 400;
+}
+
+.follow-up .inspection-badge {
+    gap: 7px;
+    padding: 5px 11px;
+    font-size: .8125rem;
+}
+
+.follow-up .inspection-badge::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.follow-up .inspection-badge[data-status="diproses"] {
+    background: #fff3d4;
+    color: #805410;
+}
+
+.follow-up-outcome {
+    gap: 6px;
+    color: var(--inspection-muted);
+    font-size: .875rem;
+    font-weight: 600;
+}
+
+.follow-up-end svg,
+.follow-up-outcome svg {
+    width: 17px;
+    height: 17px;
+}
+
+.follow-up-outcome[data-status="layak"] {
+    color: #176048;
+}
+
+.follow-up-outcome[data-status="tidak_layak"] {
+    color: #983b34;
+}
+
+.follow-up-detail {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+}
+
+.follow-up-facts {
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--inspection-border);
+}
+
+.follow-up-facts div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+}
+
+.follow-up .inspection-form [aria-invalid="true"] {
+    border-color: #b84236;
+}
+
+.follow-up-timeline {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.follow-up-timeline li[data-status] {
+    position: relative;
+    padding-left: 30px;
+    font-size: .9375rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.follow-up-timeline li[data-status]::before {
+    content: "";
+    position: absolute;
+    left: 3px;
+    top: 6px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #55809b;
+    box-shadow: 0 0 0 4px #eaf2f7;
+}
+
+.follow-up-timeline li:not(:last-child) {
+    padding-bottom: 24px;
+}
+
+.follow-up-timeline li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    inset: 22px auto -1px 7px;
+    width: 2px;
+    background: var(--inspection-border);
+}
+
+.follow-up-timeline li[data-status]:last-child::before {
+    background: #19805b;
+    box-shadow: 0 0 0 4px #e2f5ec;
+}
+
+.follow-up-timeline li[data-status="ditolak"]:last-child::before {
+    background: #b84236;
+    box-shadow: 0 0 0 4px #fbe9e7;
+}
+
+.follow-up-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin-top: 4px;
+    font-size: .8125rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--inspection-muted);
+}
+
+.follow-up-meta span {
+    padding-left: 10px;
+    border-left: 1px solid #bdced9;
+    min-width: 0;
+}
+
+.follow-up-timeline .inspection-note {
+    margin: 10px 0 0;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: .875rem;
+    background: var(--inspection-soft);
+}
+
+@container (max-width: 760px) {
+    .follow-up-detail {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .follow-up-table,
+    .follow-up-table tbody {
+        display: block;
+    }
+
+    .follow-up-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .follow-up-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+        gap: 16px 12px;
+        align-items: center;
+        padding: 18px;
+    }
+
+    .follow-up-table tbody tr:first-child {
+        border-top: 0;
+    }
+
+    .follow-up-table tbody th {
+        grid-column: 1 / -1;
+    }
+
+    .follow-up-table tbody th,
+    .follow-up-table tbody td {
+        padding: 0;
+    }
+
+    .follow-up-table .inspection-table__label {
+        display: block;
+        margin-bottom: 5px;
+        font-size: .75rem;
+        color: var(--inspection-muted);
+        font-weight: 600;
+    }
+}
+
+@container (max-width: 560px) {
+    .follow-up-banner::after {
+        display: none;
+    }
+
+    .follow-up-banner > div {
+        max-width: 100%;
+    }
+}
+
+@container (max-width: 430px) {
+    .follow-up-table tbody tr {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .follow-up-table .inspection-table__action {
+        grid-column: 1 / -1;
+    }
+
+    .follow-up-table .button {
+        width: 100%;
+    }
+}

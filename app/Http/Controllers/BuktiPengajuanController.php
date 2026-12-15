@@ -39,11 +39,7 @@ class BuktiPengajuanController extends Controller
         abort_unless($draft->status_terkini === 'draft', 409, 'Bukti hanya dapat ditambahkan selama pengajuan masih berupa draft.');
 
         $files = $request->file('photos', []);
-        if ($draft->bukti()->count() + count($files) > self::MAX_FILES) {
-            throw ValidationException::withMessages([
-                'photos' => 'Maksimal lima foto bukti dapat disimpan untuk satu draft.',
-            ]);
-        }
+        $this->assertPhotoLimit($draft, count($files));
 
         $disk = null;
         $savedPaths = [];
@@ -52,37 +48,10 @@ class BuktiPengajuanController extends Controller
             $disk = Storage::disk('r2');
             $metadata = [];
             foreach ($files as $file) {
-                $mime = $file->getMimeType();
-                $extension = match ($mime) {
-                    'image/jpeg' => 'jpg',
-                    'image/png' => 'png',
-                    'image/webp' => 'webp',
-                    default => throw ValidationException::withMessages(['photos' => 'Format foto tidak didukung.']),
-                };
-                $path = $disk->putFileAs('bukti-pengajuan/'.$draft->id, $file, str()->uuid().'.'.$extension);
-                if (! is_string($path) || $path === '') {
-                    throw new \RuntimeException('Berkas tidak berhasil disimpan.');
-                }
-                $savedPaths[] = $path;
-                $metadata[] = [
-                    'pengajuan_id' => $draft->id,
-                    'nama_file_asli' => mb_substr($file->getClientOriginalName(), 0, 255),
-                    'path_file' => $path,
-                    'mime_type' => $mime,
-                    'ukuran_byte' => $file->getSize(),
-                    'keterangan' => null,
-                ];
+                $metadata[] = $this->uploadPhoto($disk, $file, $savedPaths, $draft->id);
             }
 
-            DB::transaction(function () use ($draft, $metadata) {
-                $lockedDraft = PengajuanPlts::whereKey($draft->id)->lockForUpdate()->firstOrFail();
-                abort_unless($lockedDraft->user_id === $draft->user_id && $lockedDraft->status_terkini === 'draft', 409,
-                    'Pengajuan ini sudah tidak dapat menerima bukti. Muat ulang halaman.');
-                if ($lockedDraft->bukti()->count() + count($metadata) > self::MAX_FILES) {
-                    throw ValidationException::withMessages(['photos' => 'Maksimal lima foto bukti dapat disimpan untuk satu draft.']);
-                }
-                DB::table('bukti_pengajuan')->insert($metadata);
-            });
+            $this->saveEvidence($draft, $metadata);
         } catch (ValidationException $exception) {
             $this->cleanupNewObjects($disk, $savedPaths, (int) $draft->id);
             throw $exception;
@@ -127,5 +96,55 @@ class BuktiPengajuanController extends Controller
                 ]);
             }
         }
+    }
+
+    private function assertPhotoLimit(PengajuanPlts $draft, int $incoming): void
+    {
+        if ($draft->bukti()->count() + $incoming > self::MAX_FILES) {
+            throw ValidationException::withMessages([
+                'photos' => 'Maksimal lima foto bukti dapat disimpan untuk satu draft.',
+            ]);
+        }
+    }
+
+    private function saveEvidence(PengajuanPlts $draft, array $metadata): void
+    {
+        DB::transaction(function () use ($draft, $metadata) {
+            $lockedDraft = PengajuanPlts::whereKey($draft->id)->lockForUpdate()->firstOrFail();
+            abort_unless($lockedDraft->user_id === $draft->user_id && $lockedDraft->status_terkini === 'draft', 409,
+                'Pengajuan ini sudah tidak dapat menerima bukti. Muat ulang halaman.');
+            $this->assertPhotoLimit($lockedDraft, count($metadata));
+            DB::table('bukti_pengajuan')->insert($metadata);
+        });
+    }
+
+    private function imageExtension(?string $mime): string
+    {
+        return match ($mime) {
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            default => throw ValidationException::withMessages(['photos' => 'Format foto tidak didukung.']),
+        };
+    }
+
+    private function uploadPhoto($disk, $file, array &$savedPaths, int $draftId): array
+    {
+        $mime = $file->getMimeType();
+        $extension = $this->imageExtension($mime);
+        $path = $disk->putFileAs('bukti-pengajuan/'.$draftId, $file, str()->uuid().'.'.$extension);
+        if (! is_string($path) || $path === '') {
+            throw new \RuntimeException('Berkas tidak berhasil disimpan.');
+        }
+        $savedPaths[] = $path;
+
+        return [
+            'pengajuan_id' => $draftId,
+            'nama_file_asli' => mb_substr($file->getClientOriginalName(), 0, 255),
+            'path_file' => $path,
+            'mime_type' => $mime,
+            'ukuran_byte' => $file->getSize(),
+            'keterangan' => null,
+        ];
     }
 }

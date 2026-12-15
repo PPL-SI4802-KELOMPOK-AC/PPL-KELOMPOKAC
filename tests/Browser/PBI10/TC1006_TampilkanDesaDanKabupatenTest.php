@@ -14,13 +14,6 @@ class TC1006_TampilkanDesaDanKabupatenTest extends DuskTestCase
         $account = $this->makeUser();
         $submission = $this->makeSubmission($account['user'], ['ticket' => 'PBI10-ALAMAT-VALID']);
 
-        $this->browse(function (Browser $browser) use ($account, $submission) {
-            $this->signIn($browser, $account)
-                ->visit($this->appUrl('/pengajuan/riwayat'))
-                ->pause($this->demoPauseDuration())
-                ->assertSeeIn('tbody tr:first-child', $submission->nomor_tiket)
-                ->assertSeeIn('tbody tr:first-child', 'Awassagara')
-                ->assertSeeIn('tbody tr:first-child', 'Kabupaten Garut');
-        });
+        $this->assertFirstHistoryRow($account, [$submission->nomor_tiket, 'Awassagara', 'Kabupaten Garut']);
     }
 }

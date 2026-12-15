@@ -36,13 +36,15 @@ if (PHP_SAPI === 'cli-server') {
 }
 
 /**
- * Jalankan: php artisan dusk tests/Browser/PBI02
+ * Jalankan: php artisan dusk --filter=PBI02Test
  * Chrome, server lokal, skema, dan fixture disiapkan di file ini.
  * Seluruh operasi tulis hanya menuju SQLite sementara, bukan MySQL/TiDB.
  */
-abstract class PBI02TestCase extends DuskTestCase
+class PBI02Test extends DuskTestCase
 {
-    protected array $fixture;
+    use InteractsWithRegionMap;
+
+    private array $fixture;
 
     private static ?Process $testServer = null;
 
@@ -76,28 +78,7 @@ abstract class PBI02TestCase extends DuskTestCase
         try {
             $port = self::freePort();
             self::$driverPort = self::freePort();
-            $environment = [
-                'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'APP_URL' => 'http://127.0.0.1:'.$port,
-                'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
-                'APP_CONFIG_CACHE' => $directory.'/pbi02-config-'.$token.'.php',
-                'APP_ROUTES_CACHE' => $directory.'/pbi02-routes-'.$token.'.php',
-                'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => self::$testDatabase, 'DB_URL' => '', 'DATABASE_URL' => '',
-                'DB_FOREIGN_KEYS' => 'true', 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'cookie',
-                // Snapshot peta mempunyai store terpisah. Fixture memakai query builder
-                // (tanpa event model), jadi tiap request harus membaca data skenario terbaru.
-                'MAP_SNAPSHOT_CACHE_STORE' => 'array',
-                'SESSION_COOKIE' => 'pbi02_dusk_'.$token, 'SESSION_SECURE_COOKIE' => 'false', 'SESSION_DOMAIN' => 'null',
-                'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array', 'BCRYPT_ROUNDS' => '4',
-                'MAP_TILE_URL' => 'http://127.0.0.1:'.$port.'/_pbi02-tiles/{z}/{x}/{y}.png',
-                'MAP_ATTRIBUTION' => 'Tile dummy lokal untuk pengujian otomatis',
-            ];
-            foreach ($environment as $key => $value) {
-                self::$originalEnvironment[$key] = [
-                    'env' => $_ENV[$key] ?? null, 'server' => $_SERVER[$key] ?? null, 'process' => getenv($key),
-                ];
-                $_ENV[$key] = $_SERVER[$key] = $value;
-                putenv($key.'='.$value);
-            }
+            $environment = self::configureEnvironment($directory, $token, $port);
             self::$testServer = new Process([
                 PHP_BINARY, '-S', '127.0.0.1:'.$port, '-t', $root.'/public',
                 __FILE__,
@@ -207,53 +188,150 @@ abstract class PBI02TestCase extends DuskTestCase
         self::$originalEnvironment = [];
     }
 
-    protected function openMap(Browser $browser, bool $tilesReady = true): void
+    /**
+     * TC-01-01 | Normal: wilayah berkoordinat valid dimuat tanpa kesalahan.
+     * Versi aplikasi memakai area berwarna; koordinat tetap diperiksa pada API asli.
+     */
+    public function test_tc_01_01_peta_dan_koordinat_valid(): void
     {
-        $browser->resize(1920, 1400)->visit('/peta-wilayah')
-            ->waitUntil('document.querySelector("[data-map-data-state]")?.dataset.mapDataState === "ready"', 20)
-            ->waitFor('[data-boundary-state="ready"]', 20)
-            ->assertAttribute('[data-boundary-state]', 'data-boundary-state', 'ready')
-            ->assertSee('Peta Wilayah Jawa Barat');
-        if ($tilesReady) {
-            $browser->waitUntil('document.querySelector("[data-map-panel]").dataset.state === "ready"', 20);
+        $this->browse(function (Browser $browser) {
+            $this->openMap($browser);
+            $data = $this->mapData($browser);
+            $this->assertSame(1, $data['summary']['total']);
+            $this->assertSame(1, $data['summary']['located']);
+            $this->assertCount(1, $data['features']);
+            $this->assertSame('village', $data['features'][0]['type']);
+            $record = $data['features'][0]['record'];
+            $this->assertSame('Mekarjaya', $record['name']);
+            $this->assertSame($this->fixture['id'], $record['id']);
+            $this->assertEquals($this->fixture['coordinates'], $record['location']['coordinates']);
+            $this->assertArrayNotHasKey('created_by', $record);
+            $browser->assertCount('.district-area', 27)
+                ->assertAttribute('.district-area[data-area-code="3205"]', 'fill', '#c53d48')
+                ->assertSeeIn('[data-map-rows]', 'Mekarjaya')
+                ->assertSeeIn('[data-map-stat="affected_kk"]', '25')
+                ->assertPresent('.province-mask');
+            $browser->assertScript('document.querySelector(".leaflet-tile-loaded").naturalWidth', 256);
+            $this->capture($browser, 'TC-01-01-peta-koordinat-valid');
+        });
+    }
+
+    /** TC-01-02 | Normal: klik area Mekarjaya dan baca ringkasan wilayah. */
+    public function test_tc_01_02_pilih_area_mekarjaya(): void
+    {
+        $this->browse(function (Browser $browser) {
+            $this->openMap($browser);
+            $this->clickArea($browser, '.district-area[data-area-code="3205"]');
+            $browser->waitFor('.village-area[data-area-code="32.05.21.2003"]', 20)
+                ->waitUntil('document.querySelector("[data-map-data-state]").dataset.mapDataState === "ready"', 20)
+                ->assertAttribute('.village-area[data-area-code="32.05.21.2003"]', 'fill', '#c53d48');
+            $this->clickArea($browser, '.village-area[data-area-code="32.05.21.2003"]');
+            $browser->waitForTextIn('#map-detail-title', 'Mekarjaya', 15)
+                ->assertPresent('.selected-area')
+                ->assertSeeIn('[data-map-detail]', 'SUKARESMI')
+                ->assertSeeIn('[data-map-detail]', 'KABUPATEN GARUT')
+                ->assertSeeIn('[data-map-detail]', '25 keluarga')
+                ->assertSeeIn('[data-map-detail]', '2024')
+                ->assertPresent('[data-map-rows] tr.is-selected[data-id="'.$this->fixture['id'].'"]');
+            $this->capture($browser, 'TC-01-02-area-mekarjaya-aktif');
+        });
+    }
+
+    /** TC-01-03 | Pengecualian: database kosong, peta dasar tetap tersedia. */
+    public function test_tc_01_03_database_wilayah_kosong(): void
+    {
+        DB::table('wilayah')->delete();
+        $this->assertDatabaseCount('wilayah', 0);
+        $this->browse(function (Browser $browser) {
+            $this->openMap($browser);
+            $data = $this->mapData($browser);
+            $this->assertSame(0, $data['summary']['total']);
+            $this->assertSame([], $data['features']);
+            $browser->assertSeeIn('[data-map-data-status]', 'Tidak ada wilayah yang sesuai')
+                ->assertVisible('[data-map-empty]')
+                ->assertSeeIn('[data-map-empty]', 'Peta dasar tetap dapat digunakan')
+                ->assertCount('[data-map-rows] tr', 0)
+                ->assertCount('.district-area', 27)
+                ->assertPresent('.leaflet-control-zoom')
+                ->assertAttribute('[data-map-panel]', 'data-state', 'ready')
+                ->assertMissing('[data-map-data-retry]');
+            $this->capture($browser, 'TC-01-03-database-kosong');
+        });
+    }
+
+    /**
+     * TC-01-04 | Pengecualian: koordinat NULL/teks/parsial/di luar batas diabaikan.
+     * Record tetap tersedia dalam daftar; tidak menjadi feature titik pada API.
+     */
+    public function test_tc_01_04_koordinat_tidak_valid_diabaikan(): void
+    {
+        $invalid = [];
+        foreach ([
+            ['Desa Koordinat Null', null, null],
+            ['Desa Koordinat Teks', 'bukan-lintang', 'bukan-bujur'],
+            ['Desa Koordinat Parsial', '-7.2', null],
+            ['Desa Koordinat Di Luar Batas', '91', '181'],
+        ] as [$name, $latitude, $longitude]) {
+            $invalid[] = DB::table('wilayah')->insertGetId([
+                'nama_wilayah' => $name, 'tingkat_wilayah' => 'desa_kelurahan',
+                'alamat_deskriptif' => $name.', SUKARESMI, KABUPATEN GARUT, JAWA BARAT',
+                'latitude' => $latitude, 'longitude' => $longitude, 'jumlah_kk_terdampak' => 5,
+            ]);
         }
-        $browser->scrollIntoView('[data-region-map]')->pause($this->stepPause());
+        $this->assertDatabaseCount('wilayah', 5);
+        $this->browse(function (Browser $browser) use ($invalid) {
+            $this->openMap($browser);
+            $data = $this->mapData($browser);
+            $this->assertSame(5, $data['summary']['total']);
+            $this->assertSame(1, $data['summary']['located']);
+            $this->assertSame(4, $data['summary']['unlocated']);
+            $this->assertCount(1, $data['features']);
+            $this->assertSame($this->fixture['id'], $data['features'][0]['record']['id']);
+            foreach ($data['list']['data'] as $record) {
+                if (in_array($record['id'], $invalid, true)) {
+                    $this->assertNull($record['location']);
+                    $this->assertNotEmpty($record['location_unavailable_reason']);
+                    $browser->assertSeeIn('[data-map-rows] tr[data-id="'.$record['id'].'"]', 'Belum tersedia');
+                }
+            }
+            $browser->assertSeeIn('[data-map-data-status]', '4 lokasi belum tersedia')
+                ->assertSeeIn('[data-map-rows]', 'Mekarjaya')
+                ->assertCount('[data-map-rows] tr', 5)
+                ->assertAttribute('[data-map-panel]', 'data-state', 'ready')
+                ->assertMissing('[data-map-data-retry]');
+            $this->capture($browser, 'TC-01-04-koordinat-rusak-diabaikan');
+        });
     }
 
-    protected function mapData(Browser $browser): array
+    /** TC-01-05 | Pengecualian: blokir request tile, pesan gagal muncul, retry pulih. */
+    public function test_tc_01_05_tile_gagal_dan_pemulihan(): void
     {
-        $response = $browser->driver->executeAsyncScript(
-            'const done = arguments[arguments.length - 1]; fetch("/peta-wilayah/data?zoom=19", {headers:{Accept:"application/json"}}).then(async r => done({status:r.status, body:await r.json()})).catch(e => done({status:0, error:String(e)}));'
-        );
-        $this->assertSame(200, $response['status']);
-
-        return $response['body'];
-    }
-
-    protected function stepPause(): int
-    {
-        return $this->pauseMs('DUSK_STEP_PAUSE', 3000);
-    }
-
-    private function pauseMs(string $key, int $default): int
-    {
-        $value = getenv($key);
-
-        return $value !== false && ctype_digit($value) ? (int) $value : $default;
-    }
-
-    protected function capture(Browser $browser, string $name, string $focus = '[data-region-map]'): void
-    {
-        $browser->scrollIntoView($focus)
-            ->pause($this->pauseMs('DUSK_RESULT_PAUSE', $this->pauseMs('PBI02_DEMO_PAUSE', 5000)))
-            ->screenshot('PBI02/'.$name);
-        $devTools = new ChromeDevToolsDriver($browser->driver);
-        $size = $devTools->execute('Page.getLayoutMetrics')['cssContentSize'];
-        $image = $devTools->execute('Page.captureScreenshot', [
-            'format' => 'png', 'captureBeyondViewport' => true,
-            'clip' => ['x' => 0, 'y' => 0, 'width' => $size['width'], 'height' => $size['height'], 'scale' => 1],
-        ]);
-        file_put_contents(Browser::$storeScreenshotsAt.'/PBI02/'.$name.'-full.png', base64_decode($image['data']));
+        $this->browse(function (Browser $browser) {
+            $devTools = new ChromeDevToolsDriver($browser->driver);
+            $devTools->execute('Network.enable');
+            $devTools->execute('Network.setBlockedURLs', ['urls' => ['*/_pbi02-tiles/*']]);
+            try {
+                $this->openMap($browser, false);
+                $browser->waitUntil('document.querySelector("[data-map-panel]").dataset.state === "error"', 20)
+                    ->assertSeeIn('[data-map-status]', 'peta dasar gagal dimuat')
+                    ->assertSeeIn('[data-map-status]', 'Periksa koneksi internet')
+                    ->assertVisible('[data-map-retry]')
+                    ->assertAttribute('[data-region-map]', 'aria-busy', 'false')
+                    ->assertSeeIn('[data-map-rows]', 'Mekarjaya')
+                    ->assertPresent('.leaflet-control-zoom');
+                $this->capture($browser, 'TC-01-05-tile-gagal');
+                // Hanya jaringan tile yang diputus, data wilayah tetap benar-benar dimuat.
+                $devTools->execute('Network.setBlockedURLs', ['urls' => []]);
+                $browser->scrollIntoView('[data-map-retry]')->pause($this->stepPause())->click('[data-map-retry]')
+                    ->waitUntil('document.querySelector("[data-map-panel]").dataset.state === "ready"', 20)
+                    ->assertSeeIn('[data-map-status]', 'Peta dasar siap dijelajahi')
+                    ->assertMissing('[data-map-retry]');
+                $this->capture($browser, 'TC-01-05-tile-pulih-setelah-retry');
+            } finally {
+                $devTools->execute('Network.setBlockedURLs', ['urls' => []]);
+                $devTools->execute('Network.disable');
+            }
+        });
     }
 
     private function rebuildFixture(): array
@@ -309,5 +387,33 @@ abstract class PBI02TestCase extends DuskTestCase
         ]);
 
         return compact('id', 'coordinates');
+    }
+
+    private static function configureEnvironment(string $directory, string $token, int $port): array
+    {
+        $environment = [
+            'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'APP_URL' => 'http://127.0.0.1:'.$port,
+            'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
+            'APP_CONFIG_CACHE' => $directory.'/pbi02-config-'.$token.'.php',
+            'APP_ROUTES_CACHE' => $directory.'/pbi02-routes-'.$token.'.php',
+            'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => self::$testDatabase, 'DB_URL' => '', 'DATABASE_URL' => '',
+            'DB_FOREIGN_KEYS' => 'true', 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'cookie',
+            // Snapshot peta mempunyai store terpisah. Fixture memakai query builder
+            // (tanpa event model), jadi tiap request harus membaca data skenario terbaru.
+            'MAP_SNAPSHOT_CACHE_STORE' => 'array',
+            'SESSION_COOKIE' => 'pbi02_dusk_'.$token, 'SESSION_SECURE_COOKIE' => 'false', 'SESSION_DOMAIN' => 'null',
+            'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array', 'BCRYPT_ROUNDS' => '4',
+            'MAP_TILE_URL' => 'http://127.0.0.1:'.$port.'/_pbi02-tiles/{z}/{x}/{y}.png',
+            'MAP_ATTRIBUTION' => 'Tile dummy lokal untuk pengujian otomatis',
+        ];
+        foreach ($environment as $key => $value) {
+            self::$originalEnvironment[$key] = [
+                'env' => $_ENV[$key] ?? null, 'server' => $_SERVER[$key] ?? null, 'process' => getenv($key),
+            ];
+            $_ENV[$key] = $_SERVER[$key] = $value;
+            putenv($key.'='.$value);
+        }
+
+        return $environment;
     }
 }

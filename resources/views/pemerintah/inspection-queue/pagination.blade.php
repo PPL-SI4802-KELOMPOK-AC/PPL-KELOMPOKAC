@@ -1,5 +1,5 @@
 @if($paginator->hasPages())
-    <nav class="inspection-pagination" aria-label="Halaman antrean pemeriksaan">
+    <nav class="inspection-pagination" aria-label="{{ $paginationLabel ?? 'Halaman antrean pemeriksaan' }}">
         <p>
             @if($paginator->count())
                 Menampilkan {{ $paginator->firstItem() }}–{{ $paginator->lastItem() }} dari {{ $paginator->total() }} pengajuan

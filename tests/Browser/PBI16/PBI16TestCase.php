@@ -2,6 +2,8 @@
 
 namespace Tests\Browser\PBI16;
 
+use Tests\Support\RunsEducationServer;
+
 use App\Models\Artikel;
 use App\Models\KategoriEdukasi;
 use App\Models\User;
@@ -9,10 +11,7 @@ use Closure;
 use Facebook\WebDriver\Chrome\ChromeOptions;
 use Facebook\WebDriver\Remote\DesiredCapabilities;
 use Facebook\WebDriver\Remote\RemoteWebDriver;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Laravel\Dusk\Browser;
 use Laravel\Dusk\Chrome\ChromeProcess;
 use RuntimeException;
@@ -21,6 +20,10 @@ use Tests\DuskTestCase;
 
 abstract class PBI16TestCase extends DuskTestCase
 {
+    use RunsEducationServer;
+
+    use ManagesArticleFixture;
+
     protected const TITLE = 'Pengenalan PLTS';
 
     protected const CATEGORY = 'Dasar PLTS';
@@ -76,33 +79,7 @@ abstract class PBI16TestCase extends DuskTestCase
         fclose($file);
 
         $port = $this->freePort();
-        $environment = [
-            'APP_ENV' => 'testing',
-            'APP_DEBUG' => 'false',
-            'APP_URL' => 'http://127.0.0.1:'.$port,
-            'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
-            'APP_CONFIG_CACHE' => $this->runtime.'/config.php',
-            'APP_ROUTES_CACHE' => $this->runtime.'/routes.php',
-            'VIEW_COMPILED_PATH' => $this->runtime,
-            'LARAVEL_STORAGE_PATH' => $this->runtime,
-            'LOG_CHANNEL' => 'stderr',
-            'DB_CONNECTION' => 'sqlite',
-            'DB_DATABASE' => $this->database,
-            'DB_URL' => '',
-            'DB_FOREIGN_KEYS' => 'true',
-            'CACHE_STORE' => 'array',
-            'SESSION_DRIVER' => 'cookie',
-            'SESSION_COOKIE' => basename($this->runtime),
-            'SESSION_DOMAIN' => 'null',
-            'SESSION_SECURE_COOKIE' => 'false',
-            'QUEUE_CONNECTION' => 'sync',
-            'BCRYPT_ROUNDS' => '4',
-        ];
-
-        foreach ($environment as $key => $value) {
-            $this->originalEnvironment[$key] = [$_ENV[$key] ?? null, $_SERVER[$key] ?? null];
-            $_ENV[$key] = $_SERVER[$key] = $value;
-        }
+        $environment = $this->configureEducationEnvironment($port);
 
         parent::setUp();
 
@@ -113,43 +90,9 @@ abstract class PBI16TestCase extends DuskTestCase
         $this->assertSame('sqlite', DB::connection()->getDriverName());
         $this->assertSame($this->database, DB::connection()->getDatabaseName());
 
-        foreach ([
-            '0001_01_01_000000_create_users_table',
-            '2026_11_07_000001_add_is_active_to_users_table',
-            '2026_11_30_000001_create_artikel_table',
-            '2026_12_01_000001_create_kategori_edukasi_table',
-            '2026_12_01_000002_add_kategori_id_to_artikel_table',
-        ] as $migration) {
-            (require database_path('migrations/'.$migration.'.php'))->up();
-        }
+        $this->createEducationTables();
 
-        // The project's role column is provisioned outside the Laravel migrations.
-        Schema::table('users', fn (Blueprint $table) => $table->string('role'));
-
-        // Warga passes through the map and homepage before opening the article list.
-        Schema::create('wilayah', function (Blueprint $table) {
-            $table->id();
-            $table->string('kode_referensi')->nullable();
-            $table->string('nama_wilayah');
-            $table->text('alamat_deskriptif');
-            $table->decimal('latitude', 10, 7)->nullable();
-            $table->decimal('longitude', 10, 7)->nullable();
-            $table->string('kondisi_listrik')->nullable();
-            $table->integer('jumlah_kk_terdampak')->nullable();
-            $table->string('sumber_data')->nullable();
-            $table->date('data_per_tanggal')->nullable();
-        });
-
-        $this->admin = $this->createUser('Admin', 'admin');
-        $this->warga = $this->createUser('Warga', 'masyarakat');
-
-        $this->actingAs($this->admin)
-            ->post(route('admin.kategori-edukasi.store'), ['nama' => self::CATEGORY])
-            ->assertRedirectToRoute('admin.kategori-edukasi.index')
-            ->assertSessionHasNoErrors();
-        $this->category = KategoriEdukasi::query()->where('nama', self::CATEGORY)->sole();
-        $this->app['auth']->forgetGuards();
-        $this->flushSession();
+        $this->seedEducationUsersAndCategory();
 
         $this->server = new Process([
             PHP_BINARY, '-S', '127.0.0.1:'.$port, '-t', $root.'/public',
@@ -359,61 +302,5 @@ abstract class PBI16TestCase extends DuskTestCase
     {
         $path = route('edukasi.show', $article->slug, absolute: false);
         $this->follow($browser, 'a[href$="'.$path.'"]', $path)->waitFor('#artikel-title');
-    }
-
-    protected function createArticle(string $content = self::REVISED, array $attributes = []): Artikel
-    {
-        $attributes += ['judul' => self::TITLE];
-
-        return Artikel::query()->forceCreate($attributes + [
-            'slug' => Str::slug($attributes['judul']),
-            'ringkasan' => self::SUMMARY,
-            'isi' => $content,
-            'penulis_id' => $this->admin->id,
-            'kategori_id' => $this->category->id,
-            'status' => 'draft',
-        ]);
-    }
-
-    private function createUser(string $name, string $role): User
-    {
-        return User::query()->forceCreate([
-            'name' => $name.' PBI 16',
-            'email' => $role.'-pbi16@example.test',
-            'password' => self::PASSWORD,
-            'role' => $role,
-            'is_active' => true,
-        ]);
-    }
-
-    private function freePort(): int
-    {
-        $socket = @stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
-        if ($socket === false) {
-            throw new RuntimeException('Port lokal PBI 16 tidak tersedia: '.$error);
-        }
-        $address = stream_socket_get_name($socket, false);
-        fclose($socket);
-
-        return (int) substr(strrchr($address, ':'), 1);
-    }
-
-    private function startLocalProcess(Process $process, int $port, string $label): void
-    {
-        $process->setTimeout(null)->start();
-        for ($attempt = 0; $attempt < 100; $attempt++) {
-            if (! $process->isRunning()) {
-                throw new RuntimeException($label.' gagal dimulai: '.$process->getErrorOutput());
-            }
-            $socket = @fsockopen('127.0.0.1', $port, $errno, $error, 0.1);
-            if ($socket !== false) {
-                fclose($socket);
-
-                return;
-            }
-            usleep(100000);
-        }
-
-        throw new RuntimeException($label.' belum siap setelah 10 detik.');
     }
 }

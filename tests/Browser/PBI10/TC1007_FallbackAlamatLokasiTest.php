@@ -18,13 +18,6 @@ class TC1007_FallbackAlamatLokasiTest extends DuskTestCase
             'address' => $fallbackAddress,
         ]);
 
-        $this->browse(function (Browser $browser) use ($account, $submission, $fallbackAddress) {
-            $this->signIn($browser, $account)
-                ->visit($this->appUrl('/pengajuan/riwayat'))
-                ->pause($this->demoPauseDuration())
-                ->assertSeeIn('tbody tr:first-child', $submission->nomor_tiket)
-                ->assertSeeIn('tbody tr:first-child', $fallbackAddress)
-                ->assertSeeIn('tbody tr:first-child', 'Tidak tersedia');
-        });
+        $this->assertFirstHistoryRow($account, [$submission->nomor_tiket, $fallbackAddress, 'Tidak tersedia']);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\PengajuanPlts;
 use App\Models\User;
+use App\Services\InspectionQueue;
 use App\Services\StaffAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -12,55 +13,9 @@ use Illuminate\Validation\ValidationException;
 
 class InspectionQueueController extends Controller
 {
-    private const QUEUE_STATUSES = ['diajukan', 'diperiksa'];
-
-    public function index(Request $request)
+    public function index(Request $request, InspectionQueue $queue)
     {
-        $term = $request->query('q');
-        $status = $request->query('status');
-        $assignmentStatus = $request->query('penugasan');
-        $filters = [
-            'q' => is_string($term) ? mb_substr(trim($term), 0, 100) : '',
-            'status' => in_array($status, self::QUEUE_STATUSES, true) ? $status : '',
-            'penugasan' => in_array($assignmentStatus, ['assigned', 'unassigned'], true) ? $assignmentStatus : '',
-            'staff_id' => filter_var($request->query('staff_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: '',
-        ];
-
-        $pending = PengajuanPlts::query()->whereIn('status_terkini', self::QUEUE_STATUSES)
-            ->whereNotIn('pengajuan_plts.id', DB::table('verification_results')->where('is_final', true)->select('pengajuan_id'));
-        $queue = (clone $pending)->with(['user', 'lokasi'])
-            ->leftJoin('inspection_assignments as ia', 'ia.pengajuan_id', '=', 'pengajuan_plts.id')
-            ->select('pengajuan_plts.*');
-
-        if ($filters['q'] !== '') {
-            $pattern = '%'.strtr(mb_strtolower($filters['q']), ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
-            $queue->where(fn ($query) => $query
-                ->whereRaw("LOWER(pengajuan_plts.nomor_tiket) LIKE ? ESCAPE '!'", [$pattern])
-                ->orWhereHas('user', fn ($user) => $user->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$pattern]))
-                ->orWhereHas('lokasi', fn ($location) => $location->whereRaw("LOWER(alamat_deskriptif) LIKE ? ESCAPE '!'", [$pattern])));
-        }
-        if ($filters['status'] !== '') {
-            $queue->where('status_terkini', $filters['status']);
-        }
-        if ($filters['staff_id'] !== '') {
-            $queue->where('ia.staff_id', $filters['staff_id']);
-        }
-        match ($filters['penugasan']) {
-            'assigned' => $queue->whereNotNull('ia.id'),
-            'unassigned' => $queue->whereNull('ia.id'),
-            default => null,
-        };
-
-        $pengajuans = $queue
-            ->orderByRaw('ia.id IS NULL DESC')->orderBy('status_diperbarui_pada')->orderBy('pengajuan_plts.id')
-            ->paginate(15)->appends(array_filter($filters, fn ($value) => $value !== ''));
-
-        $selectedId = filter_var($request->query('pengajuan'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $selected = $pengajuans->getCollection()->firstWhere('id', $selectedId);
-        if (! $selected && $selectedId) {
-            $selected = (clone $pending)->with(['user', 'lokasi'])->find($selectedId);
-        }
-        $selected ??= $pengajuans->first();
+        [$filters, $pending, $pengajuans, $selected] = $queue->page($request);
         $selectedOnPage = $selected && $pengajuans->getCollection()->contains('id', $selected->id);
         $ids = $pengajuans->pluck('id');
         if ($selected && ! $selectedOnPage) {
@@ -101,7 +56,7 @@ class InspectionQueueController extends Controller
         } else {
             $pengajuan->loadCount('bukti');
         }
-        $canChange = in_array($pengajuan->status_terkini, self::QUEUE_STATUSES, true)
+        $canChange = in_array($pengajuan->status_terkini, InspectionQueue::STATUSES, true)
             && ! $this->hasFinalVerification($pengajuan);
         $canManageAssignment = $canChange && $request->user()->can('staff.permission', 'antrean.assign');
         $staff = $canManageAssignment ? $this->assignableStaff() : collect();
@@ -203,7 +158,7 @@ class InspectionQueueController extends Controller
 
     private function ensureQueueable(PengajuanPlts $pengajuan): void
     {
-        if (! in_array($pengajuan->status_terkini, self::QUEUE_STATUSES, true) || $this->hasFinalVerification($pengajuan)) {
+        if (! in_array($pengajuan->status_terkini, InspectionQueue::STATUSES, true) || $this->hasFinalVerification($pengajuan)) {
             throw ValidationException::withMessages(['assignment' => 'Hanya pengajuan yang menunggu pemeriksaan yang dapat ditugaskan.']);
         }
     }

@@ -19,17 +19,7 @@ class MapAreas
         foreach ($records as $record) {
             $code = $record['administration']['district_code'];
             if (! $code) continue;
-            $districts[$code] ??= ['code' => $code, 'name' => $record['administration']['district_name'],
-                'total' => 0, 'known' => 0, 'has_unserved' => 0, 'unavailable' => 0, 'families' => null];
-            $districts[$code]['total']++;
-            $value = $record['electricity']['unserved_families'];
-            if ($value === null) {
-                $districts[$code]['unavailable']++;
-            } else {
-                $districts[$code]['known']++;
-                $districts[$code]['families'] = ($districts[$code]['families'] ?? 0) + $value;
-                if ($value > 0) $districts[$code]['has_unserved']++;
-            }
+            $this->addRecord($districts, $code, $record);
             $reference = $index[$record['code']] ?? null;
             if ($selectedDistrict && $reference && $codeCounts[$record['code']] === 1
                 && $matcher->matchesAdministration(['nama_wilayah' => $record['name'], 'alamat_deskriptif' => $record['address']], $reference)) {
@@ -43,5 +33,20 @@ class MapAreas
 
         return ['level' => $selectedDistrict ? 'village' : 'district', 'district' => $selectedDistrict,
             'districts' => (object) $districts, 'villages' => (object) $villages];
+    }
+
+    private function addRecord(array &$districts, string $code, array $record): void
+    {
+        $districts[$code] ??= ['code' => $code, 'name' => $record['administration']['district_name'],
+            'total' => 0, 'known' => 0, 'has_unserved' => 0, 'unavailable' => 0, 'families' => null];
+        $districts[$code]['total']++;
+        $value = $record['electricity']['unserved_families'];
+        if ($value === null) {
+            $districts[$code]['unavailable']++;
+        } else {
+            $districts[$code]['known']++;
+            $districts[$code]['families'] = ($districts[$code]['families'] ?? 0) + $value;
+            if ($value > 0) $districts[$code]['has_unserved']++;
+        }
     }
 }

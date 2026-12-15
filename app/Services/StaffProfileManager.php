@@ -55,29 +55,24 @@ class StaffProfileManager
                 DB::table('staff_profile_permissions')->insert(['profile_id' => $profile->id, 'permission_code' => $code]);
             }
             $action = ! $id ? 'access.profile.created' : ($before['is_active'] && ! $profile->is_active ? 'access.profile.deactivated' : 'access.profile.updated');
-            $this->audit->record($actor, $profile, $action, $before, $this->snapshot($profile));
+            $this->audit->record($actor, $profile, new ProfileChange($action, $before, $this->snapshot($profile)));
 
             return $profile;
         }, 3);
     }
 
-    public function assign(User $user, int $staffId, int $profileId, ?int $expectedProfileId, int $expectedVersion): void
+    /** @param array{user_id:int|string, profile_id:int|string, expected_profile_id?:int|string|null, expected_version:int|string} $input */
+    public function assign(User $user, array $input): void
     {
-        DB::transaction(function () use ($user, $staffId, $profileId, $expectedProfileId, $expectedVersion) {
+        DB::transaction(function () use ($user, $input) {
+            $staffId = (int) $input['user_id'];
+            $profileId = (int) $input['profile_id'];
             $actor = $this->actor($user);
             $oldId = DB::table('staff_profile_assignments')->where('user_id', $staffId)->value('profile_id');
             $profiles = StaffAccessProfile::whereIn('id', array_filter([$oldId, $profileId]))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $profile = $profiles->get($profileId);
             $staff = User::lockForUpdate()->findOrFail($staffId);
-            if ($staff->role !== 'pemerintah' || $staff->is_active !== true) {
-                throw ValidationException::withMessages(['user_id' => 'Profil hanya dapat ditetapkan kepada akun Pemerintah yang aktif.']);
-            }
-            if (! $profile || ! $profile->is_active) {
-                throw ValidationException::withMessages(['profile_id' => 'Pilih profil aktif yang tersedia.']);
-            }
-            if ($profile->version !== $expectedVersion || ($oldId ? (int) $oldId : null) !== $expectedProfileId) {
-                throw ValidationException::withMessages(['profile_id' => 'Profil atau penetapan sudah berubah. Tinjau ulang pilihan sebelum menyimpan.']);
-            }
+            $this->validateAssignment($staff, $profile, $oldId, $input);
             if ((int) $oldId === $profileId) {
                 return;
             }
@@ -90,7 +85,7 @@ class StaffProfileManager
                 $profiles[$oldId]->version++;
                 $profiles[$oldId]->save();
             }
-            $this->audit->record($actor, $profile, 'access.profile.assigned', ['profile_name' => $oldName], ['profile_name' => $profile->name], $staff);
+            $this->audit->record($actor, $profile, new ProfileChange('access.profile.assigned', ['profile_name' => $oldName], ['profile_name' => $profile->name], $staff));
         }, 3);
     }
 
@@ -106,7 +101,22 @@ class StaffProfileManager
             $before = $this->snapshot($profile);
             DB::table('staff_profile_permissions')->where('profile_id', $id)->delete();
             $profile->delete();
-            $this->audit->record($actor, $profile, 'access.profile.deleted', $before, []);
+            $this->audit->record($actor, $profile, new ProfileChange('access.profile.deleted', $before, []));
         }, 3);
+    }
+
+    private function validateAssignment(User $staff, ?StaffAccessProfile $profile, mixed $oldId, array $input): void
+    {
+        $expectedProfileId = isset($input['expected_profile_id']) ? (int) $input['expected_profile_id'] : null;
+        $expectedVersion = (int) $input['expected_version'];
+        if ($staff->role !== 'pemerintah' || $staff->is_active !== true) {
+            throw ValidationException::withMessages(['user_id' => 'Profil hanya dapat ditetapkan kepada akun Pemerintah yang aktif.']);
+        }
+        if (! $profile || ! $profile->is_active) {
+            throw ValidationException::withMessages(['profile_id' => 'Pilih profil aktif yang tersedia.']);
+        }
+        if ($profile->version !== $expectedVersion || ($oldId ? (int) $oldId : null) !== $expectedProfileId) {
+            throw ValidationException::withMessages(['profile_id' => 'Profil atau penetapan sudah berubah. Tinjau ulang pilihan sebelum menyimpan.']);
+        }
     }
 }

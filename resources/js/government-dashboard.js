@@ -1,6 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { dashboardAreas } from './government-dashboard-areas';
+import { setupDashboardFilterSearch } from './government-dashboard-filter-search';
 import { savedViewFocusHash, setupSavedDashboardViews } from './government-dashboard-saved-views';
 
 const root = document.querySelector('[data-government-dashboard]');
@@ -19,6 +20,7 @@ const mapElement = find('[data-gov-map]');
 const tileStatus = find('[data-gov-tile-status]');
 const tileRetry = find('[data-gov-tile-retry]');
 const life = new AbortController();
+setupDashboardFilterSearch([kabupaten, kecamatan, desa], life.signal);
 const refreshInterval = 30_000;
 let refreshTimer, pageSuspended = false;
 let tabVisible = document.visibilityState === 'visible';

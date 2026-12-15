@@ -3,24 +3,14 @@
 namespace App\Http\Requests;
 
 use App\Services\Pengajuan\LocationCatalog;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
-class SaveLokasiPengajuanRequest extends FormRequest
+class SaveLokasiPengajuanRequest extends LocationRequest
 {
     public function authorize(): bool
     {
         return $this->user()?->role === 'masyarakat';
-    }
-
-    protected function prepareForValidation(): void
-    {
-        foreach (['latitude', 'longitude'] as $field) {
-            if (is_string($this->input($field))) {
-                $this->merge([$field => str_replace(',', '.', trim($this->input($field)))]);
-            }
-        }
     }
 
     public function rules(): array
@@ -32,8 +22,7 @@ class SaveLokasiPengajuanRequest extends FormRequest
             'kecamatan' => ['required', 'string', 'max:150'],
             'desa' => ['required', 'string', 'max:20'],
             'alamat' => ['required', 'string', 'max:2000'],
-            'latitude' => ['nullable', 'required_with:longitude', 'numeric', 'between:-90,90', 'decimal:0,7'],
-            'longitude' => ['nullable', 'required_with:latitude', 'numeric', 'between:-180,180', 'decimal:0,7'],
+            ...$this->coordinateRules(),
         ];
     }
 
@@ -57,13 +46,9 @@ class SaveLokasiPengajuanRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'required' => ':attribute wajib diisi.',
+            ...parent::messages(),
             'required_with' => 'Lintang dan bujur harus diisi berpasangan, atau keduanya dikosongkan.',
-            'string' => ':attribute harus berupa teks.',
-            'max.string' => ':attribute maksimal :max karakter.',
-            'numeric' => ':attribute harus berupa angka desimal.',
             'between' => ':attribute berada di luar rentang koordinat yang valid.',
-            'decimal' => ':attribute maksimal 7 angka di belakang koma.',
             'in' => 'Pilih :attribute yang tersedia.',
         ];
     }

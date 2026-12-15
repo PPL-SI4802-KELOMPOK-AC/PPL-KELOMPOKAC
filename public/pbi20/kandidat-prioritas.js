@@ -248,14 +248,14 @@ function updateSummary(total, firstPage, details) {
     const top = firstPage.data.slice(0, 5);
     const first = top[0];
     const firstDetail = details.get(first?.id);
-    const known = top.map(candidate => details.get(candidate.id)?.indikator?.jumlah_kk_terdampak)
+    const known = top.map(candidate => unservedHouseholdCount(details.get(candidate.id)?.indikator))
         .filter(value => value != null);
     const sum = known.reduce((total, value) => total + value, 0);
-    const firstCount = firstDetail?.indikator?.jumlah_kk_terdampak;
+    const firstCount = unservedHouseholdLabel(firstDetail?.indikator);
     const firstMetadata = [
         first?.kode_referensi,
         first && (firstDetail?.wilayah_tersedia ?? first.wilayah_tersedia) === false ? 'Master tidak tersedia' : null,
-        firstCount == null ? null : number.format(firstCount) + ' KK',
+        firstCount,
     ];
     text(find('[data-total]'), number.format(total));
     text(find('[data-top-kk]'), known.length ? number.format(sum) + ' KK' : unavailable);
@@ -303,6 +303,9 @@ function renderRow(candidate, detail, firstId, previous, next) {
     if (candidate.catatan_pertimbangan) region.append(element('small', candidate.catatan_pertimbangan, 'pbi20-note-preview'));
     const indicators = detail?.indikator;
     const missing = '—';
+    const submissionCount = indicators?.jumlah_pengajuan;
+    const submissions = element('td', submissionCount == null ? missing : number.format(submissionCount), 'pbi20-number');
+    submissions.dataset.submissionTotal = '';
     const actions = element('td', '', 'pbi20-row-actions');
     const ordering = element('div', '', 'pbi20-order-buttons');
     for (const [label, direction, neighbor] of [['Naik', 'naik', previous], ['Turun', 'turun', next]]) {
@@ -329,9 +332,8 @@ function renderRow(candidate, detail, firstId, previous, next) {
         region,
         element('td', indicators?.kabupaten ?? missing),
         element('td', unservedHouseholdLabel(indicators) ?? missing, 'pbi20-number'),
-        element('td', missing, 'pbi20-table-unavailable'),
-        element('td', missing, 'pbi20-table-unavailable'),
-        element('td', missing, 'pbi20-table-unavailable'),
+        element('td', indicators?.kecamatan ?? missing),
+        submissions,
         actions,
     );
     return row;
@@ -477,22 +479,48 @@ const addForm = find('[data-add-form]');
 const searchResults = find('[data-search-results]');
 const options = find('[data-options]');
 const searchPages = find('[data-search-pagination]');
+const addSelection = find('[data-add-selection]');
 const addButton = find('[type=submit]', addForm);
 const addError = find('[data-add-error]');
 let searchRequest;
 let searchTerm = '';
+let searchPage = 1;
+const selectedAddRegions = new Map();
 let savingCandidate = false;
+
+function updateAddSelection() {
+    const selected = [...selectedAddRegions.values()];
+    text(addSelection, selected.length
+        ? number.format(selected.length) + ' wilayah dipilih: ' + selected.map(region => region.nama_wilayah).join(', ')
+        : '');
+    addButton.disabled = savingCandidate || !selected.length;
+}
 
 function regionOption(region) {
     const label = element('label', '', 'pbi20-option');
-    const radio = document.createElement('input');
-    radio.type = 'radio';
-    radio.name = 'wilayah_id';
-    radio.value = region.id;
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.name = 'wilayah_id';
+    checkbox.value = region.id;
+    checkbox.disabled = region.sudah_ditambahkan;
+    if (region.sudah_ditambahkan) selectedAddRegions.delete(region.id);
+    checkbox.checked = selectedAddRegions.has(region.id);
+    checkbox.addEventListener('change', () => {
+        if (checkbox.checked) selectedAddRegions.set(region.id, region);
+        else selectedAddRegions.delete(region.id);
+        updateAddSelection();
+    });
     const description = document.createElement('span');
-    description.append(element('strong', region.nama_wilayah));
-    if (region.kode_referensi) description.append(element('small', region.kode_referensi));
-    label.append(radio, description);
+    description.append(
+        element('strong', region.nama_wilayah),
+        element('small', region.kode_referensi || 'Kode referensi belum tersedia'),
+        element('small', [
+            region.kecamatan ? 'Kecamatan ' + region.kecamatan : 'Kecamatan belum tersedia',
+            region.kabupaten || 'Kabupaten/kota belum tersedia',
+        ].join(' · ')),
+    );
+    if (region.sudah_ditambahkan) description.append(element('small', 'Sudah ditambahkan'));
+    label.append(checkbox, description);
     return label;
 }
 
@@ -503,19 +531,27 @@ async function searchRegions(page = 1) {
     text(find('[data-search-status]'), 'Mencari wilayah…');
     text(find('[data-search-error]'), '');
     text(addError, '');
-    addButton.disabled = true;
     options.hidden = true;
     searchPages.hidden = true;
     searchResults.replaceChildren();
+    updateAddSelection();
+    addButton.disabled = true;
     try {
-        const result = await request(pageUrl(root.dataset.search, { q: searchTerm, page }), { signal });
+        const term = searchTerm;
+        let result = await request(pageUrl(root.dataset.search, { q: term, page }), { signal });
+        while (!signal.aborted && result.current_page > result.last_page) {
+            result = await request(pageUrl(root.dataset.search, { q: term, page: result.last_page }), { signal });
+        }
         if (signal.aborted) return;
+        searchPage = result.current_page;
         searchResults.replaceChildren(...result.data.map(regionOption));
+        updateAddSelection();
         options.hidden = result.data.length === 0;
         text(find('[data-search-status]'), options.hidden ? 'Tidak ada wilayah tersedia yang cocok.' : '');
         pagination(searchPages, result, searchRegions);
     } catch (error) {
         if (signal.aborted) return;
+        updateAddSelection();
         text(find('[data-search-status]'), '');
         text(find('[data-search-error]'), error.message);
     }
@@ -528,7 +564,14 @@ const noteRead = find('[data-note-read]');
 const noteEdit = find('textarea', noteForm);
 const detailError = find('[data-detail-error]');
 const noteError = find('[data-note-error]');
+const photoStatus = find('[data-photo-status]');
+const photoGrid = find('[data-photo-grid]');
+const photoCount = find('[data-photo-count]');
+const photoPages = find('[data-photo-pagination]');
+const photoRetry = find('[data-photo-retry]');
+const photoDate = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'Asia/Jakarta' });
 let detailRequest;
+let photoRequest;
 let currentDetail;
 let savingNote = false;
 
@@ -546,29 +589,103 @@ function showNote(editing) {
     if (editing) noteEdit.focus();
 }
 
+function documentationPhoto(photo) {
+    const ticket = 'Pengajuan ' + photo.nomor_pengajuan;
+    const figure = document.createElement('figure');
+    const image = document.createElement('img');
+    const caption = document.createElement('figcaption');
+    image.alt = photo.keterangan || 'Foto dokumentasi ' + ticket;
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.addEventListener('error', () => {
+        image.replaceWith(element('p', 'Foto tidak dapat dimuat.', 'pbi20-photo-error'));
+    }, { once: true });
+    image.src = photo.url;
+    if (photo.keterangan) caption.append(element('strong', photo.keterangan));
+    caption.append(element('span', ticket));
+    if (photo.diajukan_pada) {
+        const date = element('time', photoDate.format(new Date(photo.diajukan_pada + 'T00:00:00Z')));
+        date.dateTime = photo.diajukan_pada;
+        caption.append(date);
+    }
+    figure.append(image, caption);
+    return figure;
+}
+
+async function loadPhotos(id, page = 1) {
+    photoRequest?.abort();
+    photoRequest = new AbortController();
+    const { signal } = photoRequest;
+    photoRetry.hidden = true;
+    text(photoStatus, 'Memuat dokumentasi foto…');
+    try {
+        const result = await request(pageUrl(candidateUrl(id) + '/dokumentasi', { page }), { signal });
+        if (signal.aborted) return;
+        photoGrid.replaceChildren(...result.data.map(documentationPhoto));
+        text(photoCount, result.total ? number.format(result.total) + ' foto' : '');
+        text(photoStatus, result.total ? '' : 'Dokumentasi foto belum tersedia untuk wilayah ini.');
+        pagination(photoPages, result, next => loadPhotos(id, next));
+    } catch (error) {
+        if (signal.aborted) return;
+        text(photoStatus, error.message);
+        photoRetry.hidden = false;
+        photoRetry.onclick = () => loadPhotos(id, page);
+    }
+}
+
+function resetPhotos() {
+    photoRequest?.abort();
+    photoGrid.replaceChildren();
+    text(photoCount, '');
+    text(photoStatus, '');
+    photoPages.hidden = true;
+    photoRetry.hidden = true;
+}
+
+function syncSubmissionTotal(candidate) {
+    const total = candidate.indikator?.jumlah_pengajuan;
+    const details = currentList?.details;
+    if (details?.has(candidate.id)) {
+        const cached = details.get(candidate.id);
+        if (cached?.indikator) {
+            cached.indikator.jumlah_pengajuan = total;
+        } else if (candidate.indikator) {
+            details.set(candidate.id, candidate);
+        }
+    }
+    const cell = find('[data-candidate-id="' + CSS.escape(String(candidate.id)) + '"] [data-submission-total]');
+    if (cell) text(cell, total == null ? '—' : number.format(total));
+}
+
 function renderDetail(candidate, editing) {
     currentDetail = candidate;
     find('[data-missing]').hidden = candidate.wilayah_tersedia;
     const indicators = candidate.indikator;
+    const submissions = indicators?.pengajuan_per_status ?? [];
+    const coordinates = indicators?.koordinat_wilayah;
     entries(find('[data-identity-values]'), [
         ['Nama wilayah', candidate.nama_wilayah],
         ['Kode referensi', candidate.kode_referensi || null],
         ['Kabupaten/Kota', indicators?.kabupaten],
+        ['Kecamatan', indicators?.kecamatan],
         ['Peringkat', candidate.posisi == null ? null : number.format(candidate.posisi)],
+        ['Koordinat Wilayah', coordinates ? coordinates.latitude + ', ' + coordinates.longitude : null],
     ]);
 
-    entries(find('[data-indicator-values]'), [
-        ['Belum Listrik', unservedHouseholdLabel(indicators)],
-        ['Jarak Jaringan', null],
-        ['Akses Jalan', null],
-        ['Potensi Surya', null],
+    const total = indicators?.jumlah_pengajuan;
+    entries(find('[data-needs-values]'), [
+        ['Jumlah KK belum berlistrik', unservedHouseholdLabel(indicators)],
+        ['Jumlah pengajuan terkait', total == null ? null : number.format(total) + ' pengajuan'],
     ]);
 
-    const submissions = indicators?.pengajuan_per_status ?? [];
     find('[data-submissions]').hidden = submissions.length === 0;
     entries(find('[data-submission-values]'), submissions.map(
         ({ label, jumlah }) => [label, displayCount(jumlah)],
     ));
+    const invalidSubmissions = indicators?.jumlah_pengajuan_status_tidak_valid ?? 0;
+    text(find('[data-submission-warning]'), invalidSubmissions
+        ? number.format(invalidSubmissions) + ' pengajuan berstatus kosong atau tidak dikenal dikecualikan dari total.'
+        : '');
     noteEdit.value = candidate.catatan_pertimbangan ?? '';
     text(find('[data-note-text]'), candidate.catatan_pertimbangan || 'Belum ada catatan.');
     detailContent.hidden = false;
@@ -577,6 +694,7 @@ function renderDetail(candidate, editing) {
 
 async function openDetail(id, editing) {
     detailRequest?.abort();
+    resetPhotos();
     detailRequest = new AbortController();
     const { signal } = detailRequest;
     currentDetail = null;
@@ -587,7 +705,11 @@ async function openDetail(id, editing) {
     detailDialog.showModal();
     try {
         const candidate = await request(candidateUrl(id), { signal });
-        if (!signal.aborted) renderDetail(candidate, editing);
+        if (!signal.aborted) {
+            renderDetail(candidate, editing);
+            syncSubmissionTotal(candidate);
+            loadPhotos(id);
+        }
     } catch (error) {
         if (!signal.aborted) text(detailError, error.message);
     } finally {
@@ -750,6 +872,7 @@ find('[data-open-add]').addEventListener('click', () => {
     addForm.reset();
     searchForm.reset();
     searchTerm = '';
+    selectedAddRegions.clear();
     addDialog.showModal();
     searchRegions();
 });
@@ -758,30 +881,44 @@ searchForm.addEventListener('submit', event => {
     searchTerm = find('[name=q]', searchForm).value.trim();
     searchRegions();
 });
-addForm.addEventListener('change', () => {
-    addButton.disabled = !find('[name=wilayah_id]:checked', addForm);
-});
 addForm.addEventListener('submit', async event => {
     event.preventDefault();
-    const fields = new FormData(addForm);
-    const region = fields.get('wilayah_id');
-    if (!region || savingCandidate) return;
+    if (!selectedAddRegions.size || savingCandidate) return;
+    const note = new FormData(addForm).get('catatan_pertimbangan').trim() || null;
     savingCandidate = true;
     const unlock = lockDialog(addDialog, 'button, input, textarea');
     text(addError, '');
+    const errors = [];
+    let added = 0;
     try {
-        await request(root.dataset.store, {
-            method: 'POST',
-            body: { wilayah_id: region, catatan_pertimbangan: fields.get('catatan_pertimbangan').trim() || null },
-        });
-        addDialog.close();
-        text(find('[data-success]'), 'Wilayah ditambahkan ke daftar kandidat.');
-        await loadList(selectedRegion ? listPage : 1);
-    } catch (error) {
-        text(addError, error.message);
+        for (const [id, region] of selectedAddRegions) {
+            try {
+                await request(root.dataset.store, {
+                    method: 'POST',
+                    body: { wilayah_id: String(id), catatan_pertimbangan: note },
+                });
+                selectedAddRegions.delete(id);
+                added++;
+            } catch (error) {
+                if (error.status === 409 && error.message === 'Wilayah sudah menjadi kandidat.') {
+                    selectedAddRegions.delete(id);
+                }
+                errors.push(region.nama_wilayah + ' — ' + error.message);
+            }
+        }
+        if (!errors.length) addDialog.close();
+        if (added) {
+            text(find('[data-success]'), added === 1 ? 'Wilayah ditambahkan ke daftar kandidat.'
+                : number.format(added) + ' wilayah ditambahkan ke daftar kandidat.');
+            await loadList(selectedRegion ? listPage : 1);
+        }
     } finally {
         savingCandidate = false;
         unlock();
+    }
+    if (errors.length) {
+        await searchRegions(searchPage);
+        text(addError, errors.join(' '));
     }
 });
 
@@ -812,7 +949,10 @@ noteForm.addEventListener('submit', async event => {
 
 for (const [dialog, isSaving, cancelRequest] of [
     [addDialog, () => savingCandidate, () => searchRequest?.abort()],
-    [detailDialog, () => savingNote, () => detailRequest?.abort()],
+    [detailDialog, () => savingNote, () => {
+        detailRequest?.abort();
+        resetPhotos();
+    }],
     [removeDialog, () => removing, () => { removalCandidate = null; }],
     [historyDialog, () => false, () => historyRequest?.abort()],
 ]) {

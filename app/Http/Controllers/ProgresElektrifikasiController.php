@@ -12,8 +12,6 @@ use Illuminate\Validation\ValidationException;
 
 class ProgresElektrifikasiController extends Controller
 {
-    private const TAHAP = ['Survei' => 1, 'Pemasangan' => 2, 'Selesai' => 3];
-
     public function index()
     {
         return view('progres.index');
@@ -40,16 +38,8 @@ class ProgresElektrifikasiController extends Controller
             ->where('dicatat_oleh', $request->user()->id)->selectRaw('wilayah_id, COUNT(*) AS draft_count')->groupBy('wilayah_id')->get()->keyBy('wilayah_id');
         $regions->getCollection()->transform(function (Wilayah $wilayah) use ($finals, $drafts) {
             $latest = $finals->get($wilayah->id);
-            return [
-                'id' => $wilayah->id,
-                'nama' => $wilayah->nama_wilayah,
-                'alamat' => $wilayah->alamat_deskriptif,
-                'latitude' => $wilayah->latitude,
-                'longitude' => $wilayah->longitude,
-                'kondisi_listrik' => $wilayah->kondisi_listrik,
-                // Data ini hanya menunjukkan jumlah KK terdampak, bukan target/capaian terlayani.
-                'kk_terdampak' => $wilayah->jumlah_kk_terdampak,
-                'latest_final' => $latest ? $this->present($latest) : null,
+            return $wilayah->progressSummary() + [
+                'latest_final' => $latest ? $latest->progressDetails() : null,
                 'draft_count' => (int) ($drafts->get($wilayah->id)->draft_count ?? 0),
             ];
         });
@@ -64,12 +54,8 @@ class ProgresElektrifikasiController extends Controller
                 ->orWhere(fn ($own) => $own->where('status', 'draft')->where('dicatat_oleh', $request->user()->id)))
             ->orderByDesc('tanggal_progres')->orderByDesc('id')->get();
         return response()->json([
-            'wilayah' => [
-                'id' => $wilayah->id, 'nama' => $wilayah->nama_wilayah, 'alamat' => $wilayah->alamat_deskriptif,
-                'latitude' => $wilayah->latitude, 'longitude' => $wilayah->longitude,
-                'kondisi_listrik' => $wilayah->kondisi_listrik, 'kk_terdampak' => $wilayah->jumlah_kk_terdampak,
-            ],
-            'catatan' => $records->map(fn ($record) => $this->present($record))->values(),
+            'wilayah' => $wilayah->progressSummary(),
+            'catatan' => $records->map(fn ($record) => $record->progressDetails())->values(),
         ]);
     }
 
@@ -87,7 +73,7 @@ class ProgresElektrifikasiController extends Controller
         $record = ProgresElektrifikasi::create($this->draftPayload($input) + [
             'status' => 'draft', 'dicatat_oleh' => $request->user()->id,
         ]);
-        return response()->json(['message' => 'Draf progres disimpan.', 'progres' => $this->present($record)], 201);
+        return response()->json(['message' => 'Draf progres disimpan.', 'progres' => $record->progressDetails()], 201);
     }
 
     public function update(SaveProgresElektrifikasiRequest $request, ProgresElektrifikasi $progres)
@@ -97,48 +83,22 @@ class ProgresElektrifikasiController extends Controller
         abort_unless((int) $input['wilayah_id'] === (int) $progres->wilayah_id, 422, 'Wilayah draf tidak dapat diganti.');
         $this->assertSubmissionMatchesRegion($input['pengajuan_id'] ?? null, (int) $progres->wilayah_id);
         $progres->fill($this->draftPayload($input))->save();
-        return response()->json(['message' => 'Draf progres diperbarui.', 'progres' => $this->present($progres->fresh())]);
+        return response()->json(['message' => 'Draf progres diperbarui.', 'progres' => $progres->fresh()->progressDetails()]);
     }
 
     public function finalize(Request $request, ProgresElektrifikasi $progres)
     {
         $this->authorizeDraft($request, $progres);
-        $errors = [];
-        foreach ([
-            'tahap' => 'tahap_progres',
-            'tanggal_progres' => 'tanggal_progres',
-            'capaian_kk' => 'capaian_kk',
-        ] as $field => $column) {
-            if ($progres->{$column} === null || $progres->{$column} === '') {
-                $errors[$field] = 'Lengkapi data ini sebelum finalisasi.';
-            }
-        }
-        if ($errors !== []) throw ValidationException::withMessages($errors);
+        $progres->validateCompleteness();
 
         DB::transaction(function () use ($request, $progres) {
-            Wilayah::query()->whereKey($progres->wilayah_id)->lockForUpdate()->firstOrFail();
-            $fresh = ProgresElektrifikasi::query()->whereKey($progres->id)->lockForUpdate()->firstOrFail();
-            abort_unless($fresh->status === 'draft' && (int) $fresh->dicatat_oleh === (int) $request->user()->id, 403);
+            $fresh = $this->lockDraft($progres, $request->user()->id);
             $this->assertSubmissionMatchesRegion($fresh->pengajuan_id, (int) $fresh->wilayah_id);
             $previous = ProgresElektrifikasi::query()->where('wilayah_id', $fresh->wilayah_id)->where('status', 'final')
                 ->orderByDesc('tanggal_progres')->orderByDesc('id')->lockForUpdate()->first();
-            if ($previous && $fresh->dikoreksi_dari_id === null) {
-                if (self::TAHAP[$fresh->tahap_progres] < self::TAHAP[$previous->tahap_progres]) {
-                    throw ValidationException::withMessages(['tahap' => 'Tahap final tidak boleh mundur dari catatan final terbaru.']);
-                }
-                if ($fresh->capaian_kk < $previous->capaian_kk) {
-                    throw ValidationException::withMessages(['capaian_kk' => 'Capaian KK kumulatif tidak boleh lebih rendah dari catatan final terbaru.']);
-                }
-            }
-            if ($fresh->dikoreksi_dari_id !== null && trim((string) $fresh->alasan_koreksi) === '') {
-                throw ValidationException::withMessages(['alasan_koreksi' => 'Alasan koreksi wajib diisi.']);
-            }
-            $fresh->status = 'final';
-            $fresh->finalized_by = $request->user()->id;
-            $fresh->finalized_at = now();
-            $fresh->save();
+            $fresh->finalizeBy($request->user()->id, $previous);
         });
-        return response()->json(['message' => 'Catatan progres difinalkan.', 'progres' => $this->present($progres->fresh())]);
+        return response()->json(['message' => 'Catatan progres difinalkan.', 'progres' => $progres->fresh()->progressDetails()]);
     }
 
     public function correct(SaveProgresElektrifikasiRequest $request, ProgresElektrifikasi $progres)
@@ -153,15 +113,12 @@ class ProgresElektrifikasiController extends Controller
         }
         $input['wilayah_id'] = $regionId;
         $this->assertSubmissionMatchesRegion($input['pengajuan_id'] ?? $progres->pengajuan_id, $regionId);
-        $record = ProgresElektrifikasi::create($this->draftPayload($input + [
-            'tahap' => $progres->tahap_progres, 'tanggal_progres' => $progres->tanggal_progres?->toDateString(),
-            'capaian_kk' => $progres->capaian_kk, 'keterangan' => $progres->catatan_progres,
-        ]) + [
+        $record = ProgresElektrifikasi::create($this->draftPayload($input + $progres->correctionDefaults()) + [
             'pengajuan_id' => $input['pengajuan_id'] ?? $progres->pengajuan_id,
             'status' => 'draft', 'dicatat_oleh' => $request->user()->id,
             'dikoreksi_dari_id' => $progres->id, 'alasan_koreksi' => $reason,
         ]);
-        return response()->json(['message' => 'Draf koreksi dibuat. Catatan final lama tetap tersimpan.', 'progres' => $this->present($record)], 201);
+        return response()->json(['message' => 'Draf koreksi dibuat. Catatan final lama tetap tersimpan.', 'progres' => $record->progressDetails()], 201);
     }
 
     public function destroy(Request $request, ProgresElektrifikasi $progres)
@@ -194,16 +151,12 @@ class ProgresElektrifikasiController extends Controller
         ];
     }
 
-    private function present(ProgresElektrifikasi $record): array
+    private function lockDraft(ProgresElektrifikasi $progres, int $userId): ProgresElektrifikasi
     {
-        return [
-            'id' => $record->id, 'wilayah_id' => $record->wilayah_id, 'pengajuan_id' => $record->pengajuan_id,
-            'tahap' => $record->tahap_progres, 'tanggal_progres' => $record->tanggal_progres?->toDateString(),
-            'capaian_kk' => $record->capaian_kk, 'keterangan' => $record->catatan_progres,
-            'status' => $record->status, 'dicatat_oleh' => $record->dicatat_oleh,
-            'pencatat' => $record->relationLoaded('pencatat') ? $record->pencatat?->name : null,
-            'finalized_at' => $record->finalized_at?->toIso8601String(),
-            'dikoreksi_dari_id' => $record->dikoreksi_dari_id, 'alasan_koreksi' => $record->alasan_koreksi,
-        ];
+        Wilayah::query()->whereKey($progres->wilayah_id)->lockForUpdate()->firstOrFail();
+        $fresh = ProgresElektrifikasi::query()->whereKey($progres->id)->lockForUpdate()->firstOrFail();
+        abort_unless($fresh->status === 'draft' && (int) $fresh->dicatat_oleh === (int) $userId, 403);
+
+        return $fresh;
     }
 }

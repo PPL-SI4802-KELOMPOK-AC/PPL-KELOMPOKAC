@@ -19,8 +19,8 @@ class TC2304Test extends PBI23TestCase
             $this->assertSame('admin', $user->fresh()->role);
             $this->assertTrue(Hash::check('password-baru-456', $user->fresh()->password));
             $this->assertDatabaseHas('admin_activity_logs', ['subject_id' => $user->id, 'action' => 'user.updated']);
-            $b->logout()->visit('/login')->pause($this->stepPause())->typeSlowly('email', 'edit@pbi23.example.test', $this->typingPause())->pause($this->stepPause())->typeSlowly('password', 'password-khusus-uji', $this->typingPause())->pause($this->stepPause())
-                ->press('Masuk')->pause($this->stepPause())->waitForText('Email atau kata sandi salah');
+            $this->attemptPreviousPassword($b, 'edit@pbi23.example.test')
+                ->waitForText('Email atau kata sandi salah');
             $this->capture($b, 'TC-23-04-password-lama-ditolak');
             $b->typeSlowly('password', 'password-baru-456', $this->typingPause())->pause($this->stepPause())->press('Masuk')->pause($this->stepPause())->waitForLocation('/admin/ringkasan')
                 ->visit('/admin/pengguna')->pause($this->stepPause())->waitForText('Kelola data operasional')->assertSee('Admin Hasil Edit');

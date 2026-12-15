@@ -28,7 +28,8 @@ class TC_PBI20_03_MenambahkanKandidatWilayahTest extends DuskTestCase
 
             $second->pressForChange('Tambahkan kandidat')->waitForTextIn('[data-add-error]', 'Wilayah sudah menjadi kandidat.');
             $second->click('[data-add-dialog] [data-close]')->click('[data-open-add]')
-                ->waitForTextIn('[data-search-status]', 'Tidak ada wilayah tersedia yang cocok.');
+                ->waitForTextIn('[data-search-results]', 'Sudah ditambahkan')
+                ->assertDisabled($selection);
         });
 
         $this->assertDatabaseCount('kandidat_prioritas', 1);

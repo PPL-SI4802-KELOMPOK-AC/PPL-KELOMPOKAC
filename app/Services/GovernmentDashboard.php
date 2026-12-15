@@ -2,13 +2,10 @@
 
 namespace App\Services;
 
-use App\Services\Map\CachedGeometry;
 use App\Services\Map\Geometry;
-use App\Services\Map\MapData;
 use App\Services\Pengajuan\LocationCatalog;
 use DomainException;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /** Read-only dashboard. No indicator snapshots: each request reads the current database. */
@@ -19,7 +16,7 @@ class GovernmentDashboard
         'diproses' => 'Diproses', 'selesai' => 'Selesai', 'ditolak' => 'Ditolak',
     ];
 
-    public function __construct(private LocationCatalog $catalog) {}
+    public function __construct(private LocationCatalog $catalog, private DashboardRegions $regions) {}
 
     private function firstSubmissions(): Builder
     {
@@ -42,24 +39,9 @@ class GovernmentDashboard
         return $query;
     }
 
-    private function masterRegions(?array $regionCodes, ?string $condition): Builder
-    {
-        $regions = DB::table('wilayah as w');
-        if ($regionCodes !== null) {
-            $regions->whereIn('w.kode_referensi', $regionCodes);
-        }
-        if ($condition === 'unknown') {
-            $regions->whereNull('w.kondisi_listrik');
-        } elseif ($condition !== null) {
-            $regions->where('w.kondisi_listrik', $condition);
-        }
-
-        return $regions;
-    }
-
     private function indicatorRegions(?int $year, ?array $regionCodes, ?string $condition): Builder
     {
-        $regions = $this->masterRegions($regionCodes, $condition);
+        $regions = $this->regions->masterRegions($regionCodes, $condition);
         if ($year !== null) {
             $cohort = $this->submissions($year)->select('p.wilayah_id')->whereNotNull('p.wilayah_id');
             $regions->where(function ($q) use ($cohort, $year) {
@@ -73,42 +55,6 @@ class GovernmentDashboard
         }
 
         return $regions;
-    }
-
-    private function hasElectricityNeed(?int $kk, ?string $condition): bool
-    {
-        return ($kk !== null && $kk > 0) || in_array($condition,
-            ['belum_berlistrik', 'akses_terbatas', 'ada_kk_belum_berlistrik'], true);
-    }
-
-    private function polygonAreas(?array $regionCodes, ?string $condition): array
-    {
-        $matching = $regionCodes !== null || $condition !== null
-            ? array_fill_keys($this->masterRegions($regionCodes, $condition)->pluck('w.id')->all(), true)
-            : null;
-        $areas = $eligibleCodesById = $catalogByDistrict = [];
-        foreach ($this->masterRegions(null, null)->where('w.kode_referensi', 'like', '32.%')
-            ->select(['w.id', 'w.kode_referensi', 'w.jumlah_kk_terdampak', 'w.kondisi_listrik'])->orderBy('w.id')->cursor() as $region) {
-            $code = $region->kode_referensi;
-            $district = substr($code, 0, 2).substr($code, 3, 2);
-            $catalogByDistrict[$district] ??= array_fill_keys(array_column($this->catalog->villages($district), 'code'), true);
-            if (! isset($catalogByDistrict[$district][$code])) {
-                continue;
-            }
-            if ($matching !== null && ! isset($matching[$region->id])) {
-                $areas[$code] ??= 'outside';
-
-                continue;
-            }
-            $eligibleCodesById[$region->id] = $code;
-            if (isset($areas[$code]) && $areas[$code] !== 'outside') {
-                continue;
-            }
-            $kk = $region->jumlah_kk_terdampak === null ? null : (int) $region->jumlah_kk_terdampak;
-            $areas[$code] = $this->hasElectricityNeed($kk, $region->kondisi_listrik) ? 'unserved' : 'needs_data';
-        }
-
-        return [$areas, $eligibleCodesById];
     }
 
     private function polygonSubmissions(?int $year): Builder
@@ -127,25 +73,18 @@ class GovernmentDashboard
             return [];
         }
 
-        $district = str_replace('.', '', substr($code, 0, 5));
-        $path = public_path("data/map-boundaries/villages-{$district}.geojson");
-        $features = is_readable($path) ? (json_decode(file_get_contents($path), true)['features'] ?? []) : [];
-        $geometry = collect($features)->firstWhere('properties.code', $code)['geometry'] ?? null;
-        if (! in_array($geometry['type'] ?? null, ['Polygon', 'MultiPolygon'], true)) {
+        $geometry = Geometry::villageBoundary($code);
+        if ($geometry === null) {
             return [];
         }
 
         $points = [];
         foreach ($locations as $location) {
-            if (! is_numeric($location->latitude) || ! is_numeric($location->longitude)) {
+            $point = $this->pointInVillage($location, $geometry);
+            if ($point === null) {
                 continue;
             }
-            $lat = (float) $location->latitude;
-            $lng = (float) $location->longitude;
-            if (! is_finite($lat) || ! is_finite($lng) || abs($lat) > 90 || abs($lng) > 180
-                || ! Geometry::contains($geometry, [$lng, $lat])) {
-                continue;
-            }
+            [$lat, $lng] = $point;
             $points[] = [
                 'id' => (string) $location->id,
                 'latitude' => $lat,
@@ -189,14 +128,19 @@ class GovernmentDashboard
         return ['items' => $items, 'page' => $result->currentPage(), 'last_page' => $result->lastPage(), 'total' => $result->total()];
     }
 
-    public function areaDetail(string $code, ?int $year, ?array $regionCodes, ?string $condition, ?string $status = null, int $page = 1): array
+    public function areaDetail(array $input, array $filters, ?array $regionCodes): array
     {
+        $code = $input['wilayah'];
+        $year = $filters['year'];
+        $condition = $filters['kondisi'];
+        $status = $input['status_pengajuan'] ?? null;
+        $page = (int) ($input['halaman'] ?? 1);
         $exactCode = fn ($region) => $region->kode_referensi === $code;
-        $regions = $this->masterRegions($regionCodes, $condition)->where('w.kode_referensi', $code)->orderBy('w.id')
+        $regions = $this->regions->masterRegions($regionCodes, $condition)->where('w.kode_referensi', $code)->orderBy('w.id')
             ->get(['w.id', 'w.kode_referensi', 'w.kondisi_listrik', 'w.jumlah_kk_terdampak'])->filter($exactCode);
         $region = $regions->first();
         if (! $region) {
-            $exists = $this->masterRegions(null, null)->where('w.kode_referensi', $code)
+            $exists = $this->regions->masterRegions(null, null)->where('w.kode_referensi', $code)
                 ->get(['w.kode_referensi'])->contains($exactCode);
 
             return ['status' => $exists ? 'outside' : 'missing_master', 'detail' => null];
@@ -205,92 +149,45 @@ class GovernmentDashboard
         if ($status !== null) {
             return ['status' => 'available', 'submission_list' => $this->statusSubmissions($submissions, $code, $status, $page)];
         }
-        $statuses = (clone $submissions)
-            ->selectRaw('p.status_terkini, COUNT(*) AS total')->groupBy('p.status_terkini')->pluck('total', 'status_terkini');
-        $progress = DB::table('progres_elektrifikasi')->where('wilayah_id', $region->id)->where('status', 'final');
-        if ($year !== null) {
-            $progress->where('tanggal_progres', '>=', "$year-01-01")->where('tanggal_progres', '<', ($year + 1).'-01-01');
-        }
 
-        return ['status' => 'available', 'detail' => [
-            'condition' => config('wilayah.kondisi_listrik')[$region->kondisi_listrik] ?? $region->kondisi_listrik,
-            'affected_kk' => $region->jumlah_kk_terdampak === null ? null : (int) $region->jumlah_kk_terdampak,
-            'linked_submissions' => (int) $statuses->sum(),
-            'submission_points' => $this->submissionPoints($submissions, $code),
-            'submissions' => $statuses->map(fn ($count, $status) => [
-                'id' => $status,
-                'status' => self::STATUSES[$status] ?? 'Status belum dikenali', 'count' => (int) $count,
-            ])->values(),
-            'progress' => $progress->orderByDesc('tanggal_progres')->orderByDesc('id')->limit(10)->get(['tahap_progres', 'tanggal_progres']),
-            'unavailable' => ['KK terlayani', 'Persentase realisasi', 'PLTS selesai'],
-        ]];
+        return $this->areaIndicators($region, $submissions, $year);
     }
 
     public function data(?int $year = null, ?array $regionCodes = null, ?string $condition = null): array
     {
         $scoped = $regionCodes !== null || $condition !== null;
-        $regions = $this->indicatorRegions($year, $regionCodes, $condition);
-        $geometry = app(MapData::class)->boundary()['geometry'];
-        $coordinates = new CachedGeometry(Cache::store('file'), $geometry);
-        $features = [];
-        $matchingIds = [];
-        $catalogCodesByDistrict = [];
-        $regionCount = $unlocated = $unserved = $needsData = $unknownTarget = $excluded = 0;
-        $target = 0;
-        // Cursor selects only map/indicator fields; never serialize users, applications or full master records.
-        foreach ($regions->select(['w.id', 'w.kode_referensi', 'w.nama_wilayah', 'w.alamat_deskriptif',
-            'w.latitude', 'w.longitude', 'w.jumlah_kk_terdampak', 'w.kondisi_listrik'])->orderBy('w.id')->cursor() as $region) {
-            $point = null;
-            if (is_numeric($region->latitude) && is_numeric($region->longitude)
-                && abs((float) $region->latitude) <= 90 && abs((float) $region->longitude) <= 180
-                && $coordinates->contains([(float) $region->longitude, (float) $region->latitude])) {
-                $point = [(float) $region->longitude, (float) $region->latitude];
-            }
-            $isJabar = $point !== null || $regionCodes !== null
-                || preg_match('/(?:^|,)\s*JAWA BARAT\s*$/iu', $region->alamat_deskriptif);
-            $code = (string) $region->kode_referensi;
-            if (! $isJabar && preg_match('/^(32)\.(\d{2})\.\d{2}\.\d{4}$/D', $code, $parts)) {
-                if ($scoped) {
-                    $district = $parts[1].$parts[2];
-                    $catalogCodesByDistrict[$district] ??= array_fill_keys(array_column($this->catalog->villages($district), 'code'), true);
-                    $isJabar = isset($catalogCodesByDistrict[$district][$code]);
-                } else {
-                    $isJabar = true;
-                }
-            }
-            if (! $isJabar) {
-                $excluded++;
+        $query = $this->indicatorRegions($year, $regionCodes, $condition);
+        $regions = $this->regions->regionSummary($query, $regionCodes, $condition);
+        $submissions = $this->submissionSummary($year, $scoped ? $regions['matchingIds'] : null);
+        $years = $this->availableYears();
+        $notes = DashboardNotes::notes($regions, $submissions, $scoped);
+        $description = DashboardNotes::periodDescription($year, $scoped);
+        [$areas, $eligibleCodesById] = $this->regions->polygonAreas($regionCodes, $condition);
+        $areasWithSubmissions = $this->polygonSubmissions($year)
+            ->join('wilayah as w', 'w.id', '=', 'p.wilayah_id')
+            ->where('w.kode_referensi', 'like', '32.%')->distinct()->pluck('p.wilayah_id')
+            ->map(fn ($id) => $eligibleCodesById[$id] ?? null)->filter()->unique()->sort()->values()->all();
 
-                continue;
-            }
-            $regionCount++;
-            if ($scoped) {
-                $matchingIds[] = (int) $region->id;
-            }
-            $kk = $region->jumlah_kk_terdampak === null ? null : (int) $region->jumlah_kk_terdampak;
-            if ($kk === null) {
-                $unknownTarget++;
-            } else {
-                $target += $kk;
-            }
-            $hasNeed = $this->hasElectricityNeed($kk, $region->kondisi_listrik);
-            if ($hasNeed) {
-                $unserved++;
-            } else {
-                $needsData++;
-            }
-            if ($point === null) {
-                $unlocated++;
+        return [
+            'period' => ['year' => $year, 'label' => $year ? "Tahun $year" : 'Semua periode', 'years' => $years,
+                'description' => $description],
+            'metrics' => ['submitted' => $submissions['total'], 'mapped' => count($regions['features']), 'target_kk' => $regions['unknownTarget'] ? null : $regions['target'],
+                'known_target_kk' => $regions['target'], 'served_kk' => null, 'served_percent' => null, 'completed_plts' => null],
+            'statuses' => $submissions['statuses'],
+            'map' => ['type' => 'FeatureCollection', 'features' => $regions['features']],
+            'areas' => (object) $areas,
+            'areas_with_submissions' => $areasWithSubmissions,
+            'follow_up' => ['regions' => $regions['regionCount'], 'unlocated' => $regions['unlocated'], 'unserved' => $regions['unserved'],
+                'installed' => null, 'needs_data' => $regions['needsData'], 'waiting' => $submissions['waiting'],
+                'unlinked_submissions' => $submissions['unlinked'], 'unlinked_submissions_global' => $submissions['globalUnlinked']],
+            'notes' => $notes, 'empty' => $submissions['total'] === 0 && $regions['regionCount'] === 0,
+            'generated_at' => now()->toIso8601String(),
+        ];
+    }
 
-                continue;
-            }
-            $features[] = ['type' => 'Feature', 'id' => $region->id,
-                'geometry' => ['type' => 'Point', 'coordinates' => $point],
-                'properties' => ['name' => $region->nama_wilayah, 'target_kk' => $kk,
-                    'category' => $hasNeed ? 'unserved' : 'needs_data']];
-        }
-        $coordinates->save();
-
+    private function submissionSummary(?int $year, ?array $matchingIds): array
+    {
+        $scoped = $matchingIds !== null;
         $submissions = $this->submissions($year);
         $undatedSubmissions = $this->submissions(null)->whereNull('submitted_at');
         if ($scoped) {
@@ -313,62 +210,57 @@ class GovernmentDashboard
         }
         $total = (int) $groups->sum();
         $undated = $undatedSubmissions->count();
+
+        $waiting = (int) ($groups['diajukan'] ?? 0);
+
+        return compact('statuses', 'total', 'waiting', 'unlinked', 'globalUnlinked', 'undated');
+    }
+
+    private function availableYears(): array
+    {
         $years = DB::query()->fromSub($this->firstSubmissions(), 'dates')
             ->selectRaw('DISTINCT SUBSTR(submitted_at, 1, 4) AS year')->pluck('year')->map(fn ($year) => (int) $year);
         // The period options stay available while the dashboard figures are filtered.
         $progressYears = DB::table('progres_elektrifikasi')->where('status', 'final')->whereNotNull('tanggal_progres')
             ->selectRaw('DISTINCT SUBSTR(tanggal_progres, 1, 4) AS year')->pluck('year')->map(fn ($year) => (int) $year);
-        $years = $years->merge($progressYears)->unique()->sortDesc()->values()->all();
+        return $years->merge($progressYears)->unique()->sortDesc()->values()->all();
+    }
 
-        $notes = [
-            'KK terlayani belum tersedia: realisasi pelayanan KK belum dicatat secara terstruktur.',
-            'PLTS selesai dan wilayah PLTS terpasang belum tersedia: data identitas serta penyelesaian pemasangan belum tersedia.',
-            'Antrean pemeriksaan menggunakan status Diajukan. Status grafik adalah status terkini, bukan snapshot historis.',
-        ];
-        if ($unknownTarget) {
-            $notes[] = "$unknownTarget wilayah belum memiliki angka KK sasaran. Jumlah sasaran lengkap belum tersedia.";
-        }
-        if ($undated) {
-            $notes[] = "$undated pengajuan tidak memiliki riwayat pengiriman awal dan tidak disertakan pada filter tahun.";
-        }
-        if ($unlinked) {
-            $notes[] = "$unlinked pengajuan belum terhubung ke master wilayah. Lokasi pengajuan tersebut belum dapat dihitung sebagai wilayah terpetakan.";
-        }
-        if ($scoped) {
-            $notes[] = 'Saat filter wilayah atau kondisi listrik aktif, pengajuan dihitung jika terhubung ke master wilayah yang sesuai.';
-        } elseif ($excluded) {
-            $notes[] = "$excluded wilayah di luar atau belum teridentifikasi sebagai Jawa Barat dikecualikan.";
+    private function areaIndicators(object $region, Builder $submissions, ?int $year): array
+    {
+        $statuses = (clone $submissions)
+            ->selectRaw('p.status_terkini, COUNT(*) AS total')->groupBy('p.status_terkini')->pluck('total', 'status_terkini');
+        $progress = DB::table('progres_elektrifikasi')->where('wilayah_id', $region->id)->where('status', 'final');
+        if ($year !== null) {
+            $progress->where('tanggal_progres', '>=', "$year-01-01")->where('tanggal_progres', '<', ($year + 1).'-01-01');
         }
 
-        $description = $year
-            ? 'Pengajuan dikirim dan wilayah dengan pengajuan/progres pada tahun terpilih. Status serta KK sasaran memakai data terkini.'
-            : 'Seluruh pengajuan terkirim dan master wilayah Jawa Barat. Status serta KK sasaran memakai data terkini.';
-        if ($scoped) {
-            $description = $year
-                ? 'Pengajuan yang dikirim pada tahun terpilih dan wilayah dengan pengajuan/progres pada tahun tersebut, sesuai filter aktif.'
-                : 'Pengajuan terkirim dan master wilayah Jawa Barat sesuai filter aktif.';
+        return ['status' => 'available', 'detail' => [
+            'condition' => config('wilayah.kondisi_listrik')[$region->kondisi_listrik] ?? $region->kondisi_listrik,
+            'affected_kk' => $region->jumlah_kk_terdampak === null ? null : (int) $region->jumlah_kk_terdampak,
+            'linked_submissions' => (int) $statuses->sum(),
+            'submission_points' => $this->submissionPoints($submissions, $region->kode_referensi),
+            'submissions' => $statuses->map(fn ($count, $status) => [
+                'id' => $status,
+                'status' => self::STATUSES[$status] ?? 'Status belum dikenali', 'count' => (int) $count,
+            ])->values(),
+            'progress' => $progress->orderByDesc('tanggal_progres')->orderByDesc('id')->limit(10)->get(['tahap_progres', 'tanggal_progres']),
+            'unavailable' => ['KK terlayani', 'Persentase realisasi', 'PLTS selesai'],
+        ]];
+    }
+
+    private function pointInVillage(object $location, array $geometry): ?array
+    {
+        if (! is_numeric($location->latitude) || ! is_numeric($location->longitude)) {
+            return null;
+        }
+        $lat = (float) $location->latitude;
+        $lng = (float) $location->longitude;
+        if (! Geometry::validCoordinates($lat, $lng)
+            || ! Geometry::contains($geometry, [$lng, $lat])) {
+            return null;
         }
 
-        [$areas, $eligibleCodesById] = $this->polygonAreas($regionCodes, $condition);
-        $areasWithSubmissions = $this->polygonSubmissions($year)
-            ->join('wilayah as w', 'w.id', '=', 'p.wilayah_id')
-            ->where('w.kode_referensi', 'like', '32.%')->distinct()->pluck('p.wilayah_id')
-            ->map(fn ($id) => $eligibleCodesById[$id] ?? null)->filter()->unique()->sort()->values()->all();
-
-        return [
-            'period' => ['year' => $year, 'label' => $year ? "Tahun $year" : 'Semua periode', 'years' => $years,
-                'description' => $description],
-            'metrics' => ['submitted' => $total, 'mapped' => count($features), 'target_kk' => $unknownTarget ? null : $target,
-                'known_target_kk' => $target, 'served_kk' => null, 'served_percent' => null, 'completed_plts' => null],
-            'statuses' => $statuses,
-            'map' => ['type' => 'FeatureCollection', 'features' => $features],
-            'areas' => (object) $areas,
-            'areas_with_submissions' => $areasWithSubmissions,
-            'follow_up' => ['regions' => $regionCount, 'unlocated' => $unlocated, 'unserved' => $unserved,
-                'installed' => null, 'needs_data' => $needsData, 'waiting' => (int) ($groups['diajukan'] ?? 0),
-                'unlinked_submissions' => $unlinked, 'unlinked_submissions_global' => $globalUnlinked],
-            'notes' => $notes, 'empty' => $total === 0 && $regionCount === 0,
-            'generated_at' => now()->toIso8601String(),
-        ];
+        return [$lat, $lng];
     }
 }

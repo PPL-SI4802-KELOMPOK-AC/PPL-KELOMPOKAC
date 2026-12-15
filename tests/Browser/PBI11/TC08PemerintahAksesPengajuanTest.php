@@ -41,10 +41,7 @@ class TC08PemerintahAksesPengajuanTest extends PBI11TestCase
                 $browser->visit($submissionUrl)->pause(2000)
                     ->assertPathIs($submissionUrl);
 
-                $status = $browser->script(
-                    'return performance.getEntriesByType("navigation")[0].responseStatus;'
-                )[0] ?? null;
-
+                $status = $this->navigationStatus($browser);
                 $this->assertSame(403, $status);
             } finally {
                 $browser->pause(3000);

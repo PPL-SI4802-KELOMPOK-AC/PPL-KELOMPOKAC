@@ -54,22 +54,7 @@ abstract class PBI13TestCase extends DuskTestCase
             $table->string('nomor_tiket')->unique();
             $table->text('ringkasan_pengajuan')->nullable();
         });
-        Schema::create('lokasi_pengajuan', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('pengajuan_id')->unique()->constrained('pengajuan_plts')->cascadeOnDelete();
-            $table->text('alamat_deskriptif');
-            $table->decimal('latitude', 10, 7)->nullable();
-            $table->decimal('longitude', 11, 7)->nullable();
-        });
-        Schema::create('bukti_pengajuan', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('pengajuan_id')->constrained('pengajuan_plts')->cascadeOnDelete();
-            $table->string('nama_file_asli');
-            $table->string('path_file')->unique();
-            $table->string('mime_type');
-            $table->unsignedInteger('ukuran_byte');
-            $table->text('keterangan')->nullable();
-        });
+        $this->createEvidenceTables();
         (require database_path('migrations/2026_12_01_000001_create_inspection_assignments.php'))->up();
         (require database_path('migrations/2026_12_01_000002_create_verification_results.php'))->up();
 
@@ -111,19 +96,10 @@ abstract class PBI13TestCase extends DuskTestCase
         ]);
 
         if ($withProof) {
-            $submission->bukti()->create([
-                'nama_file_asli' => self::PROOF_NAME,
-                'path_file' => 'private/fixture/'.$submission->id.'/foto.png',
-                'mime_type' => 'image/png',
-                'ukuran_byte' => 68,
-            ]);
+            $this->attachProof($submission);
         }
         if ($staff !== null) {
-            DB::table('inspection_assignments')->insert([
-                'pengajuan_id' => $submission->id, 'staff_id' => $staff->id,
-                'assigned_by' => $this->fixture['coordinator']->id,
-                'initial_note' => 'Catatan awal sebelumnya', 'assigned_at' => now(),
-            ]);
+            $this->assignInspector($submission, $staff);
         }
 
         return $submission;
@@ -170,5 +146,44 @@ abstract class PBI13TestCase extends DuskTestCase
     protected function proofPath(PengajuanPlts $submission): string
     {
         return '/pemerintah/verifikasi/'.$submission->id.'/bukti/'.$submission->bukti()->firstOrFail()->id;
+    }
+
+    private function createEvidenceTables(): void
+    {
+        Schema::create('lokasi_pengajuan', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('pengajuan_id')->unique()->constrained('pengajuan_plts')->cascadeOnDelete();
+            $table->text('alamat_deskriptif');
+            $table->decimal('latitude', 10, 7)->nullable();
+            $table->decimal('longitude', 11, 7)->nullable();
+        });
+        Schema::create('bukti_pengajuan', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('pengajuan_id')->constrained('pengajuan_plts')->cascadeOnDelete();
+            $table->string('nama_file_asli');
+            $table->string('path_file')->unique();
+            $table->string('mime_type');
+            $table->unsignedInteger('ukuran_byte');
+            $table->text('keterangan')->nullable();
+        });
+    }
+
+    private function assignInspector(PengajuanPlts $submission, User $staff): void
+    {
+        DB::table('inspection_assignments')->insert([
+            'pengajuan_id' => $submission->id, 'staff_id' => $staff->id,
+            'assigned_by' => $this->fixture['coordinator']->id,
+            'initial_note' => 'Catatan awal sebelumnya', 'assigned_at' => now(),
+        ]);
+    }
+
+    private function attachProof(PengajuanPlts $submission): void
+    {
+        $submission->bukti()->create([
+            'nama_file_asli' => self::PROOF_NAME,
+            'path_file' => 'private/fixture/'.$submission->id.'/foto.png',
+            'mime_type' => 'image/png',
+            'ukuran_byte' => 68,
+        ]);
     }
 }

@@ -9,9 +9,7 @@ class TC2106Test extends PBI21TestCase
     public function test_draf_boleh_disimpan_dengan_data_progres_kosong(): void
     {
         $this->browse(function (Browser $browser) {
-            $this->signInAndOpen($browser);
-            $this->selectRegion($browser);
-            $browser->click('[data-detail-new]')->pause($this->stepPauseMs())->waitFor('[data-editor]')
+            $this->openNewProgress($browser)
                 ->typeSlowly('keterangan', $this->testNote(''), 80)->pause($this->stepPauseMs())->press('Simpan draf')
                 ->waitForText('Draf progres disimpan.')->waitForText('Tahap belum diisi')
                 ->assertSee('Tanggal belum diisi')->assertSee('Capaian KK belum diisi');

@@ -49,23 +49,32 @@ class VillageLocationMatcher
             } elseif (! preg_match('/^32\.\d{2}\.\d{2}\.\d{4}$/', $code) || count($candidates) !== 1 || $codeCounts[$code] !== 1) {
                 $reason = 'missing_or_ambiguous_code';
             } else {
-                $reference = $candidates[0];
-                $point = $reference['coordinates'] ?? [];
-                if (! $this->matchesAdministration($row, $reference)) {
-                    $reason = 'administration_mismatch';
-                } elseif (count($point) !== 2 || ! is_numeric($point[0]) || ! is_numeric($point[1])
-                    || abs((float) $point[0]) > 180 || abs((float) $point[1]) > 90
-                    || ! Geometry::contains($boundary, $point)) {
-                    $reason = 'invalid_point';
+                $match = $this->matchVillage($row, $candidates[0], $boundary);
+                if (is_array($match)) {
+                    $updates[] = $match;
                 } else {
-                    $updates[] = ['id' => $row['id'], 'code' => $code, 'name' => $row['nama_wilayah'],
-                        'district' => $reference['district'], 'subdistrict' => $reference['subdistrict'],
-                        'latitude' => round((float) $point[1], 7), 'longitude' => round((float) $point[0], 7)];
+                    $reason = $match;
                 }
             }
             if ($reason) $skipped[] = ['id' => $row['id'], 'code' => $code, 'reason' => $reason];
         }
 
         return ['updates' => $updates, 'skipped' => $skipped];
+    }
+
+    private function matchVillage(array $row, array $reference, array $boundary): array|string
+    {
+        $point = $reference['coordinates'] ?? [];
+        if (! $this->matchesAdministration($row, $reference)) {
+            return 'administration_mismatch';
+        } elseif (count($point) !== 2 || ! is_numeric($point[0]) || ! is_numeric($point[1])
+            || abs((float) $point[0]) > 180 || abs((float) $point[1]) > 90
+            || ! Geometry::contains($boundary, $point)) {
+            return 'invalid_point';
+        } else {
+            return ['id' => $row['id'], 'code' => (string) $row['kode_referensi'], 'name' => $row['nama_wilayah'],
+                'district' => $reference['district'], 'subdistrict' => $reference['subdistrict'],
+                'latitude' => round((float) $point[1], 7), 'longitude' => round((float) $point[0], 7)];
+        }
     }
 }

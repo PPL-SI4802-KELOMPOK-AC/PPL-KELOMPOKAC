@@ -18,12 +18,12 @@ class TC2316Test extends PBI23TestCase
                 $token = $b->attribute('form[action$="/logout"] input[name="_token"]', 'value');
                 $b->visit('/admin/pengguna')->pause($this->stepPause())->assertSee('403')->assertDontSee('society@pbi24.example.test');
                 foreach (['POST' => '/admin/pengguna', 'PUT' => '/admin/pengguna/'.$this->fixture['admin']->id] as $method => $url) {
-                    $this->assertSame(403, $this->request($b, $method, $url, $this->accountPayload(), $token)['status']);
+                    $this->assertSame(403, $this->request($b, $method, $url, $this->accountPayload() + ['_token' => $token])['status']);
                 }
                 $this->assertSame(403, $this->request($b, 'PUT', '/admin/pengguna/'.$this->fixture['admin']->id,
-                    $this->accountPayload(['is_active' => '0']), $token)['status']);
+                    $this->accountPayload(['is_active' => '0']) + ['_token' => $token])['status']);
                 $targetUrl = '/admin/pengguna/'.$this->fixture['admin']->id;
-                $this->assertSame(403, $this->request($b, 'DELETE', $targetUrl, ['confirmed' => true], $token)['status']);
+                $this->assertSame(403, $this->request($b, 'DELETE', $targetUrl, ['confirmed' => true, '_token' => $token])['status']);
                 $b->visit($targetUrl.'/hapus')->pause($this->stepPause())->assertSee('403');
                 $this->assertSame($before, DB::table('users')->orderBy('id')->get()->toJson());
                 $this->assertSame($audit, DB::table('admin_activity_logs')->count());

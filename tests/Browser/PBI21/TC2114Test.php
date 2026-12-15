@@ -11,9 +11,7 @@ class TC2114Test extends PBI21TestCase
     {
         $original = $this->finalRecord(['catatan_progres' => 'Catatan final lama', 'capaian_kk' => 5]);
         $this->browse(function (Browser $browser) use ($original) {
-            $this->signInAndOpen($browser);
-            $this->selectRegion($browser);
-            $browser->click('[data-action="correct"][data-id="'.$original.'"]')->pause($this->stepPauseMs())->waitFor('[data-editor]')
+            $this->openProgressEditor($browser, 'correct', $original)
                 ->select('tahap', 'Pemasangan')->pause($this->stepPauseMs())
                 ->typeSlowly('tanggal_progres', '2026-12-02', 120)->pause($this->stepPauseMs())
                 ->typeSlowly('capaian_kk', '4', 120)->pause($this->stepPauseMs())

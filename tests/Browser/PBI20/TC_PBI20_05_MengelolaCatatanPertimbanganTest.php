@@ -11,8 +11,7 @@ class TC_PBI20_05_MengelolaCatatanPertimbanganTest extends DuskTestCase
 
     public function test_tc_pbi20_05(): void
     {
-        $actor = $this->user();
-        $this->actingAs($actor);
+        $actor = $this->actingOfficer();
         $id = $this->candidate('A');
 
         $this->browse(function (Browser $browser) use ($actor, $id) {

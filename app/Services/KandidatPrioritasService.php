@@ -21,28 +21,8 @@ class KandidatPrioritasService
             ->paginate(20, page: $page)
             ->through(fn (KandidatPrioritas $candidate) => [
                 ...$candidate->attributesToArray(),
-                'wilayah_tersedia' => $candidate->wilayah !== null,
-                'nama_wilayah' => $candidate->wilayah?->nama_wilayah ?? $candidate->nama_wilayah_snapshot,
-                'kode_referensi' => $candidate->wilayah ? $candidate->wilayah->kode_referensi : $candidate->kode_referensi_snapshot,
+                ...$candidate->regionIdentity(),
             ]);
-    }
-
-    public function cariWilayah(string $search, int $page): LengthAwarePaginator
-    {
-        $query = Wilayah::query()->whereNotIn(
-            'id',
-            KandidatPrioritas::query()->select('wilayah_id')->whereNotNull('wilayah_id'),
-        );
-
-        if ($search !== '') {
-            $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
-            $query->where(fn (Builder $query) => $query
-                ->whereRaw("nama_wilayah LIKE ? ESCAPE '!'", [$pattern])
-                ->orWhereRaw("kode_referensi LIKE ? ESCAPE '!'", [$pattern]));
-        }
-
-        return $query->orderBy('nama_wilayah')->orderBy('id')
-            ->paginate(20, ['id', 'nama_wilayah', 'kode_referensi'], page: $page);
     }
 
     public function detail(int|string $candidate): KandidatPrioritas
@@ -74,7 +54,7 @@ class KandidatPrioritasService
                         'nama_wilayah_snapshot' => $master->nama_wilayah,
                         'kode_referensi_snapshot' => $master->kode_referensi,
                     ]);
-                    $this->catat($candidate, $actor, 'ditambahkan', null, $this->snapshot($candidate));
+                    $candidate->catat($actor, 'ditambahkan', null);
 
                     return $candidate;
                 }, 3);
@@ -99,12 +79,12 @@ class KandidatPrioritasService
     {
         return DB::transaction(function () use ($id, $note, $actor) {
             $candidate = KandidatPrioritas::query()->whereKey($id)->lockForUpdate()->firstOrFail();
-            $before = $this->snapshot($candidate);
+            $before = $candidate->snapshot();
             $candidate->catatan_pertimbangan = $note;
 
             if ($candidate->isDirty('catatan_pertimbangan')) {
                 $candidate->save();
-                $this->catat($candidate, $actor, 'catatan_diubah', $before, $this->snapshot($candidate));
+                $candidate->catat($actor, 'catatan_diubah', $before);
             }
 
             return $candidate;
@@ -125,16 +105,7 @@ class KandidatPrioritasService
                     throw new ConflictHttpException($message);
                 }
 
-                $ids = [$id, $neighborId];
-                usort($ids, static fn ($left, $right) => strlen((string) $left) <=> strlen((string) $right)
-                    ?: strcmp((string) $left, (string) $right));
-                $locked = [];
-                foreach ($ids as $key) {
-                    $locked[$key] = KandidatPrioritas::query()->whereKey($key)->lockForUpdate()->first();
-                }
-
-                $candidate = $locked[$id];
-                $neighbor = $locked[$neighborId];
+                [$candidate, $neighbor] = $this->lockPair($id, $neighborId);
                 if (! $candidate) {
                     abort(404, 'Kandidat tidak ditemukan.');
                 }
@@ -142,22 +113,17 @@ class KandidatPrioritasService
                     throw new ConflictHttpException($message);
                 }
 
-                $actualNeighbor = KandidatPrioritas::query()
-                    ->where('posisi', $up ? '<' : '>', $position)
-                    ->orderBy('posisi', $up ? 'desc' : 'asc')
-                    ->lockForUpdate()
-                    ->first();
-                if (! $actualNeighbor || (string) $actualNeighbor->getKey() !== (string) $neighbor->getKey()) {
+                if (! $this->isAdjacent($neighbor, $position, $up)) {
                     throw new ConflictHttpException($message);
                 }
 
-                $before = $this->snapshot($candidate);
-                $neighborBefore = $this->snapshot($neighbor);
+                $before = $candidate->snapshot();
+                $neighborBefore = $neighbor->snapshot();
                 $candidate->update(['posisi' => -$position]);
                 $neighbor->update(['posisi' => $position]);
                 $candidate->update(['posisi' => $neighborPosition]);
-                $this->catat($candidate, $actor, 'urutan_diubah', $before, $this->snapshot($candidate));
-                $this->catat($neighbor, $actor, 'urutan_diubah', $neighborBefore, $this->snapshot($neighbor));
+                $candidate->catat($actor, 'urutan_diubah', $before);
+                $neighbor->catat($actor, 'urutan_diubah', $neighborBefore);
 
                 return $candidate;
             }, 3);
@@ -176,7 +142,7 @@ class KandidatPrioritasService
     {
         DB::transaction(function () use ($id, $actor) {
             $candidate = KandidatPrioritas::query()->whereKey($id)->lockForUpdate()->firstOrFail();
-            $this->catat($candidate, $actor, 'dikeluarkan', $this->snapshot($candidate), null);
+            $candidate->catat($actor, 'dikeluarkan', $candidate->snapshot());
             $candidate->delete();
 
             $remaining = KandidatPrioritas::query()->orderBy('posisi')->lockForUpdate()->get();
@@ -191,9 +157,9 @@ class KandidatPrioritasService
                     continue;
                 }
 
-                $before = $this->snapshot($entry);
+                $before = $entry->snapshot();
                 $entry->update(['posisi' => $position]);
-                $this->catat($entry, $actor, 'urutan_diubah', $before, $this->snapshot($entry));
+                $entry->catat($actor, 'urutan_diubah', $before);
             }
         }, 3);
     }
@@ -205,21 +171,27 @@ class KandidatPrioritasService
             ->orderByDesc('waktu_aktivitas')->orderByDesc('id')->paginate(20, page: $page);
     }
 
-    private function snapshot(KandidatPrioritas $candidate): array
+    private function lockPair(int|string $id, int|string $neighborId): array
     {
-        return $candidate->only([
-            'wilayah_id', 'posisi', 'catatan_pertimbangan', 'nama_wilayah_snapshot', 'kode_referensi_snapshot',
-        ]);
+        $ids = [$id, $neighborId];
+        usort($ids, static fn ($left, $right) => strlen((string) $left) <=> strlen((string) $right)
+            ?: strcmp((string) $left, (string) $right));
+        $locked = [];
+        foreach ($ids as $key) {
+            $locked[$key] = KandidatPrioritas::query()->whereKey($key)->lockForUpdate()->first();
+        }
+
+        return [$locked[$id], $locked[$neighborId]];
     }
 
-    private function catat(KandidatPrioritas $candidate, int|string $actor, string $action, ?array $before, ?array $after): void
+    private function isAdjacent(KandidatPrioritas $neighbor, int $position, bool $up): bool
     {
-        $candidate->riwayat()->create([
-            'user_id' => $actor,
-            'jenis_aktivitas' => $action,
-            'waktu_aktivitas' => now(),
-            'data_sebelum' => $before,
-            'data_sesudah' => $after,
-        ]);
+        $actualNeighbor = KandidatPrioritas::query()
+            ->where('posisi', $up ? '<' : '>', $position)
+            ->orderBy('posisi', $up ? 'desc' : 'asc')
+            ->lockForUpdate()
+            ->first();
+
+        return $actualNeighbor && (string) $actualNeighbor->getKey() === (string) $neighbor->getKey();
     }
 }

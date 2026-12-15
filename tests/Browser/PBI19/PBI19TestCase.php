@@ -271,56 +271,8 @@ trait PBI19TestCase
         foreach (['government_dashboard_views', 'progres_elektrifikasi', 'riwayat_status_pengajuan', 'lokasi_pengajuan', 'pengajuan_plts', 'wilayah', 'users'] as $table) {
             Schema::dropIfExists($table);
         }
-        Schema::create('users', function (Blueprint $t) {
-            $t->id();
-            $t->string('name');
-            $t->string('email')->unique();
-            $t->string('password');
-            $t->string('role');
-            $t->boolean('is_active')->default(true);
-            $t->timestamps();
-        });
-        (require database_path('migrations/2026_11_28_000001_create_government_dashboard_views_table.php'))->up();
-        Schema::create('wilayah', function (Blueprint $t) {
-            $t->id();
-            $t->string('kode_referensi')->nullable();
-            $t->string('nama_wilayah');
-            $t->text('alamat_deskriptif');
-            $t->text('latitude')->nullable();
-            $t->text('longitude')->nullable();
-            $t->integer('jumlah_kk_terdampak')->nullable();
-            $t->string('kondisi_listrik')->nullable();
-        });
-        Schema::create('pengajuan_plts', function (Blueprint $t) {
-            $t->id();
-            $t->unsignedBigInteger('wilayah_id')->nullable();
-            $t->string('status_terkini');
-            $t->timestamp('status_diperbarui_pada');
-        });
-        Schema::create('lokasi_pengajuan', function (Blueprint $t) {
-            $t->id();
-            $t->unsignedBigInteger('pengajuan_id')->unique();
-            $t->text('alamat_deskriptif')->nullable();
-            $t->decimal('latitude', 10, 7)->nullable();
-            $t->decimal('longitude', 11, 7)->nullable();
-        });
-        Schema::create('riwayat_status_pengajuan', function (Blueprint $t) {
-            $t->id();
-            $t->unsignedBigInteger('pengajuan_id');
-            $t->string('status_baru');
-            $t->string('jenis_tindakan');
-            $t->timestamp('created_at');
-        });
-        Schema::create('progres_elektrifikasi', function (Blueprint $t) {
-            $t->id();
-            $t->unsignedBigInteger('wilayah_id');
-            $t->unsignedBigInteger('pengajuan_id')->nullable();
-            $t->unsignedBigInteger('dicatat_oleh');
-            $t->string('status');
-            $t->string('tahap_progres');
-            $t->text('catatan_progres')->nullable();
-            $t->date('tanggal_progres');
-        });
+        $this->createUserAndRegionTables();
+        $this->createDashboardActivityTables();
         $users = [];
         foreach (['pemerintah', 'masyarakat', 'admin'] as $role) {
             $user = new User(['name' => $role === 'pemerintah' ? 'Petugas ESDM Uji' : 'Akun '.$role,
@@ -359,5 +311,63 @@ trait PBI19TestCase
         $this->grantStaffFixture($user);
 
         return $user;
+    }
+
+    private function createDashboardActivityTables(): void
+    {
+        Schema::create('pengajuan_plts', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('wilayah_id')->nullable();
+            $t->string('status_terkini');
+            $t->timestamp('status_diperbarui_pada');
+        });
+        Schema::create('lokasi_pengajuan', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('pengajuan_id')->unique();
+            $t->text('alamat_deskriptif')->nullable();
+            $t->decimal('latitude', 10, 7)->nullable();
+            $t->decimal('longitude', 11, 7)->nullable();
+        });
+        Schema::create('riwayat_status_pengajuan', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('pengajuan_id');
+            $t->string('status_baru');
+            $t->string('jenis_tindakan');
+            $t->timestamp('created_at');
+        });
+        Schema::create('progres_elektrifikasi', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('wilayah_id');
+            $t->unsignedBigInteger('pengajuan_id')->nullable();
+            $t->unsignedBigInteger('dicatat_oleh');
+            $t->string('status');
+            $t->string('tahap_progres');
+            $t->text('catatan_progres')->nullable();
+            $t->date('tanggal_progres');
+        });
+    }
+
+    private function createUserAndRegionTables(): void
+    {
+        Schema::create('users', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('email')->unique();
+            $t->string('password');
+            $t->string('role');
+            $t->boolean('is_active')->default(true);
+            $t->timestamps();
+        });
+        (require database_path('migrations/2026_11_28_000001_create_government_dashboard_views_table.php'))->up();
+        Schema::create('wilayah', function (Blueprint $t) {
+            $t->id();
+            $t->string('kode_referensi')->nullable();
+            $t->string('nama_wilayah');
+            $t->text('alamat_deskriptif');
+            $t->text('latitude')->nullable();
+            $t->text('longitude')->nullable();
+            $t->integer('jumlah_kk_terdampak')->nullable();
+            $t->string('kondisi_listrik')->nullable();
+        });
     }
 }

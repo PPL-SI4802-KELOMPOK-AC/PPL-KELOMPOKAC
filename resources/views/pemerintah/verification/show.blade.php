@@ -58,6 +58,11 @@
                             <dd>{{ \Illuminate\Support\Carbon::parse($result->finalized_at)->locale('id')->translatedFormat('d M Y, H:i') }}</dd>
                         </div>
                     </dl>
+                    @can('staff.permission', \App\Services\StaffPermissionCatalog::FOLLOW_UP)
+                        <div class="inspection-actions">
+                            <a class="button inspection-primary" href="{{ route('pemerintah.tindak-lanjut.show', $submission) }}">Buka tindak lanjut</a>
+                        </div>
+                    @endcan
                 </div>
             </section>
         @elseif($canManage)

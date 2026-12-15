@@ -2,15 +2,15 @@
 
 namespace Tests\Browser\PBI07;
 
-use App\Models\PengajuanPlts;
-use App\Models\User;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
+use Tests\Support\SubmissionFixture;
 
 class test_tc_07_03_validasi_pilihan_foto_dan_previewTest extends DuskTestCase
 {
+    use SignsInForSubmission;
+
     /**
      * ID TC: TC-07-03
      * Skenario: Memilih foto valid dan melihat preview.
@@ -34,27 +34,11 @@ class test_tc_07_03_validasi_pilihan_foto_dan_previewTest extends DuskTestCase
         $photoName = 'tc-07-03-valid.png';
         $photoPath = __DIR__.DIRECTORY_SEPARATOR.$photoName;
 
-        $user = new User;
-        $user->name = 'Pengguna Uji PBI07 TC03';
-        $user->email = $email;
-        $user->password = Hash::make($password);
-        $user->role = 'masyarakat';
-        $user->is_active = true;
-        $user->save();
+        $user = SubmissionFixture::user('Pengguna Uji PBI07 TC03', $email, $password);
 
-        $draft = new PengajuanPlts;
-        $draft->user_id = $user->id;
-        $draft->nomor_tiket = 'DUSK-'.Str::upper(Str::random(16));
-        $draft->ringkasan_pengajuan = 'Draft lokasi untuk pengujian TC-07-03';
-        $draft->status_terkini = 'draft';
-        $draft->status_diperbarui_pada = now();
-        $draft->save();
+        $draft = SubmissionFixture::submission($user, 'Draft lokasi untuk pengujian TC-07-03', 'DUSK-'.Str::upper(Str::random(16)));
 
-        $draft->lokasi()->create([
-            'alamat_deskriptif' => $address,
-            'latitude' => -6.914744,
-            'longitude' => 107.609810,
-        ]);
+        SubmissionFixture::location($draft, $address, -6.914744, 107.609810);
 
         $png = base64_decode(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/u9sAAAAASUVORK5CYII=',
@@ -65,16 +49,7 @@ class test_tc_07_03_validasi_pilihan_foto_dan_previewTest extends DuskTestCase
             file_put_contents($photoPath, $png);
 
             $this->browse(function (Browser $browser) use ($email, $password, $photoPath, $photoName) {
-                $browser->visit('http://127.0.0.1:8000/login')
-                    ->type('email', $email)
-                        ->pause(500)
-                    ->type('password', $password)
-                        ->pause(500)
-                    ->press('Masuk')
-                    ->pause(700)
-                    ->visit('http://127.0.0.1:8000/pengajuan/lokasi/bukti')
-                    ->pause(900)
-                    ->assertPathIs('/pengajuan/lokasi/bukti')
+                $this->openEvidence($browser, $email, $password)
                     ->assertSee('Tunjukkan kondisi di lapangan')
                     ->waitFor('#photos')
                     ->attach('#photos', $photoPath)

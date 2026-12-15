@@ -87,8 +87,9 @@ class AdminUserManagementTest extends TestCase
         $this->post('/login', ['email' => $user->email, 'password' => 'password-pengujian-123'])->assertRedirect('/peta-wilayah');
         $this->assertFalse($user->fresh()->deletion_eligible);
 
-        $this->actingAs($this->account())->deleteJson('/admin/pengguna/'.$user->id, ['confirmed' => true])
-            ->assertUnprocessable()->assertJsonValidationErrors('confirmed');
+        $response = $this->actingAs($this->account())->deleteJson('/admin/pengguna/'.$user->id, ['confirmed' => true]);
+        $response->assertUnprocessable();
+        $response->assertJsonValidationErrors('confirmed');
         $this->assertDatabaseHas('users', ['id' => $user->id]);
     }
 
@@ -178,12 +179,18 @@ class AdminUserManagementTest extends TestCase
         $this->account('pemerintah', ['name' => 'Petugas Wilayah']);
         DB::table('wilayah')->insert(['nama_wilayah' => 'Desa Referensi']);
         $this->actingAs($admin)->get('/admin')->assertRedirect('/admin/ringkasan');
-        $this->get('/admin/pengguna')->assertOk()->assertSee('Kelola data operasional')
-            ->assertSee('Warga Unik')->assertSee('Petugas Wilayah')->assertDontSee('Data contoh')
-            ->assertViewHas('regionCount', 1)->assertViewHas('counts', fn ($counts) => $counts->sum() === 3);
-        $this->get('/admin/pengguna?q=warga&role=masyarakat')->assertOk()
-            ->assertViewHas('users', fn ($users) => $users->total() === 1 && $users->first()->id === $person->id)
-            ->assertViewHas('counts', fn ($counts) => $counts->sum() === 3);
+        $response = $this->get('/admin/pengguna');
+        $response->assertOk();
+        $response->assertSee('Kelola data operasional');
+        $response->assertSee('Warga Unik');
+        $response->assertSee('Petugas Wilayah');
+        $response->assertDontSee('Data contoh');
+        $response->assertViewHas('regionCount', 1);
+        $response->assertViewHas('counts', fn ($counts) => $counts->sum() === 3);
+        $response = $this->get('/admin/pengguna?q=warga&role=masyarakat');
+        $response->assertOk();
+        $response->assertViewHas('users', fn ($users) => $users->total() === 1 && $users->first()->id === $person->id);
+        $response->assertViewHas('counts', fn ($counts) => $counts->sum() === 3);
         $this->get('/admin/pengguna?q=warga%40example.test')->assertOk()
             ->assertViewHas('users', fn ($users) => $users->total() === 1);
         $this->get('/admin/pengguna?q=%25')->assertOk()
@@ -198,12 +205,15 @@ class AdminUserManagementTest extends TestCase
         foreach (range(1, 11) as $i) {
             $this->account('masyarakat', ['name' => sprintf('Warga %02d', $i)]);
         }
-        $this->actingAs($admin)->get('/admin/pengguna?page=2&role=masyarakat')->assertOk()
-            ->assertViewHas('users', fn ($users) => $users->total() === 11 && $users->count() === 1)
-            ->assertSee('role=masyarakat', false);
+        $response = $this->actingAs($admin)->get('/admin/pengguna?page=2&role=masyarakat');
+        $response->assertOk();
+        $response->assertViewHas('users', fn ($users) => $users->total() === 11 && $users->count() === 1);
+        $response->assertSee('role=masyarakat', false);
         $this->account('masyarakat', ['name' => '<script>alert(1)</script>']);
-        $this->get('/admin/pengguna?q=script')->assertOk()
-            ->assertSee('&lt;script&gt;', false)->assertDontSee('<script>alert(1)</script>', false);
+        $response = $this->get('/admin/pengguna?q=script');
+        $response->assertOk();
+        $response->assertSee('&lt;script&gt;', false);
+        $response->assertDontSee('<script>alert(1)</script>', false);
     }
 
     public function test_admin_can_create_each_role_with_a_hashed_password(): void
@@ -224,10 +234,12 @@ class AdminUserManagementTest extends TestCase
     public function test_invalid_duplicate_and_unconfirmed_values_are_rejected(): void
     {
         $admin = $this->account('admin', ['email' => 'dipakai@example.test']);
-        $this->actingAs($admin)->postJson('/admin/pengguna', $this->payload([
+        $response = $this->actingAs($admin)->postJson('/admin/pengguna', $this->payload([
             'email' => $admin->email, 'role' => 'superadmin', 'is_active' => 'invalid',
             'password' => 'pendek', 'password_confirmation' => 'berbeda',
-        ]))->assertUnprocessable()->assertJsonValidationErrors(['email', 'role', 'is_active', 'password']);
+        ]));
+        $response->assertUnprocessable();
+        $response->assertJsonValidationErrors(['email', 'role', 'is_active', 'password']);
         $this->assertSame(1, User::count());
     }
 
@@ -275,10 +287,11 @@ class AdminUserManagementTest extends TestCase
         $this->post('/logout');
         $admin->is_active = false;
         $admin->save();
-        $this->from('/login')->post('/login', [
+        $response = $this->from('/login')->post('/login', [
             'email' => $admin->email, 'password' => 'password-pengujian-123',
-        ])->assertRedirect('/login')
-            ->assertSessionHasErrors(['email' => 'Email atau kata sandi salah']);
+        ]);
+        $response->assertRedirect('/login');
+        $response->assertSessionHasErrors(['email' => 'Email atau kata sandi salah']);
         $this->assertGuest();
     }
 
@@ -349,8 +362,10 @@ class AdminUserManagementTest extends TestCase
             'password' => 'Xyz12345', 'password_confirmation' => 'Xyz12345',
         ]))->assertRedirect('/admin/pengguna');
         $this->assertTrue(Hash::check('Xyz12345', $user->fresh()->password));
-        $this->get('/admin/pengguna/tambah')->assertOk()
-            ->assertSee('minlength="8"', false)->assertDontSee('minlength="12"', false);
+        $response = $this->get('/admin/pengguna/tambah');
+        $response->assertOk();
+        $response->assertSee('minlength="8"', false);
+        $response->assertDontSee('minlength="12"', false);
     }
 
     public function test_access_filter_combines_with_role_and_search_without_changing_summary(): void
@@ -360,9 +375,10 @@ class AdminUserManagementTest extends TestCase
         $inactive->is_active = false;
         $inactive->save();
         $this->account('masyarakat', ['name' => 'Warga Aktif']);
-        $this->actingAs($admin)->get('/admin/pengguna?role=masyarakat&access=inactive&q=0')->assertOk()
-            ->assertViewHas('users', fn ($users) => $users->total() === 1 && $users->first()->id === $inactive->id)
-            ->assertViewHas('counts', fn ($counts) => $counts->sum() === 3);
+        $response = $this->actingAs($admin)->get('/admin/pengguna?role=masyarakat&access=inactive&q=0');
+        $response->assertOk();
+        $response->assertViewHas('users', fn ($users) => $users->total() === 1 && $users->first()->id === $inactive->id);
+        $response->assertViewHas('counts', fn ($counts) => $counts->sum() === 3);
         $this->get('/admin/pengguna?role=masyarakat&access=active')->assertOk()
             ->assertViewHas('users', fn ($users) => $users->total() === 1 && $users->first()->is_active);
         $this->get('/admin/pengguna?access=invalid')->assertSessionHasErrors('access');
@@ -391,11 +407,15 @@ class AdminUserManagementTest extends TestCase
         foreach (['draft', 'draft', 'diajukan', 'diajukan', 'diperiksa', 'diverifikasi', 'diproses', 'selesai', 'selesai', 'ditolak'] as $status) {
             DB::table('pengajuan_plts')->insert(['status_terkini' => $status]);
         }
-        $this->actingAs($admin)->get('/admin/ringkasan')->assertOk()
-            ->assertViewHas('submitted', 8)->assertViewHas('inProgress', 5)
-            ->assertViewHas('regionCount', 2)->assertViewHas('activeUsers', 2)
-            ->assertViewHas('roles', fn ($roles) => $roles->sum() === 3)
-            ->assertSee('Belum ada aktivitas tercatat.')->assertDontSee('Segera hadir');
+        $response = $this->actingAs($admin)->get('/admin/ringkasan');
+        $response->assertOk();
+        $response->assertViewHas('submitted', 8);
+        $response->assertViewHas('inProgress', 5);
+        $response->assertViewHas('regionCount', 2);
+        $response->assertViewHas('activeUsers', 2);
+        $response->assertViewHas('roles', fn ($roles) => $roles->sum() === 3);
+        $response->assertSee('Belum ada aktivitas tercatat.');
+        $response->assertDontSee('Segera hadir');
         $this->get('/admin/aktivitas')->assertOk()->assertSee('Belum ada aktivitas tercatat.');
     }
 
@@ -434,8 +454,12 @@ class AdminUserManagementTest extends TestCase
         $this->assertSame(['before' => 'masyarakat', 'after' => 'pemerintah'], $updated->changes['role']);
         $this->assertSame(['before' => true, 'after' => false], $updated->changes['is_active']);
         $this->assertArrayNotHasKey('password_changed', $updated->changes);
-        $this->get('/admin/aktivitas')->assertOk()->assertSee('Nama Diperbarui')
-            ->assertSee('Lihat perubahan')->assertDontSee('password-baru-123')->assertDontSee($target->password);
+        $response = $this->get('/admin/aktivitas');
+        $response->assertOk();
+        $response->assertSee('Nama Diperbarui');
+        $response->assertSee('Lihat perubahan');
+        $response->assertDontSee('password-baru-123');
+        $response->assertDontSee($target->password);
         $this->get('/admin/ringkasan')->assertOk()
             ->assertViewHas('recentActivities', fn ($rows) => $rows->count() === 2 && $rows->first()->id === $updated->id);
     }
@@ -479,9 +503,10 @@ class AdminUserManagementTest extends TestCase
                 'subject_name' => 'Akun Target', 'action' => 'user.updated', 'changes' => '{}', 'created_at' => $time,
             ]);
         }
-        $this->actingAs($admin)->get('/admin/aktivitas?from=2026-11-07&until=2026-11-07&action=user.updated&q=0')
-            ->assertOk()->assertViewHas('totalActivities', 4)
-            ->assertViewHas('activities', fn ($rows) => $rows->total() === 2);
+        $response = $this->actingAs($admin)->get('/admin/aktivitas?from=2026-11-07&until=2026-11-07&action=user.updated&q=0');
+        $response->assertOk();
+        $response->assertViewHas('totalActivities', 4);
+        $response->assertViewHas('activities', fn ($rows) => $rows->total() === 2);
         $this->get('/admin/aktivitas?q=%25')->assertOk()
             ->assertViewHas('activities', fn ($rows) => $rows->total() === 0);
         $this->get('/admin/aktivitas?action=invalid')->assertSessionHasErrors('action');
@@ -500,10 +525,12 @@ class AdminUserManagementTest extends TestCase
                 'action' => 'user.updated', 'changes' => '{}', 'created_at' => '2026-11-07 01:00:00',
             ]);
         }
-        $this->actingAs($admin)->get('/admin/aktivitas?action=user.updated&page=2')->assertOk()
-            ->assertViewHas('activities', fn ($rows) => $rows->total() === 17 && $rows->count() === 2)
-            ->assertSee('action=user.updated', false)->assertSee('&lt;script&gt;', false)
-            ->assertDontSee('<script>alert(1)</script>', false);
+        $response = $this->actingAs($admin)->get('/admin/aktivitas?action=user.updated&page=2');
+        $response->assertOk();
+        $response->assertViewHas('activities', fn ($rows) => $rows->total() === 17 && $rows->count() === 2);
+        $response->assertSee('action=user.updated', false);
+        $response->assertSee('&lt;script&gt;', false);
+        $response->assertDontSee('<script>alert(1)</script>', false);
         $this->get('/admin/aktivitas?action=user.updated&page=999')
             ->assertRedirect(route('admin.activities.index', ['action' => 'user.updated', 'page' => 2]));
         $this->get('/admin/ringkasan')->assertOk()

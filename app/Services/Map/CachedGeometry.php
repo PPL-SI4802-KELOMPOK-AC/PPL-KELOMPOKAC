@@ -18,6 +18,18 @@ class CachedGeometry
         $this->previous = $cache->get($this->key, []);
     }
 
+    /** GeoJSON uses longitude first. Reject incomplete and out-of-bound pairs. */
+    public function point(mixed $latitude, mixed $longitude): ?array
+    {
+        if (! is_numeric($latitude) || ! is_numeric($longitude)
+            || ! Geometry::validCoordinates((float) $latitude, (float) $longitude)) {
+            return null;
+        }
+        $point = [(float) $longitude, (float) $latitude];
+
+        return $this->contains($point) ? $point : null;
+    }
+
     public function contains(array $point): bool
     {
         $key = hash('sha256', serialize($point));

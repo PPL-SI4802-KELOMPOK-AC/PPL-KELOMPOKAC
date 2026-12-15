@@ -67,22 +67,7 @@ class KandidatPrioritasBackendTest extends TestCase
         $this->assertSame([''], $connection->getPdo()->query('PRAGMA database_list')->fetchAll(PDO::FETCH_COLUMN, 2));
         $this->assertSame(1, (int) $connection->getPdo()->query('PRAGMA foreign_keys')->fetchColumn());
 
-        Schema::create('users', function (Blueprint $table) {
-            $table->id();
-            $table->string('name');
-            $table->string('role');
-            $table->boolean('is_active');
-        });
-        Schema::create('wilayah', function (Blueprint $table) {
-            $table->id();
-            $table->string('nama_wilayah', 150);
-            $table->string('kode_referensi', 32)->nullable()->unique();
-            $table->string('kondisi_listrik')->nullable();
-            $table->unsignedInteger('jumlah_kk_terdampak')->nullable();
-            $table->unsignedInteger('jumlah_warga_terdampak')->nullable();
-            $table->string('sumber_data')->nullable();
-            $table->date('data_per_tanggal')->nullable();
-        });
+        CandidateSchema::createUserAndRegionTables(withLocation: false);
         Schema::create('pengajuan_plts', function (Blueprint $table) {
             $table->id();
             $table->foreignId('wilayah_id')->nullable()->constrained('wilayah');

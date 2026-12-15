@@ -10,7 +10,6 @@ use App\Services\Pengajuan\PengajuanCompleteness;
 use App\Services\Pengajuan\SubmissionRegion;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class PengajuanController extends Controller
@@ -60,23 +59,8 @@ class PengajuanController extends Controller
                 throw ValidationException::withMessages($errors);
             }
 
-            $draft->wilayah_id = $draft->lokasi()->count() === 1
-                ? $regions->fromAddress($draft->lokasi->alamat_deskriptif) : null;
-            $draft->nomor_tiket = 'PLTS-'.now()->format('Ymd').'-'.Str::ulid();
-            $draft->status_terkini = 'diajukan';
-            $draft->status_diperbarui_pada = now();
-            $draft->save();
-
-            DB::table('riwayat_status_pengajuan')->insert([
-                'pengajuan_id' => $draft->id,
-                'diubah_oleh' => $request->user()->id,
-                // Draft belum merupakan status penanganan pada enum riwayat.
-                'status_sebelumnya' => null,
-                'status_baru' => 'diajukan',
-                'jenis_tindakan' => 'pengajuan_baru',
-                'catatan' => 'Pengusul menyetujui pernyataan kebenaran data dan bersedia dihubungi untuk verifikasi.',
-                'created_at' => now(),
-            ]);
+            $draft->wilayah_id = $this->submissionRegion($draft, $regions);
+            $draft->markSubmitted($request->user()->id);
 
             return $draft;
         });
@@ -97,5 +81,11 @@ class PengajuanController extends Controller
 
         return response()->view('pengajuan.terkirim', compact('pengajuan', 'riwayatStatus'))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function submissionRegion(PengajuanPlts $draft, SubmissionRegion $regions): int|string|null
+    {
+        return $draft->lokasi()->count() === 1
+            ? $regions->fromAddress($draft->lokasi->alamat_deskriptif) : null;
     }
 }
