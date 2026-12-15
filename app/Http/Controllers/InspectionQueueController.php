@@ -13,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 class InspectionQueueController extends Controller
 {
+    private const ASSIGNMENTS_ALIAS = 'inspection_assignments as ia';
+
     public function index(Request $request, InspectionQueue $queue)
     {
         [$filters, $pending, $pengajuans, $selected] = $queue->page($request);
@@ -21,10 +23,10 @@ class InspectionQueueController extends Controller
         if ($selected && ! $selectedOnPage) {
             $ids->push($selected->id);
         }
-        $assignments = DB::table('inspection_assignments as ia')->join('users as u', 'u.id', '=', 'ia.staff_id')
+        $assignments = DB::table(self::ASSIGNMENTS_ALIAS)->join('users as u', 'u.id', '=', 'ia.staff_id')
             ->whereIn('ia.pengajuan_id', $ids)->get(['ia.id', 'ia.pengajuan_id', 'ia.staff_id', 'ia.initial_note', 'u.name as staff_name'])->keyBy('pengajuan_id');
 
-        $filterStaff = User::query()->whereIn('id', DB::table('inspection_assignments as ia')
+        $filterStaff = User::query()->whereIn('id', DB::table(self::ASSIGNMENTS_ALIAS)
             ->whereIn('ia.pengajuan_id', $pending->select('pengajuan_plts.id'))->select('ia.staff_id'))
             ->orderBy('name')->orderBy('id')->get(['id', 'name']);
 
@@ -48,7 +50,7 @@ class InspectionQueueController extends Controller
     {
         abort_if($pengajuan->status_terkini === 'draft', 404);
         $pengajuan->load(['user', 'lokasi']);
-        $assignment = DB::table('inspection_assignments as ia')->join('users as u', 'u.id', '=', 'ia.staff_id')
+        $assignment = DB::table(self::ASSIGNMENTS_ALIAS)->join('users as u', 'u.id', '=', 'ia.staff_id')
             ->where('ia.pengajuan_id', $pengajuan->id)->first(['ia.*', 'u.name as staff_name']);
         $canOpenVerification = $this->canOpenVerification($request, $assignment);
         if ($canOpenVerification) {
