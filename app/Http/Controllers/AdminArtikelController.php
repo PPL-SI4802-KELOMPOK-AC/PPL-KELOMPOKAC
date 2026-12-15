@@ -44,30 +44,13 @@ class AdminArtikelController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $input = $this->validateContent($request);
-
-        $slug = Str::slug($input['judul']);
         $pesanSlugDuplikat = 'Slug sudah digunakan. Ubah judul untuk menghasilkan slug yang berbeda.';
-
-        Validator::make(['slug' => $slug], [
-            'slug' => ['bail', 'required', 'string', 'max:255', Rule::unique(Artikel::class, 'slug')],
-        ], [
-            'slug.required' => 'Judul tidak menghasilkan slug. Gunakan judul yang memuat huruf atau angka.',
-            'slug.max' => 'Slug maksimal 255 karakter. Persingkat judul artikel.',
-            'slug.unique' => $pesanSlugDuplikat,
-        ])->validate();
-
-        $kategoriId = $this->validateKategori($request)['kategori_id'] ?? null;
-        $artikel = new Artikel($input + ['slug' => $slug]);
-        $artikel->kategori_id = $kategoriId === null ? null : (int) $kategoriId;
-        $artikel->penulis()->associate($request->user());
+        $slug = $this->validateSlug($input['judul'], $pesanSlugDuplikat);
 
         try {
-            $this->saveArtikel($artikel, $kategoriId);
+            $this->storeValidatedArtikel($request, $input, $slug);
         } catch (UniqueConstraintViolationException $exception) {
-            if (! Str::contains($exception->getPrevious()->getMessage(), [
-                'artikel_slug_unique',
-                'UNIQUE constraint failed: artikel.slug',
-            ])) {
+            if (! $this->isDuplicateArtikelSlug($exception)) {
                 throw $exception;
             }
 
@@ -187,30 +170,80 @@ class AdminArtikelController extends Controller
         try {
             $artikel->save();
         } catch (QueryException $exception) {
-            if ($kategoriId === null || ! $artikel->isDirty('kategori_id')) {
-                throw $exception;
-            }
-
-            $message = $exception->getPrevious()?->getMessage() ?? '';
-            $kategoriTidakTersedia = match ($artikel->getConnection()->getDriverName()) {
-                'mysql', 'mariadb' => (int) ($exception->errorInfo[1] ?? 0) === 1452
-                    && str_contains($message, 'CONSTRAINT `artikel_kategori_id_foreign`'),
-                // SQLite tidak menyebutkan nama foreign key pada pesan error.
-                'sqlite' => (
-                    ($exception->errorInfo[0] ?? null) === '23000'
-                    || (($exception->errorInfo[0] ?? null) === 'HY000' && (int) ($exception->errorInfo[1] ?? 0) === 787)
-                )
-                    && str_ends_with($message, 'FOREIGN KEY constraint failed')
-                    && ! KategoriEdukasi::query()->useWritePdo()->whereKey($kategoriId)->exists(),
-                default => false,
-            };
-
-            if (! $kategoriTidakTersedia) {
-                throw $exception;
-            }
-
-            throw ValidationException::withMessages(['kategori_id' => 'Kategori yang dipilih sudah tidak tersedia.']);
+            $this->handleKategoriSaveException($artikel, $kategoriId, $exception);
         }
+    }
+
+    private function validateSlug(string $judul, string $pesanSlugDuplikat): string
+    {
+        $slug = Str::slug($judul);
+        Validator::make(['slug' => $slug], [
+            'slug' => ['bail', 'required', 'string', 'max:255', Rule::unique(Artikel::class, 'slug')],
+        ], [
+            'slug.required' => 'Judul tidak menghasilkan slug. Gunakan judul yang memuat huruf atau angka.',
+            'slug.max' => 'Slug maksimal 255 karakter. Persingkat judul artikel.',
+            'slug.unique' => $pesanSlugDuplikat,
+        ])->validate();
+
+        return $slug;
+    }
+
+    private function storeValidatedArtikel(Request $request, array $input, string $slug): void
+    {
+        $kategoriId = $this->validateKategori($request)['kategori_id'] ?? null;
+        $artikel = new Artikel($input + ['slug' => $slug]);
+        $artikel->kategori_id = $kategoriId === null ? null : (int) $kategoriId;
+        $artikel->penulis()->associate($request->user());
+        $this->saveArtikel($artikel, $kategoriId);
+    }
+
+    private function isDuplicateArtikelSlug(UniqueConstraintViolationException $exception): bool
+    {
+        return Str::contains($exception->getPrevious()->getMessage(), [
+            'artikel_slug_unique',
+            'UNIQUE constraint failed: artikel.slug',
+        ]);
+    }
+
+    private function handleKategoriSaveException(
+        Artikel $artikel,
+        int|string|null $kategoriId,
+        QueryException $exception,
+    ): never {
+        if ($kategoriId === null || ! $artikel->isDirty('kategori_id')) {
+            throw $exception;
+        }
+
+        if (! $this->isUnavailableKategoriReference($artikel, $kategoriId, $exception)) {
+            throw $exception;
+        }
+
+        throw ValidationException::withMessages(['kategori_id' => 'Kategori yang dipilih sudah tidak tersedia.']);
+    }
+
+    private function isUnavailableKategoriReference(
+        Artikel $artikel,
+        int|string $kategoriId,
+        QueryException $exception,
+    ): bool {
+        $message = $exception->getPrevious()?->getMessage() ?? '';
+
+        return match ($artikel->getConnection()->getDriverName()) {
+            'mysql', 'mariadb' => (int) ($exception->errorInfo[1] ?? 0) === 1452
+                && str_contains($message, 'CONSTRAINT `artikel_kategori_id_foreign`'),
+            'sqlite' => $this->isMissingSqliteKategori($kategoriId, $exception, $message),
+            default => false,
+        };
+    }
+
+    private function isMissingSqliteKategori(int|string $kategoriId, QueryException $exception, string $message): bool
+    {
+        $foreignKeyViolation = ($exception->errorInfo[0] ?? null) === '23000'
+            || (($exception->errorInfo[0] ?? null) === 'HY000' && (int) ($exception->errorInfo[1] ?? 0) === 787);
+
+        return $foreignKeyViolation
+            && str_ends_with($message, 'FOREIGN KEY constraint failed')
+            && ! KategoriEdukasi::query()->useWritePdo()->whereKey($kategoriId)->exists();
     }
 
     private function validateContent(Request $request): array
