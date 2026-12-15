@@ -33,8 +33,8 @@
                     <dl class="inspection-facts inspection-facts--columns">
                         <div><dt>Pengusul</dt><dd>{{ $submission->user?->name ?? 'Tidak tersedia' }}</dd></div>
                         <div><dt>Lokasi</dt><dd>{{ $submission->lokasi?->alamat_deskriptif ?? 'Lokasi tidak tersedia' }}</dd></div>
-                        @if(filled($assignment->initial_note))
-                            <div class="inspection-facts__wide"><dt>Catatan awal koordinator</dt><dd class="inspection-note">{{ $assignment->initial_note }}</dd></div>
+                        @if(filled($submission->assignment_note))
+                            <div class="inspection-facts__wide"><dt>Catatan awal koordinator</dt><dd class="inspection-note">{{ $submission->assignment_note }}</dd></div>
                         @endif
                     </dl>
 

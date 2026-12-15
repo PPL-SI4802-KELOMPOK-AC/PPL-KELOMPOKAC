@@ -26,9 +26,16 @@ class StaffAccessController extends Controller
             $profiles->where(fn ($query) => $query->whereRaw("name LIKE ? ESCAPE '!'", [$like])->orWhereRaw("description LIKE ? ESCAPE '!'", [$like]));
         }
 
-        return response()->view('admin.access.index', ['profiles' => $profiles->orderBy('name')->orderBy('id')->paginate(10)->withQueryString(),
-            'q' => $input['q'] ?? '', 'profileCount' => StaffAccessProfile::count(), 'activeCount' => StaffAccessProfile::where('is_active', true)->count(),
-            'assignedCount' => StaffProfileAssignment::count()])->header('Cache-Control', 'private, no-store');
+        $stats = StaffAccessProfile::query()
+            ->selectRaw('COUNT(*) AS total, COUNT(CASE WHEN is_active = ? THEN 1 END) AS active_count', [true])
+            ->selectSub(StaffProfileAssignment::query()->selectRaw('COUNT(*)'), 'assigned_count')->first();
+        $profiles = $profiles->orderBy('name')->orderBy('id')
+            ->paginate(10, total: $q === '' ? (int) $stats->total : null)->withQueryString();
+
+        return response()->view('admin.access.index', [
+            'profiles' => $profiles, 'q' => $input['q'] ?? '', 'profileCount' => (int) $stats->total,
+            'activeCount' => (int) $stats->active_count, 'assignedCount' => (int) $stats->assigned_count,
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function create()
@@ -44,8 +51,10 @@ class StaffAccessController extends Controller
 
     public function show(StaffAccessProfile $profile)
     {
+        $assignments = $profile->assignments()->with('user')->orderBy('id')->paginate(10);
+
         return view('admin.access.show', ['profile' => $profile, 'permissions' => $profile->permissionCodes(), 'catalog' => StaffPermissionCatalog::ITEMS,
-            'assignments' => $profile->assignments()->with('user')->orderBy('id')->paginate(10), 'usage' => $profile->assignments()->count()]);
+            'assignments' => $assignments, 'usage' => $assignments->total()]);
     }
 
     public function preview(SaveStaffProfileRequest $request, StaffProfileManager $manager)

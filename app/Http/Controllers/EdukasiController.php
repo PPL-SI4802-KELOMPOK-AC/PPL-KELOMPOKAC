@@ -18,8 +18,14 @@ class EdukasiController extends Controller
             abort_unless(is_string($kategori) || is_int($kategori), 404);
 
             $kategoriTerpilih = filter_var($kategori, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            abort_if($kategoriTerpilih === false || ! KategoriEdukasi::query()->whereKey($kategoriTerpilih)->exists(), 404);
+            abort_if($kategoriTerpilih === false, 404);
         }
+
+        $daftarKategori = KategoriEdukasi::query()
+            ->orderBy('nama')
+            ->orderBy('id')
+            ->get(['id', 'nama']);
+        abort_if($kategoriTerpilih !== null && ! $daftarKategori->contains($kategoriTerpilih), 404);
 
         $artikel = Artikel::query()
             ->where('status', 'terbit')
@@ -28,11 +34,6 @@ class EdukasiController extends Controller
             ->latest('id')
             ->paginate(10)
             ->appends($kategoriTerpilih === null ? [] : ['kategori' => $kategoriTerpilih]);
-
-        $daftarKategori = KategoriEdukasi::query()
-            ->orderBy('nama')
-            ->orderBy('id')
-            ->get(['id', 'nama']);
 
         return view('edukasi.index', [
             'artikel' => $artikel,

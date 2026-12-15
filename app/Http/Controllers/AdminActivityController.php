@@ -33,17 +33,22 @@ class AdminActivityController extends Controller
         if (! empty($filters['until'])) {
             $query->where('created_at', '<', Carbon::createFromFormat('!Y-m-d', $filters['until'], 'Asia/Jakarta')->addDay()->utc());
         }
-        $activities = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(15)->withQueryString();
+        $today = Carbon::now('Asia/Jakarta')->startOfDay();
+        $stats = AdminActivityLog::query()->selectRaw('COUNT(*) AS total')
+            ->selectSub(AdminActivityLog::query()->selectRaw('COUNT(*)')
+                ->where('created_at', '>=', $today->copy()->utc())
+                ->where('created_at', '<', $today->copy()->addDay()->utc()), 'today_count')
+            ->first();
+        $filtered = $search !== '' || ! empty($filters['action']) || ! empty($filters['from']) || ! empty($filters['until']);
+        $activities = $query->orderByDesc('created_at')->orderByDesc('id')
+            ->paginate(15, total: $filtered ? null : (int) $stats->total)->withQueryString();
         if ($activities->currentPage() > $activities->lastPage()) {
             return redirect()->route('admin.activities.index', array_merge($request->only(['q', 'action', 'from', 'until']), ['page' => $activities->lastPage()]));
         }
-        $today = Carbon::now('Asia/Jakarta')->startOfDay();
-        $todayCount = AdminActivityLog::query()->where('created_at', '>=', $today->copy()->utc())
-            ->where('created_at', '<', $today->copy()->addDay()->utc())->count();
 
         return view('admin.activities', [
             'activities' => $activities, 'filters' => $filters, 'actions' => AdminActivityLog::ACTIONS,
-            'totalActivities' => AdminActivityLog::query()->count(), 'todayCount' => $todayCount,
+            'totalActivities' => (int) $stats->total, 'todayCount' => (int) $stats->today_count,
         ]);
     }
 }

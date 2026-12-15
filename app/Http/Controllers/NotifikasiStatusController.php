@@ -11,9 +11,12 @@ class NotifikasiStatusController extends Controller
     public function index(Request $request)
     {
         $inbox = NotifikasiStatusPengajuan::kotakMasuk($request->user()->id);
-        $unread = (clone $inbox)->whereNull('dibaca_pada')->count();
+        $stats = (clone $inbox)->join('pengajuan_plts as pengajuan', 'pengajuan.id', '=', 'notifikasi.pengajuan_id')
+            ->selectRaw('COUNT(*) AS total')
+            ->selectSub((clone $inbox)->whereNull('dibaca_pada')->selectRaw('COUNT(*)'), 'unread')->first();
+        $unread = (int) $stats->unread;
         $notifications = $this->details($inbox)->orderByDesc('waktu_perubahan')
-            ->orderByDesc('notifikasi.id')->paginate(15);
+            ->orderByDesc('notifikasi.id')->paginate(15, total: (int) $stats->total);
 
         return response()->view('notifikasi.index', compact('notifications', 'unread'))
             ->header('Cache-Control', 'private, no-store');
@@ -22,8 +25,9 @@ class NotifikasiStatusController extends Controller
     public function show(Request $request, int $notifikasi)
     {
         $inbox = NotifikasiStatusPengajuan::kotakMasuk($request->user()->id);
-        $notification = $this->details(clone $inbox)->whereKey($notifikasi)->firstOrFail();
-        $unread = $inbox->whereNull('dibaca_pada')->count();
+        $notification = $this->details(clone $inbox)->whereKey($notifikasi)
+            ->selectSub($inbox->whereNull('dibaca_pada')->selectRaw('COUNT(*)'), 'unread_count')->firstOrFail();
+        $unread = (int) $notification->unread_count;
 
         return response()->view('notifikasi.show', compact('notification', 'unread'))
             ->header('Cache-Control', 'private, no-store');
