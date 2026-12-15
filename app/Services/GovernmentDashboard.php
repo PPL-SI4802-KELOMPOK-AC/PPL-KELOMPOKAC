@@ -189,13 +189,12 @@ class GovernmentDashboard
     {
         $scoped = $matchingIds !== null;
         $submissions = $this->submissions($year);
-        $undatedSubmissions = $this->submissions(null)->whereNull('submitted_at');
         if ($scoped) {
             // Use the same master IDs for the map, status counts and completeness notes.
             $submissions->whereIntegerInRaw('p.wilayah_id', $matchingIds);
-            $undatedSubmissions->whereIntegerInRaw('p.wilayah_id', $matchingIds);
         }
         $statusRows = $submissions->select('p.status_terkini')
+            ->selectRaw('COUNT(*) - COUNT(submitted_at) AS undated')
             ->selectRaw('COUNT(*) AS total, SUM(CASE WHEN p.wilayah_id IS NULL THEN 1 ELSE 0 END) AS unlinked')
             ->groupBy('p.status_terkini')->get();
         $groups = $statusRows->pluck('total', 'status_terkini');
@@ -209,7 +208,10 @@ class GovernmentDashboard
             $statuses[] = ['id' => $key, 'label' => $label, 'count' => (int) ($groups[$key] ?? 0)];
         }
         $total = (int) $groups->sum();
-        $undated = $undatedSubmissions->count();
+        // A year filter excludes undated rows, but the completeness note still needs them.
+        $undated = $year === null ? (int) $statusRows->sum('undated')
+            : $this->submissions(null)->whereNull('submitted_at')
+                ->when($scoped, fn ($q) => $q->whereIntegerInRaw('p.wilayah_id', $matchingIds))->count();
 
         $waiting = (int) ($groups['diajukan'] ?? 0);
 
@@ -218,12 +220,13 @@ class GovernmentDashboard
 
     private function availableYears(): array
     {
-        $years = DB::query()->fromSub($this->firstSubmissions(), 'dates')
-            ->selectRaw('DISTINCT SUBSTR(submitted_at, 1, 4) AS year')->pluck('year')->map(fn ($year) => (int) $year);
         // The period options stay available while the dashboard figures are filtered.
         $progressYears = DB::table('progres_elektrifikasi')->where('status', 'final')->whereNotNull('tanggal_progres')
-            ->selectRaw('DISTINCT SUBSTR(tanggal_progres, 1, 4) AS year')->pluck('year')->map(fn ($year) => (int) $year);
-        return $years->merge($progressYears)->unique()->sortDesc()->values()->all();
+            ->selectRaw('SUBSTR(tanggal_progres, 1, 4) AS year');
+
+        return DB::query()->fromSub($this->firstSubmissions(), 'dates')
+            ->selectRaw('SUBSTR(submitted_at, 1, 4) AS year')->union($progressYears)
+            ->orderByDesc('year')->pluck('year')->map(fn ($year) => (int) $year)->all();
     }
 
     private function areaIndicators(object $region, Builder $submissions, ?int $year): array

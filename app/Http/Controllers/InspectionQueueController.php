@@ -19,18 +19,14 @@ class InspectionQueueController extends Controller
     {
         [$filters, $pending, $pengajuans, $selected] = $queue->page($request);
         $selectedOnPage = $selected && $pengajuans->getCollection()->contains('id', $selected->id);
-        $ids = $pengajuans->pluck('id');
-        if ($selected && ! $selectedOnPage) {
-            $ids->push($selected->id);
-        }
-        $assignments = DB::table(self::ASSIGNMENTS_ALIAS)->join('users as u', 'u.id', '=', 'ia.staff_id')
-            ->whereIn('ia.pengajuan_id', $ids)->get(['ia.id', 'ia.pengajuan_id', 'ia.staff_id', 'ia.initial_note', 'u.name as staff_name'])->keyBy('pengajuan_id');
-
         $filterStaff = User::query()->whereIn('id', DB::table(self::ASSIGNMENTS_ALIAS)
             ->whereIn('ia.pengajuan_id', $pending->select('pengajuan_plts.id'))->select('ia.staff_id'))
             ->orderBy('name')->orderBy('id')->get(['id', 'name']);
 
-        $selectedAssignment = $assignments[$selected?->id] ?? null;
+        $selectedAssignment = $selected?->assignment_id === null ? null : (object) [
+            'id' => $selected->assignment_id, 'staff_id' => $selected->staff_id,
+            'staff_name' => $selected->staff_name, 'initial_note' => $selected->initial_note,
+        ];
         $canOpenVerification = $this->canOpenVerification($request, $selectedAssignment);
         if ($canOpenVerification) {
             $selected->load('bukti');
@@ -38,10 +34,10 @@ class InspectionQueueController extends Controller
             $selected?->loadCount('bukti');
         }
         $canManageAssignment = $selected && $request->user()->can('staff.permission', 'antrean.assign');
-        $staff = $canManageAssignment ? $this->assignableStaff() : collect();
+        $staff = $canManageAssignment ? app(StaffAccess::class)->assignableStaff() : collect();
 
         return response()->view('pemerintah.inspection-queue.index', compact(
-            'pengajuans', 'assignments', 'filters', 'selected', 'selectedAssignment', 'canOpenVerification',
+            'pengajuans', 'filters', 'selected', 'selectedAssignment', 'canOpenVerification',
             'selectedOnPage', 'canManageAssignment', 'staff', 'filterStaff',
         ))->header('Cache-Control', 'private, no-store');
     }
@@ -61,7 +57,7 @@ class InspectionQueueController extends Controller
         $canChange = in_array($pengajuan->status_terkini, InspectionQueue::STATUSES, true)
             && ! $this->hasFinalVerification($pengajuan);
         $canManageAssignment = $canChange && $request->user()->can('staff.permission', 'antrean.assign');
-        $staff = $canManageAssignment ? $this->assignableStaff() : collect();
+        $staff = $canManageAssignment ? app(StaffAccess::class)->assignableStaff() : collect();
 
         return response()->view('pemerintah.inspection-queue.show', compact(
             'pengajuan', 'assignment', 'staff', 'canChange', 'canManageAssignment', 'canOpenVerification',
@@ -150,12 +146,6 @@ class InspectionQueueController extends Controller
             : Arr::only($request->query(), ['q', 'status', 'penugasan', 'page']);
 
         return route('pemerintah.antrean.index', ['pengajuan' => $pengajuan->id] + $filters).'#inspection-preview';
-    }
-
-    private function assignableStaff()
-    {
-        return User::query()->where('role', 'pemerintah')->where('is_active', true)->orderBy('name')->get()
-            ->filter(fn (User $user) => app(StaffAccess::class)->allows($user, 'antrean.assign'));
     }
 
     private function ensureQueueable(PengajuanPlts $pengajuan): void

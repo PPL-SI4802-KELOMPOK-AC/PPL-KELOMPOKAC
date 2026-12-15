@@ -37,18 +37,26 @@ final class InspectionQueue
         ];
     }
 
+    private function withQueueDetails(Builder $pending): Builder
+    {
+        return (clone $pending)->with('lokasi')
+            ->leftJoin('inspection_assignments as ia', 'ia.pengajuan_id', '=', 'pengajuan_plts.id')
+            ->leftJoin('users as applicant', 'applicant.id', '=', 'pengajuan_plts.user_id')
+            ->leftJoin('users as officer', 'officer.id', '=', 'ia.staff_id')
+            ->select('pengajuan_plts.*', 'applicant.name as applicant_name', 'officer.name as staff_name',
+                'ia.id as assignment_id', 'ia.staff_id', 'ia.initial_note');
+    }
+
     private function queuePage(Builder $pending, array $filters): LengthAwarePaginator
     {
-        $queue = (clone $pending)->with(['user', 'lokasi'])
-            ->leftJoin('inspection_assignments as ia', 'ia.pengajuan_id', '=', 'pengajuan_plts.id')
-            ->leftJoinSub(PengajuanPlts::firstSubmissionTimes(), 'fs', 'fs.pengajuan_id', '=', 'pengajuan_plts.id')
-            ->select('pengajuan_plts.*');
+        $queue = $this->withQueueDetails($pending)
+            ->leftJoinSub(PengajuanPlts::firstSubmissionTimes(), 'fs', 'fs.pengajuan_id', '=', 'pengajuan_plts.id');
 
         if ($filters['q'] !== '') {
             $pattern = '%'.strtr(mb_strtolower($filters['q']), ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
             $queue->where(fn ($query) => $query
                 ->whereRaw("LOWER(pengajuan_plts.nomor_tiket) LIKE ? ESCAPE '!'", [$pattern])
-                ->orWhereHas('user', fn ($user) => $user->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$pattern]))
+                ->orWhereRaw("LOWER(applicant.name) LIKE ? ESCAPE '!'", [$pattern])
                 ->orWhereHas('lokasi', fn ($location) => $location->whereRaw("LOWER(alamat_deskriptif) LIKE ? ESCAPE '!'", [$pattern])));
         }
         if ($filters['status'] !== '') {
@@ -75,7 +83,7 @@ final class InspectionQueue
         $selectedId = filter_var($request->query('pengajuan'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $selected = $pengajuans->getCollection()->firstWhere('id', $selectedId);
         if (! $selected && $selectedId) {
-            $selected = (clone $pending)->with(['user', 'lokasi'])->find($selectedId);
+            $selected = $this->withQueueDetails($pending)->find($selectedId);
         }
 
         return $selected ?? $pengajuans->first();

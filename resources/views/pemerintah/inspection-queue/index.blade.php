@@ -86,14 +86,14 @@
                                 data-inspection-select="{{ $item->id }}" @if($chosen) aria-current="true" @endif>
                                 <span class="inspection-queue-row__main">
                                     <span class="inspection-ticket">{{ $ticket }}</span>
-                                    <strong>{{ $item->user?->name ?? 'Pengusul tidak tersedia' }}</strong>
+                                    <strong>{{ $item->applicant_name ?? 'Pengusul tidak tersedia' }}</strong>
                                     @if(filled($item->lokasi?->alamat_deskriptif))
                                         <span class="inspection-queue-row__address">{{ $item->lokasi->alamat_deskriptif }}</span>
                                     @endif
                                 </span>
                                 <span class="inspection-queue-row__status">
                                     <span class="inspection-badge" data-status="{{ $item->status_terkini }}">{{ ucfirst($item->status_terkini) }}</span>
-                                    <span>{{ $assignments[$item->id]->staff_name ?? 'Belum ditugaskan' }}</span>
+                                    <span>{{ $item->staff_name ?? 'Belum ditugaskan' }}</span>
                                 </span>
                                 <span class="inspection-queue-row__arrow" aria-hidden="true">&rsaquo;</span>
                             </a>

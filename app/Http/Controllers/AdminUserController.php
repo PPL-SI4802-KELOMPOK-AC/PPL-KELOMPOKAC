@@ -39,11 +39,15 @@ class AdminUserController extends Controller
         if (! empty($filters['access'])) {
             $query->where('is_active', $filters['access'] === 'active');
         }
-        $users = $query->orderBy('name')->orderBy('id')->paginate(10)->withQueryString();
+        $counts = User::query()->select('role')->selectRaw('COUNT(*) AS total')->groupBy('role')->pluck('total', 'role');
+        $total = null;
+        if ($search === '' && empty($filters['access'])) {
+            $total = empty($filters['role']) ? $counts->sum() : (int) $counts->get($filters['role'], 0);
+        }
+        $users = $query->orderBy('name')->orderBy('id')->paginate(10, total: $total)->withQueryString();
         if ($users->currentPage() > $users->lastPage()) {
             return redirect()->route('admin.users.index', array_merge($request->only(['q', 'role', 'access']), ['page' => $users->lastPage()]));
         }
-        $counts = User::query()->select('role')->selectRaw('COUNT(*) AS total')->groupBy('role')->pluck('total', 'role');
         $regionCount = Wilayah::query()->count();
         $latestUser = User::query()->select(['name', 'updated_at'])->latest('updated_at')->latest('id')->first();
 

@@ -34,7 +34,7 @@ class VerificationController extends Controller
 
     public function show(Request $request, int $pengajuan, VerificationMapPoint $mapPoints)
     {
-        [$submission, $assignment] = $this->assignedSubmission($request, $pengajuan);
+        $submission = $this->assignedSubmission($request, $pengajuan);
         $submission->load(['user', 'lokasi', 'bukti']);
         $result = DB::table('verification_results as vr')
             ->leftJoin('users as finalizer', 'finalizer.id', '=', 'vr.finalized_by')
@@ -43,7 +43,7 @@ class VerificationController extends Controller
         $canManage = app(StaffAccess::class)->allows($request->user(), 'verifikasi.manage');
         $mapPoint = $mapPoints->forSubmission($submission);
 
-        return response()->view('pemerintah.verification.show', compact('submission', 'assignment', 'result', 'canManage', 'mapPoint'))
+        return response()->view('pemerintah.verification.show', compact('submission', 'result', 'canManage', 'mapPoint'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -76,7 +76,7 @@ class VerificationController extends Controller
 
     public function save(Request $request, int $pengajuan)
     {
-        [$submission] = $this->assignedSubmission($request, $pengajuan);
+        $submission = $this->assignedSubmission($request, $pengajuan);
         $input = $request->validate([
             'outcome' => ['nullable', Rule::in(['layak', 'tidak_layak'])],
             'reason' => ['nullable', 'string', 'max:4000'],
@@ -100,7 +100,7 @@ class VerificationController extends Controller
 
     public function deleteDraft(Request $request, int $pengajuan)
     {
-        [$submission] = $this->assignedSubmission($request, $pengajuan);
+        $submission = $this->assignedSubmission($request, $pengajuan);
         DB::transaction(function () use ($request, $submission) {
             $locked = PengajuanPlts::whereKey($submission->id)->lockForUpdate()->firstOrFail();
             $this->assertWorkAllowed($request, $locked->id, $locked->status_terkini);
@@ -116,7 +116,7 @@ class VerificationController extends Controller
 
     public function finalize(Request $request, int $pengajuan)
     {
-        [$submission] = $this->assignedSubmission($request, $pengajuan);
+        $submission = $this->assignedSubmission($request, $pengajuan);
         $input = $request->validate([
             'outcome' => ['required', Rule::in(['layak', 'tidak_layak'])],
             'reason' => ['nullable', 'string', 'max:4000', Rule::requiredIf(fn () => $request->input('outcome') === 'tidak_layak')],
@@ -142,14 +142,16 @@ class VerificationController extends Controller
             ? 'Hasil verifikasi ini sudah pernah difinalkan.' : 'Hasil verifikasi berhasil difinalkan.');
     }
 
-    private function assignedSubmission(Request $request, int $pengajuan): array
+    private function assignedSubmission(Request $request, int $pengajuan): PengajuanPlts
     {
-        $submission = PengajuanPlts::whereKey($pengajuan)->firstOrFail();
-        $assignment = DB::table('inspection_assignments')->where('pengajuan_id', $submission->id)->first();
-        abort_unless($assignment && (int) $assignment->staff_id === (int) $request->user()->id, 403,
+        $submission = PengajuanPlts::query()
+            ->leftJoin('inspection_assignments as ia', 'ia.pengajuan_id', '=', 'pengajuan_plts.id')
+            ->whereKey($pengajuan)
+            ->firstOrFail(['pengajuan_plts.*', 'ia.staff_id as assigned_staff_id', 'ia.initial_note as assignment_note']);
+        abort_unless($submission->assigned_staff_id !== null && (int) $submission->assigned_staff_id === (int) $request->user()->id, 403,
             'Pengajuan ini tidak ditugaskan kepada akun Anda.');
 
-        return [$submission, $assignment];
+        return $submission;
     }
 
     private function assertWorkAllowed(Request $request, int $pengajuan, string $status): void

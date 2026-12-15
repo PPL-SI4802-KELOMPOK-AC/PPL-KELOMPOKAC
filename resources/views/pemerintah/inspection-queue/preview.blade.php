@@ -15,7 +15,7 @@
             <p class="inspection-muted">Pengajuan terpilih berada di luar hasil filter atau halaman ini.</p>
         @endif
         <dl class="inspection-facts inspection-facts--columns">
-            <div><dt>Pengusul</dt><dd>{{ $selected->user?->name ?? 'Tidak tersedia' }}</dd></div>
+            <div><dt>Pengusul</dt><dd>{{ $selected->applicant_name ?? 'Tidak tersedia' }}</dd></div>
             <div><dt>Penanggung jawab</dt><dd>{{ $selectedAssignment?->staff_name ?? 'Belum ditugaskan' }}</dd></div>
             <div class="inspection-facts__wide"><dt>Lokasi</dt><dd>{{ $selected->lokasi?->alamat_deskriptif ?: 'Belum tersedia' }}</dd></div>
             @if(is_numeric($selected->lokasi?->latitude) && is_numeric($selected->lokasi?->longitude))
