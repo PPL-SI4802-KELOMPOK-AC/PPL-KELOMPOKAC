@@ -7,7 +7,7 @@
         "test:e2e": "playwright test",
         "smell": "python code-smell-explorer/analyzer/build.py",
         "smell:open": "start \"\" \"code-smell-explorer\\index.html\"",
-        "trivy": ".\\trivy\\trivy.exe fs --timeout 30m .",
+        "trivy": "python trivy/run.py fs --timeout 30m .",
         "audit:all": "npm run smell && npm run trivy"
     },
     "devDependencies": {
