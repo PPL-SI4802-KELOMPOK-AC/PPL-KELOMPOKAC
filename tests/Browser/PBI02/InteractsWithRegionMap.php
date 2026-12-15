@@ -2,25 +2,24 @@
 
 namespace Tests\Browser\PBI02;
 
-use Facebook\WebDriver\Chrome\ChromeDevToolsDriver;
 use Facebook\WebDriver\Remote\DriverCommand;
 use Laravel\Dusk\Browser;
 
 trait InteractsWithRegionMap
 {
-    private function openMap(Browser $browser, bool $tilesReady = true): void
+    protected function openMap(Browser $browser, bool $tilesReady = true): void
     {
-        $browser->resize(1920, 1400)->visit('/peta-wilayah')
-            ->waitUntil('document.querySelector("[data-map-data-state]")?.dataset.mapDataState === "ready"', 20)
-            ->assertAttribute('[data-boundary-state]', 'data-boundary-state', 'ready')
-            ->assertSee('Peta Wilayah Jawa Barat');
+        $browser->resize(1920, 1400)->visit('/peta-wilayah');
+        $browser->waitUntil('document.querySelector("[data-map-data-state]")?.dataset.mapDataState === "ready"', 20);
+        $browser->assertAttribute('[data-boundary-state]', 'data-boundary-state', 'ready');
+        $browser->assertSee('Peta Wilayah Jawa Barat');
         if ($tilesReady) {
             $browser->waitUntil('document.querySelector("[data-map-panel]").dataset.state === "ready"', 20);
         }
         $browser->scrollIntoView('[data-region-map]')->pause($this->stepPause());
     }
 
-    private function mapData(Browser $browser): array
+    protected function mapData(Browser $browser): array
     {
         $response = $browser->driver->executeAsyncScript(
             'const done = arguments[arguments.length - 1]; fetch("/peta-wilayah/data?zoom=19", {headers:{Accept:"application/json"}}).then(async r => done({status:r.status, body:await r.json()})).catch(e => done({status:0, error:String(e)}));'
@@ -31,7 +30,7 @@ trait InteractsWithRegionMap
     }
 
     /** Klik titik yang benar-benar berada di dalam polygon, bukan tengah bounding box. */
-    private function clickArea(Browser $browser, string $selector): void
+    protected function clickArea(Browser $browser, string $selector): void
     {
         $browser->scrollIntoView('[data-region-map]')->pause(max(500, $this->stepPause()));
         $point = $browser->driver->executeScript(<<<'JS'
@@ -53,26 +52,5 @@ trait InteractsWithRegionMap
             ],
         ]]]);
         $browser->pause($this->stepPause());
-    }
-
-    /** Jeda demo per langkah, dalam milidetik. Isi 0 untuk menjalankan tanpa jeda. */
-    private function stepPause(): int
-    {
-        $value = getenv('DUSK_STEP_PAUSE');
-
-        return $value !== false && ctype_digit($value) ? min((int) $value, 10000) : 2000;
-    }
-
-    private function capture(Browser $browser, string $name): void
-    {
-        $browser->scrollIntoView('[data-region-map]')->pause(max($this->stepPause(), (int) (getenv('PBI02_DEMO_PAUSE') ?: 1000)))
-            ->screenshot('PBI02/'.$name);
-        $devTools = new ChromeDevToolsDriver($browser->driver);
-        $size = $devTools->execute('Page.getLayoutMetrics')['cssContentSize'];
-        $image = $devTools->execute('Page.captureScreenshot', [
-            'format' => 'png', 'captureBeyondViewport' => true,
-            'clip' => ['x' => 0, 'y' => 0, 'width' => $size['width'], 'height' => $size['height'], 'scale' => 1],
-        ]);
-        file_put_contents(Browser::$storeScreenshotsAt.'/PBI02/'.$name.'-full.png', base64_decode($image['data']));
     }
 }
