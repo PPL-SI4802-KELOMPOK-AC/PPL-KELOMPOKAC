@@ -50,6 +50,12 @@ php artisan serve --host=127.0.0.1 --port=8000
 ```
 
 Buka <http://127.0.0.1:8000>. Gunakan `npm.cmd run dev` untuk pengembangan frontend.
+
+Untuk menjalankan server lokal dengan OPcache, gunakan `composer serve:fast`
+sebagai pengganti `php artisan serve`. Modul OPcache harus tersedia di instalasi PHP.
+Perintah ini mengaktifkannya hanya untuk proses server tanpa mengubah `php.ini`.
+Jika port 8000 sedang dipakai, gunakan `composer serve:fast -- 8001`.
+Tekan Ctrl+C untuk berhenti. Jalankan ulang setelah mengubah `.env`.
 Database online sudah memiliki skema dan data aplikasi. Migrasi bawaan kerangka
 Laravel bukan pembentuk skema domain ini. **Hindari migrate, migrate:fresh, dan seed
 pada database bersama.** Setelah mengubah environment, restart server yang masih
