@@ -38,11 +38,11 @@ Mode demo aktif secara bawaan untuk PBI-19 dan PBI-20, termasuk saat menjalankan
 
 | Interaksi | Jeda default | Variabel lingkungan |
 | --- | ---: | --- |
-| Klik, pilihan dropdown, hover, ubah ukuran jendela, dan setelah mengisi kolom | 1200 ms | `PBI_GUI_DEMO_STEP_MS` |
-| Mengetik | 120 ms per karakter | `PBI_GUI_DEMO_TYPING_MS` |
-| Buka, muat ulang, kembali, atau maju | 1600 ms | `PBI_GUI_DEMO_PAGE_MS` |
-| Aksi simpan, ubah, atau hapus | 2000 ms | `PBI_GUI_DEMO_CHANGE_MS` |
-| Tampilan akhir tiap TC | 4000 ms | `PBI_GUI_DEMO_RESULT_MS` |
+| Klik, pilihan dropdown, hover, ubah ukuran jendela, dan setelah mengisi kolom | 1800 ms | `PBI_GUI_DEMO_STEP_MS` |
+| Mengetik | 160 ms per karakter | `PBI_GUI_DEMO_TYPING_MS` |
+| Buka, muat ulang, kembali, atau maju | 2400 ms | `PBI_GUI_DEMO_PAGE_MS` |
+| Aksi simpan, ubah, hapus, atau perubahan status | 3000 ms | `PBI_GUI_DEMO_CHANGE_MS` |
+| Tampilan akhir tiap TC | 5000 ms | `PBI_GUI_DEMO_RESULT_MS` |
 
 Jalankan satu TC, seluruh TC PBI-19, atau gabungan kedua PBI dari root proyek.
 

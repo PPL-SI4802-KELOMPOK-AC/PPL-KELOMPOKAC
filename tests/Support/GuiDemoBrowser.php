@@ -7,11 +7,11 @@ use Laravel\Dusk\Browser;
 class GuiDemoBrowser extends Browser
 {
     private const DEFAULT_PAUSES = [
-        'STEP' => 1200,
-        'PAGE' => 1600,
-        'CHANGE' => 2000,
-        'TYPING' => 120,
-        'RESULT' => 4000,
+        'STEP' => 1800,
+        'PAGE' => 2400,
+        'CHANGE' => 3000,
+        'TYPING' => 160,
+        'RESULT' => 5000,
     ];
 
     public function visit($url)

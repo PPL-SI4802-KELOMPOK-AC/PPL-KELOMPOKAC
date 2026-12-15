@@ -12,6 +12,8 @@ use Illuminate\Validation\ValidationException;
 
 class GovernmentDashboardController extends Controller
 {
+    private const CACHE_CONTROL = 'private, no-store';
+
     public function __construct(private GovernmentDashboardFilters $dashboardFilters) {}
 
     public function index(Request $request, LocationCatalog $catalog)
@@ -33,7 +35,7 @@ class GovernmentDashboardController extends Controller
 
         return response()->view('pemerintah.dashboard', compact('filters', 'options', 'year', 'districts', 'conditions', 'filterErrors'),
             $filterErrors ? 422 : 200)
-            ->header('Cache-Control', 'private, no-store');
+            ->header('Cache-Control', self::CACHE_CONTROL);
     }
 
     public function administration(Request $request)
@@ -43,7 +45,7 @@ class GovernmentDashboardController extends Controller
             'kabupaten.regex' => 'Kode kabupaten/kota tidak valid.',
         ]);
 
-        return response()->json($this->dashboardFilters->districtOptions($input['kabupaten']))->header('Cache-Control', 'private, no-store');
+        return response()->json($this->dashboardFilters->districtOptions($input['kabupaten']))->header('Cache-Control', self::CACHE_CONTROL);
     }
 
     public function area(Request $request, GovernmentDashboard $dashboard, LocationCatalog $catalog)
@@ -59,7 +61,7 @@ class GovernmentDashboardController extends Controller
         abort_unless(in_array($code, array_column($catalog->villages($district), 'code'), true), 404);
 
         return response()->json($dashboard->areaDetail($input, $filters, $codes))
-            ->header('Cache-Control', 'private, no-store');
+            ->header('Cache-Control', self::CACHE_CONTROL);
     }
 
     public function data(Request $request, GovernmentDashboard $dashboard)
@@ -67,14 +69,14 @@ class GovernmentDashboardController extends Controller
         [$filters, , $codes] = $this->dashboardFilters->validate($request->all());
         try {
             return response()->json($dashboard->data($filters['year'], $codes, $filters['kondisi']))
-                ->header('Cache-Control', 'private, no-store');
+                ->header('Cache-Control', self::CACHE_CONTROL);
         } catch (DomainException $exception) {
-            return response()->json(['message' => $exception->getMessage()], 503)->header('Cache-Control', 'private, no-store');
+            return response()->json(['message' => $exception->getMessage()], 503)->header('Cache-Control', self::CACHE_CONTROL);
         } catch (\Throwable $exception) {
             report($exception);
 
             return response()->json(['message' => 'Data dashboard belum dapat dimuat. Periksa koneksi lalu coba kembali.'], 503)
-                ->header('Cache-Control', 'private, no-store');
+                ->header('Cache-Control', self::CACHE_CONTROL);
         }
     }
 }
