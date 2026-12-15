@@ -7,14 +7,33 @@ use App\Models\Wilayah;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Laravel\Dusk\Browser;
 use RuntimeException;
 
 trait ManagesRegionFixture
 {
     private function rebuildFixture(): array
     {
+        $this->assertIsolatedDatabase();
         $this->resetStaffAccessFixture();
+        foreach (['riwayat_status_pengajuan', 'lokasi_pengajuan', 'progres_elektrifikasi', 'pengajuan_plts', 'wilayah', 'users'] as $table) {
+            Schema::dropIfExists($table);
+        }
+        $this->createUserTable();
+        $this->createRegionTable();
+        $this->createSubmissionTables();
+        $this->createHistoryTables();
+
+        $petugas = $this->createFixtureUser('Petugas ESDM Uji', 'pemerintah');
+        $masyarakat = $this->createFixtureUser('Masyarakat Uji', 'masyarakat');
+        $mekarjaya = $this->createRegion('Mekarjaya', $petugas);
+        $hapus = $this->createRegion('Desa Uji Hapus', $petugas);
+        $this->createSubmissionHistory($masyarakat, $mekarjaya);
+
+        return compact('petugas', 'masyarakat', 'mekarjaya', 'hapus');
+    }
+
+    private function assertIsolatedDatabase(): void
+    {
         $connection = DB::connection();
         $path = $connection->getDatabaseName();
         $directory = realpath(storage_path('framework/testing'));
@@ -23,19 +42,19 @@ trait ManagesRegionFixture
                 || ! preg_match('/^pbi01-dusk-[a-f0-9]+\.sqlite$/', basename($path))))) {
             throw new RuntimeException('PBI-01 hanya boleh mengatur ulang database SQLite uji yang terisolasi.');
         }
-        foreach (['riwayat_status_pengajuan', 'lokasi_pengajuan', 'progres_elektrifikasi', 'pengajuan_plts', 'wilayah', 'users'] as $table) {
-            Schema::dropIfExists($table);
-        }
-        $this->createUserAndRegionTables();
-        $this->createSubmissionTables();
-        $petugas = $this->createFixtureUser('Petugas ESDM Uji', 'pemerintah');
-        $masyarakat = $this->createFixtureUser('Masyarakat Uji', 'masyarakat');
-        $mekarjaya = new Wilayah($this->regionPayload('Mekarjaya'));
-        $mekarjaya->created_by = $petugas->id;
-        $mekarjaya->save();
-        $hapus = new Wilayah($this->regionPayload('Desa Uji Hapus'));
-        $hapus->created_by = $petugas->id;
-        $hapus->save();
+    }
+
+    private function createRegion(string $name, User $petugas): Wilayah
+    {
+        $region = new Wilayah($this->regionPayload($name));
+        $region->created_by = $petugas->id;
+        $region->save();
+
+        return $region;
+    }
+
+    private function createSubmissionHistory(User $masyarakat, Wilayah $mekarjaya): void
+    {
         $pengajuan = DB::table('pengajuan_plts')->insertGetId([
             'nomor_tiket' => 'PLTS-PBI01-001', 'user_id' => $masyarakat->id, 'wilayah_id' => $mekarjaya->id,
             'ringkasan_pengajuan' => 'Pengajuan mandiri sebelum pembaruan master',
@@ -47,13 +66,11 @@ trait ManagesRegionFixture
         ]);
         DB::table('riwayat_status_pengajuan')->insert([
             'pengajuan_id' => $pengajuan, 'diubah_oleh' => $masyarakat->id, 'status_baru' => 'diajukan',
-              'jenis_tindakan' => 'pengajuan_baru', 'catatan' => 'Catatan asli masyarakat', 'created_at' => '2026-11-01 08:00:00',
+            'jenis_tindakan' => 'pengajuan_baru', 'catatan' => 'Catatan asli masyarakat', 'created_at' => '2026-11-01 08:00:00',
         ]);
-
-        return compact('petugas', 'masyarakat', 'mekarjaya', 'hapus');
     }
 
-    private function createUserAndRegionTables(): void
+    private function createUserTable(): void
     {
         Schema::create('users', function (Blueprint $table) {
             $table->id();
@@ -65,6 +82,10 @@ trait ManagesRegionFixture
             $table->rememberToken();
             $table->timestamps();
         });
+    }
+
+    private function createRegionTable(): void
+    {
         Schema::create('wilayah', function (Blueprint $table) {
             $table->id();
             $table->string('kode_referensi', 32)->nullable()->unique();
@@ -100,6 +121,10 @@ trait ManagesRegionFixture
             $table->decimal('latitude', 10, 7)->nullable();
             $table->decimal('longitude', 11, 7)->nullable();
         });
+    }
+
+    private function createHistoryTables(): void
+    {
         Schema::create('riwayat_status_pengajuan', function (Blueprint $table) {
             $table->id();
             $table->foreignId('pengajuan_id')->constrained('pengajuan_plts')->restrictOnDelete();
@@ -127,7 +152,7 @@ trait ManagesRegionFixture
         ];
     }
 
-    private function submissionHistory(): array
+    protected function submissionHistory(): array
     {
         $snapshot = [];
         foreach (['pengajuan_plts', 'lokasi_pengajuan', 'riwayat_status_pengajuan'] as $table) {
@@ -144,6 +169,7 @@ trait ManagesRegionFixture
         $user->save();
 
         $this->grantStaffFixture($user);
+
         return $user;
     }
 }
