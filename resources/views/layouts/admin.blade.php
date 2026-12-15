@@ -22,6 +22,8 @@
         <a href="{{ route('admin.dashboard') }}" @if(request()->routeIs('admin.dashboard')) aria-current="page" @endif>@include('admin.partials.icon', ['name' => 'grid'])Ringkasan operasional</a>
         <a href="{{ route('admin.users.index') }}" @if(request()->routeIs('admin.users.*', 'admin.access.*')) aria-current="page" @endif>@include('admin.partials.icon', ['name' => 'users'])Pengguna &amp; peran</a>
         <a href="{{ route('admin.users.index') }}#data-master">@include('admin.partials.icon', ['name' => 'database'])Data master</a>
+        <a href="{{ route('admin.artikel.index') }}" @if(request()->routeIs('admin.artikel.*')) aria-current="page" @endif>@include('admin.partials.icon', ['name' => 'grid'])Artikel edukasi</a>
+        <a href="{{ route('admin.kategori-edukasi.index') }}" @if(request()->routeIs('admin.kategori-edukasi.*')) aria-current="page" @endif>@include('admin.partials.icon', ['name' => 'database'])Kategori edukasi</a>
         <a href="{{ route('admin.activities.index') }}" @if(request()->routeIs('admin.activities.*')) aria-current="page" @endif>@include('admin.partials.icon', ['name' => 'history'])Log aktivitas</a>
     </nav>
     <div class="sidebar-context"><strong>TerangDesa · Jawa Barat</strong><span>Energi untuk setiap desa</span><a href="{{ route('home') }}">Kunjungi halaman publik ↗</a></div>
