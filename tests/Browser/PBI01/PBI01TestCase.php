@@ -16,17 +16,19 @@ use PHPUnit\Framework\Attributes\BeforeClass;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 use Tests\DuskTestCase;
+use Tests\Support\StaffAccessFixture;
 use Throwable;
 
 /**
- * Jalankan: php artisan dusk --filter=PBI01Test
+ * Jalankan: php artisan dusk tests/Browser/PBI01
  * Chrome, server lokal, skema, dan fixture disiapkan di file ini.
  * Seluruh operasi tulis hanya menuju SQLite sementara, bukan MySQL/TiDB.
  */
-class PBI01Test extends DuskTestCase
+abstract class PBI01TestCase extends DuskTestCase
 {
-    use \Tests\Support\StaffAccessFixture;
-    private array $fixture;
+    use StaffAccessFixture;
+
+    protected array $fixture;
 
     private static ?Process $testServer = null;
 
@@ -66,7 +68,7 @@ class PBI01Test extends DuskTestCase
                 'APP_CONFIG_CACHE' => $directory.'/pbi01-config-'.$token.'.php',
                 'APP_ROUTES_CACHE' => $directory.'/pbi01-routes-'.$token.'.php',
                 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => self::$testDatabase, 'DB_URL' => '', 'DATABASE_URL' => '',
-                'DB_FOREIGN_KEYS' => 'true', 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'cookie',
+                'DB_FOREIGN_KEYS' => 'true', 'CACHE_STORE' => 'array', 'MAP_SNAPSHOT_CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'cookie',
                 'SESSION_COOKIE' => 'pbi01_dusk_'.$token, 'SESSION_SECURE_COOKIE' => 'false', 'SESSION_DOMAIN' => 'null',
                 'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array', 'BCRYPT_ROUNDS' => '4',
             ];
@@ -185,130 +187,14 @@ class PBI01Test extends DuskTestCase
         self::$originalEnvironment = [];
     }
 
-    /** TC-17-01 | Normal: tambah desa dengan koordinat dan KK yang valid. */
-    public function test_tc_17_01_tambah_wilayah(): void
-    {
-        $this->browse(function (Browser $browser) {
-            $this->openManager($browser);
-            $this->fillForm($browser);
-            $browser->click('[data-save]')->waitForText('Wilayah berhasil ditambahkan.')
-                ->waitForTextIn('[data-rows]', 'Desa Harapan Uji')->pause($this->stepPause());
-            $this->assertDatabaseHas('wilayah', ['nama_wilayah' => 'Desa Harapan Uji',
-                'jumlah_kk_terdampak' => 25, 'created_by' => $this->fixture['petugas']->id]);
-            $browser->refresh()->waitForTextIn('[data-rows]', 'Desa Harapan Uji');
-            $this->capture($browser, 'TC-17-01-tambah-berhasil');
-        });
-    }
-
-    /** TC-17-02 | Normal: edit KK Mekarjaya; riwayat masyarakat tetap utuh. */
-    public function test_tc_17_02_edit_wilayah(): void
-    {
-        $history = $this->submissionHistory();
-        $this->browse(function (Browser $browser) {
-            $this->openManager($browser);
-            $browser->click('button[aria-label="Edit Mekarjaya"]')
-                ->waitUntil('document.querySelector("#nama_wilayah").value === "Mekarjaya" && !document.querySelector("#jumlah_kk_terdampak").disabled')
-                ->pause($this->stepPause())
-                ->typeSlowly('jumlah_kk_terdampak', '42', $this->typingPause())->pause($this->stepPause())
-                ->click('[data-save]')
-                ->waitForText('Perubahan wilayah berhasil disimpan.')
-                ->waitForTextIn($this->row('mekarjaya'), '42')->pause($this->stepPause());
-            $browser->refresh()->waitForTextIn($this->row('mekarjaya'), '42');
-            $this->capture($browser, 'TC-17-02-edit-kk-berhasil');
-        });
-        $this->assertDatabaseHas('wilayah', ['id' => $this->fixture['mekarjaya']->id, 'jumlah_kk_terdampak' => 42,
-            'created_by' => $this->fixture['petugas']->id]);
-        $this->assertSame($history, $this->submissionHistory());
-    }
-
-    /** TC-17-03 | Normal: setujui dialog hapus untuk desa tanpa relasi. */
-    public function test_tc_17_03_hapus_wilayah(): void
-    {
-        $history = $this->submissionHistory();
-        $this->browse(function (Browser $browser) {
-            $this->openManager($browser);
-            $browser->click('button[aria-label="Hapus Desa Uji Hapus"]')->waitForDialog()
-                ->assertDialogOpened('Hapus wilayah “Desa Uji Hapus”? Tindakan ini tidak dapat dibatalkan.')
-                ->pause($this->stepPause())->acceptDialog()->waitForText('Wilayah berhasil dihapus.')
-                ->waitUntilMissing($this->row('hapus'))->assertDontSeeIn('[data-rows]', 'Desa Uji Hapus');
-            $browser->refresh()->waitForTextIn('[data-rows]', 'Mekarjaya')->assertMissing($this->row('hapus'));
-            $this->capture($browser, 'TC-17-03-hapus-berhasil');
-        });
-        $this->assertDatabaseMissing('wilayah', ['id' => $this->fixture['hapus']->id]);
-        $this->assertSame($history, $this->submissionHistory());
-    }
-
-    /** TC-17-04 | Pengecualian: nama desa/alamat yang memuat kecamatan kosong. */
-    public function test_tc_17_04_kolom_wajib_kosong(): void
-    {
-        $this->browse(function (Browser $browser) {
-            $this->openManager($browser);
-            $this->fillForm($browser);
-            $browser->clear('nama_wilayah')->pause($this->stepPause())
-                ->clear('alamat_deskriptif')->pause($this->stepPause())->click('[data-save]')
-                ->waitForTextIn('#error-nama_wilayah', 'Nama wilayah wajib diisi.')
-                ->assertSeeIn('#error-alamat_deskriptif', 'Alamat lengkap wajib diisi.')
-                ->assertAttribute('#nama_wilayah', 'aria-invalid', 'true')->pause($this->stepPause());
-            $this->capture($browser, 'TC-17-04-validasi-wajib');
-            $browser->click('[data-cancel]')->waitForDialog()->pause($this->stepPause())->acceptDialog();
-        });
-        $this->assertDatabaseCount('wilayah', 2);
-    }
-
-    /** TC-17-05 | Pengecualian: lintang >90 dan bujur >180 ditolak. */
-    public function test_tc_17_05_koordinat_tidak_valid(): void
-    {
-        $this->browse(function (Browser $browser) {
-            $this->openManager($browser);
-            $this->fillForm($browser);
-            $browser->typeSlowly('latitude', '91', $this->typingPause())->pause($this->stepPause())
-                ->typeSlowly('longitude', '181', $this->typingPause())->pause($this->stepPause())->click('[data-save]')
-                ->waitForTextIn('#error-latitude', 'Masukkan angka antara -90 dan 90')
-                ->assertSeeIn('#error-longitude', 'Masukkan angka antara -180 dan 180')
-                ->assertAttribute('#longitude', 'aria-invalid', 'true')->pause($this->stepPause());
-            $this->capture($browser, 'TC-17-05-validasi-koordinat');
-            $browser->click('[data-cancel]')->waitForDialog()->pause($this->stepPause())->acceptDialog();
-        });
-        $this->assertDatabaseCount('wilayah', 2);
-    }
-
-    /** TC-17-06 | Pengecualian: batalkan dialog native, data tetap ada. */
-    public function test_tc_17_06_batal_hapus(): void
-    {
-        $history = $this->submissionHistory();
-        $this->browse(function (Browser $browser) {
-            $this->openManager($browser);
-            $browser->click('button[aria-label="Hapus Desa Uji Hapus"]')->waitForDialog()
-                ->assertDialogOpened('Hapus wilayah “Desa Uji Hapus”? Tindakan ini tidak dapat dibatalkan.')
-                ->pause($this->stepPause())->dismissDialog()->assertSeeIn($this->row('hapus'), 'Desa Uji Hapus');
-            $browser->refresh()->waitForTextIn($this->row('hapus'), 'Desa Uji Hapus');
-            $this->capture($browser, 'TC-17-06-batal-hapus-data-utuh');
-        });
-        $this->assertDatabaseHas('wilayah', ['id' => $this->fixture['hapus']->id]);
-        $this->assertSame($history, $this->submissionHistory());
-    }
-
-    /** TC-17-07 | Pengecualian: akun Masyarakat mendapat HTTP 403. */
-    public function test_tc_17_07_akses_masyarakat_ditolak(): void
-    {
-        $this->browse(function (Browser $browser) {
-            $browser->resize(1920, 1400)->loginAs($this->fixture['masyarakat'])->visit('/pemerintah/wilayah')
-                ->waitForText('403')->assertSee('HANYA AKUN PEMERINTAH')->assertMissing('[data-region-manager]');
-            $status = $browser->driver->executeAsyncScript('const done = arguments[arguments.length - 1]; fetch("/pemerintah/wilayah").then(r => done(r.status)).catch(() => done(0));');
-            $this->assertSame(403, $status);
-            $this->capture($browser, 'TC-17-07-masyarakat-403');
-        });
-        $this->assertDatabaseCount('wilayah', 2);
-    }
-
-    private function openManager(Browser $browser): void
+    protected function openManager(Browser $browser): void
     {
         $browser->resize(1920, 1400)->loginAs($this->fixture['petugas'])->visit('/pemerintah/wilayah')
             ->waitForTextIn('[data-list-status]', '2 wilayah ditemukan')
             ->assertSee('Kelola data wilayah')->assertSee('Petugas ESDM Uji')->pause($this->stepPause());
     }
 
-    private function fillForm(Browser $browser): void
+    protected function fillForm(Browser $browser): void
     {
         foreach ($this->regionPayload() as $name => $value) {
             if ($name === 'kondisi_listrik') {
@@ -320,28 +206,32 @@ class PBI01Test extends DuskTestCase
         }
     }
 
-    /** Jeda demo per langkah, dalam milidetik. Isi 0 untuk menjalankan tanpa jeda. */
-    private function stepPause(): int
+    protected function stepPause(): int
     {
-        $value = getenv('DUSK_STEP_PAUSE');
-
-        return $value !== false && ctype_digit($value) ? min((int) $value, 10000) : 2000;
+        return $this->pauseMs('DUSK_STEP_PAUSE', 3000);
     }
 
-    private function typingPause(): int
+    protected function typingPause(): int
     {
-        return min(100, intdiv($this->stepPause(), 40));
+        return $this->pauseMs('DUSK_TYPING_PAUSE', 80);
     }
 
-    private function row(string $fixture): string
+    private function pauseMs(string $key, int $default): int
+    {
+        $value = getenv($key);
+
+        return $value !== false && ctype_digit($value) ? (int) $value : $default;
+    }
+
+    protected function row(string $fixture): string
     {
         return '[data-rows] tr[data-id="'.$this->fixture[$fixture]->id.'"]';
     }
 
-    private function capture(Browser $browser, string $name): void
+    protected function capture(Browser $browser, string $name): void
     {
         $browser->script('window.scrollTo(0, 0);');
-        $browser->pause(max($this->stepPause(), (int) (getenv('PBI01_DEMO_PAUSE') ?: 750)))
+        $browser->pause($this->pauseMs('DUSK_RESULT_PAUSE', $this->pauseMs('PBI01_DEMO_PAUSE', 5000)))
             ->screenshot('PBI01/'.$name);
         // Rekam halaman utuh, termasuk bagian formulir di bawah viewport desktop.
         $devTools = new ChromeDevToolsDriver($browser->driver);
@@ -442,9 +332,8 @@ class PBI01Test extends DuskTestCase
         ]);
         DB::table('riwayat_status_pengajuan')->insert([
             'pengajuan_id' => $pengajuan, 'diubah_oleh' => $masyarakat->id, 'status_baru' => 'diajukan',
-              'jenis_tindakan' => 'pengajuan_baru', 'catatan' => 'Catatan asli masyarakat', 'created_at' => '2026-11-01 08:00:00',
+            'jenis_tindakan' => 'pengajuan_baru', 'catatan' => 'Catatan asli masyarakat', 'created_at' => '2026-11-01 08:00:00',
         ]);
-    
 
         return compact('petugas', 'masyarakat', 'mekarjaya', 'hapus');
     }
@@ -459,7 +348,7 @@ class PBI01Test extends DuskTestCase
         ];
     }
 
-    private function submissionHistory(): array
+    protected function submissionHistory(): array
     {
         $snapshot = [];
         foreach (['pengajuan_plts', 'lokasi_pengajuan', 'riwayat_status_pengajuan'] as $table) {
@@ -476,6 +365,7 @@ class PBI01Test extends DuskTestCase
         $user->save();
 
         $this->grantStaffFixture($user);
+
         return $user;
     }
 }

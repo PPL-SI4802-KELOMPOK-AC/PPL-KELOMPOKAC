@@ -6,7 +6,6 @@ use App\Services\Map\Geometry;
 use Facebook\WebDriver\Chrome\ChromeDevToolsDriver;
 use Facebook\WebDriver\Chrome\ChromeOptions;
 use Facebook\WebDriver\Remote\DesiredCapabilities;
-use Facebook\WebDriver\Remote\DriverCommand;
 use Facebook\WebDriver\Remote\RemoteWebDriver;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -37,13 +36,13 @@ if (PHP_SAPI === 'cli-server') {
 }
 
 /**
- * Jalankan: php artisan dusk --filter=PBI02Test
+ * Jalankan: php artisan dusk tests/Browser/PBI02
  * Chrome, server lokal, skema, dan fixture disiapkan di file ini.
  * Seluruh operasi tulis hanya menuju SQLite sementara, bukan MySQL/TiDB.
  */
-class PBI02Test extends DuskTestCase
+abstract class PBI02TestCase extends DuskTestCase
 {
-    private array $fixture;
+    protected array $fixture;
 
     private static ?Process $testServer = null;
 
@@ -208,156 +207,11 @@ class PBI02Test extends DuskTestCase
         self::$originalEnvironment = [];
     }
 
-    /**
-     * TC-01-01 | Normal: wilayah berkoordinat valid dimuat tanpa kesalahan.
-     * Versi aplikasi memakai area berwarna; koordinat tetap diperiksa pada API asli.
-     */
-    public function test_tc_01_01_peta_dan_koordinat_valid(): void
-    {
-        $this->browse(function (Browser $browser) {
-            $this->openMap($browser);
-            $data = $this->mapData($browser);
-            $this->assertSame(1, $data['summary']['total']);
-            $this->assertSame(1, $data['summary']['located']);
-            $this->assertCount(1, $data['features']);
-            $this->assertSame('village', $data['features'][0]['type']);
-            $record = $data['features'][0]['record'];
-            $this->assertSame('Mekarjaya', $record['name']);
-            $this->assertSame($this->fixture['id'], $record['id']);
-            $this->assertEquals($this->fixture['coordinates'], $record['location']['coordinates']);
-            $this->assertArrayNotHasKey('created_by', $record);
-            $browser->assertCount('.district-area', 27)
-                ->assertAttribute('.district-area[data-area-code="3205"]', 'fill', '#c53d48')
-                ->assertSeeIn('[data-map-rows]', 'Mekarjaya')
-                ->assertSeeIn('[data-map-stat="affected_kk"]', '25')
-                ->assertPresent('.province-mask');
-            $browser->assertScript('document.querySelector(".leaflet-tile-loaded").naturalWidth', 256);
-            $this->capture($browser, 'TC-01-01-peta-koordinat-valid');
-        });
-    }
-
-    /** TC-01-02 | Normal: klik area Mekarjaya dan baca ringkasan wilayah. */
-    public function test_tc_01_02_pilih_area_mekarjaya(): void
-    {
-        $this->browse(function (Browser $browser) {
-            $this->openMap($browser);
-            $this->clickArea($browser, '.district-area[data-area-code="3205"]');
-            $browser->waitFor('.village-area[data-area-code="32.05.21.2003"]', 20)
-                ->waitUntil('document.querySelector("[data-map-data-state]").dataset.mapDataState === "ready"', 20)
-                ->assertAttribute('.village-area[data-area-code="32.05.21.2003"]', 'fill', '#c53d48');
-            $this->clickArea($browser, '.village-area[data-area-code="32.05.21.2003"]');
-            $browser->waitForTextIn('#map-detail-title', 'Mekarjaya', 15)
-                ->assertPresent('.selected-area')
-                ->assertSeeIn('[data-map-detail]', 'SUKARESMI')
-                ->assertSeeIn('[data-map-detail]', 'KABUPATEN GARUT')
-                ->assertSeeIn('[data-map-detail]', '25 keluarga')
-                ->assertSeeIn('[data-map-detail]', '2024')
-                ->assertPresent('[data-map-rows] tr.is-selected[data-id="'.$this->fixture['id'].'"]');
-            $this->capture($browser, 'TC-01-02-area-mekarjaya-aktif');
-        });
-    }
-
-    /** TC-01-03 | Pengecualian: database kosong, peta dasar tetap tersedia. */
-    public function test_tc_01_03_database_wilayah_kosong(): void
-    {
-        DB::table('wilayah')->delete();
-        $this->assertDatabaseCount('wilayah', 0);
-        $this->browse(function (Browser $browser) {
-            $this->openMap($browser);
-            $data = $this->mapData($browser);
-            $this->assertSame(0, $data['summary']['total']);
-            $this->assertSame([], $data['features']);
-            $browser->assertSeeIn('[data-map-data-status]', 'Tidak ada wilayah yang sesuai')
-                ->assertVisible('[data-map-empty]')
-                ->assertSeeIn('[data-map-empty]', 'Peta dasar tetap dapat digunakan')
-                ->assertCount('[data-map-rows] tr', 0)
-                ->assertCount('.district-area', 27)
-                ->assertPresent('.leaflet-control-zoom')
-                ->assertAttribute('[data-map-panel]', 'data-state', 'ready')
-                ->assertMissing('[data-map-data-retry]');
-            $this->capture($browser, 'TC-01-03-database-kosong');
-        });
-    }
-
-    /**
-     * TC-01-04 | Pengecualian: koordinat NULL/teks/parsial/di luar batas diabaikan.
-     * Record tetap tersedia dalam daftar; tidak menjadi feature titik pada API.
-     */
-    public function test_tc_01_04_koordinat_tidak_valid_diabaikan(): void
-    {
-        $invalid = [];
-        foreach ([
-            ['Desa Koordinat Null', null, null],
-            ['Desa Koordinat Teks', 'bukan-lintang', 'bukan-bujur'],
-            ['Desa Koordinat Parsial', '-7.2', null],
-            ['Desa Koordinat Di Luar Batas', '91', '181'],
-        ] as [$name, $latitude, $longitude]) {
-            $invalid[] = DB::table('wilayah')->insertGetId([
-                'nama_wilayah' => $name, 'tingkat_wilayah' => 'desa_kelurahan',
-                'alamat_deskriptif' => $name.', SUKARESMI, KABUPATEN GARUT, JAWA BARAT',
-                'latitude' => $latitude, 'longitude' => $longitude, 'jumlah_kk_terdampak' => 5,
-            ]);
-        }
-        $this->assertDatabaseCount('wilayah', 5);
-        $this->browse(function (Browser $browser) use ($invalid) {
-            $this->openMap($browser);
-            $data = $this->mapData($browser);
-            $this->assertSame(5, $data['summary']['total']);
-            $this->assertSame(1, $data['summary']['located']);
-            $this->assertSame(4, $data['summary']['unlocated']);
-            $this->assertCount(1, $data['features']);
-            $this->assertSame($this->fixture['id'], $data['features'][0]['record']['id']);
-            foreach ($data['list']['data'] as $record) {
-                if (in_array($record['id'], $invalid, true)) {
-                    $this->assertNull($record['location']);
-                    $this->assertNotEmpty($record['location_unavailable_reason']);
-                    $browser->assertSeeIn('[data-map-rows] tr[data-id="'.$record['id'].'"]', 'Belum tersedia');
-                }
-            }
-            $browser->assertSeeIn('[data-map-data-status]', '4 lokasi belum tersedia')
-                ->assertSeeIn('[data-map-rows]', 'Mekarjaya')
-                ->assertCount('[data-map-rows] tr', 5)
-                ->assertAttribute('[data-map-panel]', 'data-state', 'ready')
-                ->assertMissing('[data-map-data-retry]');
-            $this->capture($browser, 'TC-01-04-koordinat-rusak-diabaikan');
-        });
-    }
-
-    /** TC-01-05 | Pengecualian: blokir request tile, pesan gagal muncul, retry pulih. */
-    public function test_tc_01_05_tile_gagal_dan_pemulihan(): void
-    {
-        $this->browse(function (Browser $browser) {
-            $devTools = new ChromeDevToolsDriver($browser->driver);
-            $devTools->execute('Network.enable');
-            $devTools->execute('Network.setBlockedURLs', ['urls' => ['*/_pbi02-tiles/*']]);
-            try {
-                $this->openMap($browser, false);
-                $browser->waitUntil('document.querySelector("[data-map-panel]").dataset.state === "error"', 20)
-                    ->assertSeeIn('[data-map-status]', 'peta dasar gagal dimuat')
-                    ->assertSeeIn('[data-map-status]', 'Periksa koneksi internet')
-                    ->assertVisible('[data-map-retry]')
-                    ->assertAttribute('[data-region-map]', 'aria-busy', 'false')
-                    ->assertSeeIn('[data-map-rows]', 'Mekarjaya')
-                    ->assertPresent('.leaflet-control-zoom');
-                $this->capture($browser, 'TC-01-05-tile-gagal');
-                // Hanya jaringan tile yang diputus, data wilayah tetap benar-benar dimuat.
-                $devTools->execute('Network.setBlockedURLs', ['urls' => []]);
-                $browser->scrollIntoView('[data-map-retry]')->pause($this->stepPause())->click('[data-map-retry]')
-                    ->waitUntil('document.querySelector("[data-map-panel]").dataset.state === "ready"', 20)
-                    ->assertSeeIn('[data-map-status]', 'Peta dasar siap dijelajahi')
-                    ->assertMissing('[data-map-retry]');
-                $this->capture($browser, 'TC-01-05-tile-pulih-setelah-retry');
-            } finally {
-                $devTools->execute('Network.setBlockedURLs', ['urls' => []]);
-                $devTools->execute('Network.disable');
-            }
-        });
-    }
-
-    private function openMap(Browser $browser, bool $tilesReady = true): void
+    protected function openMap(Browser $browser, bool $tilesReady = true): void
     {
         $browser->resize(1920, 1400)->visit('/peta-wilayah')
             ->waitUntil('document.querySelector("[data-map-data-state]")?.dataset.mapDataState === "ready"', 20)
+            ->waitFor('[data-boundary-state="ready"]', 20)
             ->assertAttribute('[data-boundary-state]', 'data-boundary-state', 'ready')
             ->assertSee('Peta Wilayah Jawa Barat');
         if ($tilesReady) {
@@ -366,7 +220,7 @@ class PBI02Test extends DuskTestCase
         $browser->scrollIntoView('[data-region-map]')->pause($this->stepPause());
     }
 
-    private function mapData(Browser $browser): array
+    protected function mapData(Browser $browser): array
     {
         $response = $browser->driver->executeAsyncScript(
             'const done = arguments[arguments.length - 1]; fetch("/peta-wilayah/data?zoom=19", {headers:{Accept:"application/json"}}).then(async r => done({status:r.status, body:await r.json()})).catch(e => done({status:0, error:String(e)}));'
@@ -376,42 +230,22 @@ class PBI02Test extends DuskTestCase
         return $response['body'];
     }
 
-    /** Klik titik yang benar-benar berada di dalam polygon, bukan tengah bounding box. */
-    private function clickArea(Browser $browser, string $selector): void
+    protected function stepPause(): int
     {
-        $browser->scrollIntoView('[data-region-map]')->pause(max(500, $this->stepPause()));
-        $point = $browser->driver->executeScript(<<<'JS'
-            const path = document.querySelector(arguments[0]);
-            const box = path.getBBox(), matrix = path.getScreenCTM();
-            for (let y = .05; y < 1; y += .05) for (let x = .05; x < 1; x += .05) {
-                const p = new DOMPoint(box.x + box.width*x, box.y + box.height*y).matrixTransform(matrix);
-                const xPixel = Math.round(p.x), yPixel = Math.round(p.y);
-                if (document.elementFromPoint(xPixel, yPixel) === path) return {x: xPixel, y: yPixel};
-            }
-            return null;
-            JS, [$selector]);
-        $this->assertNotNull($point, 'Area tidak mempunyai titik klik yang terlihat: '.$selector);
-        $browser->driver->execute(DriverCommand::ACTIONS, ['actions' => [[
-            'type' => 'pointer', 'id' => 'pbi02-mouse', 'parameters' => ['pointerType' => 'mouse'],
-            'actions' => [
-                ['type' => 'pointerMove', 'duration' => min(600, $this->stepPause()), 'origin' => 'viewport', 'x' => $point['x'], 'y' => $point['y']],
-                ['type' => 'pointerDown', 'button' => 0], ['type' => 'pointerUp', 'button' => 0],
-            ],
-        ]]]);
-        $browser->pause($this->stepPause());
+        return $this->pauseMs('DUSK_STEP_PAUSE', 3000);
     }
 
-    /** Jeda demo per langkah, dalam milidetik. Isi 0 untuk menjalankan tanpa jeda. */
-    private function stepPause(): int
+    private function pauseMs(string $key, int $default): int
     {
-        $value = getenv('DUSK_STEP_PAUSE');
+        $value = getenv($key);
 
-        return $value !== false && ctype_digit($value) ? min((int) $value, 10000) : 2000;
+        return $value !== false && ctype_digit($value) ? (int) $value : $default;
     }
 
-    private function capture(Browser $browser, string $name): void
+    protected function capture(Browser $browser, string $name, string $focus = '[data-region-map]'): void
     {
-        $browser->scrollIntoView('[data-region-map]')->pause(max($this->stepPause(), (int) (getenv('PBI02_DEMO_PAUSE') ?: 1000)))
+        $browser->scrollIntoView($focus)
+            ->pause($this->pauseMs('DUSK_RESULT_PAUSE', $this->pauseMs('PBI02_DEMO_PAUSE', 5000)))
             ->screenshot('PBI02/'.$name);
         $devTools = new ChromeDevToolsDriver($browser->driver);
         $size = $devTools->execute('Page.getLayoutMetrics')['cssContentSize'];
