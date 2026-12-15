@@ -41,6 +41,7 @@ final class InspectionQueue
     {
         $queue = (clone $pending)->with(['user', 'lokasi'])
             ->leftJoin('inspection_assignments as ia', 'ia.pengajuan_id', '=', 'pengajuan_plts.id')
+            ->leftJoinSub(PengajuanPlts::firstSubmissionTimes(), 'fs', 'fs.pengajuan_id', '=', 'pengajuan_plts.id')
             ->select('pengajuan_plts.*');
 
         if ($filters['q'] !== '') {
@@ -63,7 +64,9 @@ final class InspectionQueue
         };
 
         return $queue
-            ->orderByRaw('ia.id IS NULL DESC')->orderBy('status_diperbarui_pada')->orderBy('pengajuan_plts.id')
+            ->orderByRaw('ia.id IS NULL DESC')
+            ->orderByRaw('COALESCE(fs.submitted_at, pengajuan_plts.status_diperbarui_pada) ASC')
+            ->orderBy('pengajuan_plts.id')
             ->paginate(15)->appends(array_filter($filters, fn ($value) => $value !== ''));
     }
 

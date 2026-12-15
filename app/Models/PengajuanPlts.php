@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -14,6 +15,16 @@ class PengajuanPlts extends Model
     protected $table = 'pengajuan_plts';
 
     public $timestamps = false;
+
+    public static function firstSubmissionTimes(): Builder
+    {
+        return DB::table('riwayat_status_pengajuan')
+            ->select('pengajuan_id')
+            ->selectRaw('MIN(created_at) AS submitted_at')
+            ->where('jenis_tindakan', 'pengajuan_baru')
+            ->where('status_baru', 'diajukan')
+            ->groupBy('pengajuan_id');
+    }
 
     public function user(): BelongsTo
     {
