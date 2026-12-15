@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Code Smell Explorer</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="shell">
+    <div class="brand">
+      <span class="logo">&#9832;</span>
+      <div>
+        <div class="title">Code Smell Explorer</div>
+        <div class="subtitle" id="meta"></div>
+      </div>
+    </div>
+    <nav id="nav">
+      <a href="#/overview" data-view="overview">Overview</a>
+      <a href="#/classes" data-view="classes">Classes</a>
+      <a href="#/smells" data-view="smells">Smells</a>
+      <a href="#/metrics" data-view="metrics">Metrics</a>
+      <a href="#/packages" data-view="packages">Packages</a>
+      <a href="#/docs" data-view="docs">Scopes</a>
+      <a href="#/about" data-view="about">About</a>
+    </nav>
+    <label class="scope">Scope
+      <select id="scope" aria-label="Scope"></select>
+    </label>
+  </header>
+  <main id="main"><p class="muted">Loading...</p></main>
+  <footer class="foot">Smells after Kent Beck &amp; Martin Fowler, <i>Refactoring</i> (1999 / 2018); metrics after Chidamber &amp; Kemerer (1994) and Robert C. Martin (2002). Static analysis - treat findings as prompts for review, not verdicts.</footer>
+
+  <script src="data.js"></script>
+  <script>
+    if (!window.ANALYSIS) {
+      document.getElementById("main").innerHTML =
+        "<h1>Analysis data not generated yet</h1><p>Run <code>python code-smell-explorer/analyzer/build.py</code> " +
+        "from the repository root (Python 3.8+, no packages needed) to create <code>data.js</code> and <code>sources.js</code>, then reload this page.</p>";
+      throw new Error("data.js missing");
+    }
+  </script>
+  <script src="js/core.js"></script>
+  <script src="js/view-overview.js"></script>
+  <script src="js/view-classes.js"></script>
+  <script src="js/view-smells.js"></script>
+  <script src="js/view-metrics.js"></script>
+  <script src="js/view-packages.js"></script>
+  <script src="js/view-docs.js"></script>
+  <script>window.CSE.route();</script>
+</body>
+</html>

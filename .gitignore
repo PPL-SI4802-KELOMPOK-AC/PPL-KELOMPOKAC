@@ -19,5 +19,7 @@ yarn-error.log
 /.vscode
 /test-results
 /playwright-report
-/code-smell-explorer/
-/trivy/
+/trivy/*
+!/trivy/trivy-windows-x64.zip
+!/trivy/run.py
+!/trivy/LICENSE
