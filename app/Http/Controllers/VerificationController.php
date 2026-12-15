@@ -20,11 +20,14 @@ class VerificationController extends Controller
     public function index(Request $request)
     {
         $jobs = DB::table('inspection_assignments as ia')->join('pengajuan_plts as p', 'p.id', '=', 'ia.pengajuan_id')
+            ->leftJoinSub(PengajuanPlts::firstSubmissionTimes(), 'fs', 'fs.pengajuan_id', '=', 'p.id')
             ->leftJoin('lokasi_pengajuan as l', 'l.pengajuan_id', '=', 'p.id')
             ->leftJoin('verification_results as vr', 'vr.pengajuan_id', '=', 'p.id')
             ->where('ia.staff_id', $request->user()->id)->whereIn('p.status_terkini', ['diajukan', 'diperiksa'])
             ->where(fn ($query) => $query->whereNull('vr.is_final')->orWhere('vr.is_final', false))
-            ->orderBy('ia.assigned_at')->get(['p.id', 'p.nomor_tiket', 'p.status_terkini', 'p.status_diperbarui_pada', 'l.alamat_deskriptif', 'vr.saved_at']);
+            ->orderByRaw('COALESCE(fs.submitted_at, p.status_diperbarui_pada) ASC')
+            ->orderBy('p.id')
+            ->get(['p.id', 'p.nomor_tiket', 'p.status_terkini', 'p.status_diperbarui_pada', 'l.alamat_deskriptif', 'vr.saved_at']);
 
         return response()->view('pemerintah.verification.index', compact('jobs'))->header('Cache-Control', 'private, no-store');
     }
