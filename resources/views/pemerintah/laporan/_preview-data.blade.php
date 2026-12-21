@@ -4,7 +4,16 @@
     <article class="report-metric"><span>Wilayah tahap selesai</span><strong data-report-count="plts-selesai">{{ number_format($preview['summary']['plts_selesai'], 0, ',', '.') }}</strong><small>Catatan final terakhir sampai akhir periode</small></article>
 </div>
 <section class="report-panel" aria-labelledby="report-preview-title">
-    <div class="report-section-heading"><div><h2 id="report-preview-title">Pratinjau rekap kabupaten</h2><p>{{ $filters['periode_awal'] }} – {{ $filters['periode_akhir'] }} · {{ $preview['district_name'] }} · Dihitung {{ $preview['generated_at']->format('d M Y, H:i') }}</p></div></div>
+    <div class="report-section-heading">
+        <div>
+            <h2 id="report-preview-title">Pratinjau rekap kabupaten</h2>
+            <p>{{ \Carbon\CarbonImmutable::parse($filters['periode_awal'])->locale('id')->translatedFormat('d M Y') }}
+                – {{ \Carbon\CarbonImmutable::parse($filters['periode_akhir'])->locale('id')->translatedFormat('d M Y') }}
+                · {{ $preview['district_name'] }}</p>
+            <p>Status pengajuan: {{ \App\Services\GovernmentDashboard::STATUSES[$filters['status_filter'] ?? ''] ?? 'Semua status' }}
+                · Dihitung {{ $preview['generated_at']->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d M Y, H:i') }} WIB</p>
+        </div>
+    </div>
     <div class="report-table-wrap"><table class="report-table"><thead><tr><th>Kabupaten/kota</th><th>Wilayah</th><th>Pengajuan</th><th>PLTS selesai</th><th>KK sasaran</th><th>KK terlayani</th></tr></thead><tbody>
         @forelse($preview['rows'] as $row)
             <tr><th scope="row">{{ $row['kabupaten'] }}</th><td>{{ number_format($row['wilayah'], 0, ',', '.') }}</td><td>{{ number_format($row['pengajuan'], 0, ',', '.') }}</td><td>{{ number_format($row['plts_selesai'], 0, ',', '.') }}</td><td>Belum tersedia</td><td>{{ number_format($row['kk_terlayani'], 0, ',', '.') }}</td></tr>

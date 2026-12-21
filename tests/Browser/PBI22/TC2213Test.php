@@ -2,7 +2,6 @@
 
 namespace Tests\Browser\PBI22;
 
-use Illuminate\Support\Facades\DB;
 use Laravel\Dusk\Browser;
 
 class TC2213Test extends PBI22TestCase
@@ -11,10 +10,15 @@ class TC2213Test extends PBI22TestCase
     {
         $filters = $this->validFilters(['judul' => '', 'periode_awal' => '', 'periode_akhir' => '']);
         $this->assertPreviewErrors($filters, [
-            'The judul field is required.',
-            'The periode awal field is required.',
-            'The periode akhir field is required.',
+            'Judul laporan wajib diisi.',
+            'Periode awal wajib diisi.',
+            'Periode akhir wajib diisi.',
         ]);
-        $this->assertSame(0, DB::table('laporan_elektrifikasi')->where('user_id', $this->owner->id)->where('judul', 'like', $this->runMarker.'%')->count());
+        $this->assertInvalidWrites($filters, ['judul', 'periode_awal', 'periode_akhir']);
+        $longTitle = str_pad($this->title(), 151, 'x');
+        $this->assertPreviewErrors($this->validFilters(['judul' => $longTitle]), [
+            'Judul laporan maksimal 150 karakter.',
+        ]);
+        $this->assertInvalidWrites($this->validFilters(['judul' => $longTitle]), ['judul']);
     }
 }

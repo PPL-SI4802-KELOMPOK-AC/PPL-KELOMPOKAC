@@ -11,17 +11,21 @@ class TC2211Test extends PBI22TestCase
     {
         $draft = $this->seedDraft();
         $before = DB::table('laporan_elektrifikasi')->where('id', $draft->id)->first();
-        $this->browse(function (Browser $browser) use ($draft) {
-            $this->signIn($browser, $this->society, '/');
-            foreach ([
-                ['GET', '/pemerintah/laporan'],
-                ['GET', '/pemerintah/laporan/'.$draft->id],
-                ['POST', '/pemerintah/laporan'],
-                ['PUT', '/pemerintah/laporan/'.$draft->id],
-                ['DELETE', '/pemerintah/laporan/'.$draft->id],
-            ] as [$method, $path]) {
-                $result = $this->request($browser, $method, $path, $this->validFilters());
-                $this->assertContains((int) $result['status'], [401, 403], "$method $path harus ditolak untuk akun Masyarakat.");
+        $admin = \App\Models\User::query()->where('role', 'admin')->where('is_active', true)->firstOrFail();
+        $this->browse(function (Browser $browser) use ($draft, $admin) {
+            $browser->logout()->visit('/pemerintah/laporan')->waitForLocation('/login', 30);
+            foreach ([$this->society, $admin] as $account) {
+                $this->signIn($browser, $account, '/');
+                foreach ([
+                    ['GET', '/pemerintah/laporan'],
+                    ['GET', '/pemerintah/laporan/'.$draft->id],
+                    ['POST', '/pemerintah/laporan'],
+                    ['PUT', '/pemerintah/laporan/'.$draft->id],
+                    ['DELETE', '/pemerintah/laporan/'.$draft->id],
+                ] as [$method, $path]) {
+                    $result = $this->request($browser, $method, $path, $this->validFilters());
+                    $this->assertContains((int) $result['status'], [401, 403], "$method $path harus ditolak untuk akun {$account->role}.");
+                }
             }
         });
         $this->assertSame((array) $before, (array) DB::table('laporan_elektrifikasi')->where('id', $draft->id)->first());

@@ -176,6 +176,33 @@ abstract class PBI22TestCase extends DuskTestCase
         });
     }
 
+    protected function reportNumber(Browser $browser, string $section, string $metric): int
+    {
+        $text = $browser->text('[data-report-'.$section.'="'.$metric.'"]');
+        $this->assertMatchesRegularExpression('/^[0-9.]+$/', $text);
+
+        return (int) str_replace('.', '', $text);
+    }
+
+    protected function assertInvalidWrites(array $filters, array $fields): void
+    {
+        $draft = $this->seedDraft(['judul' => $this->title('valid-'.count($this->draftIds))]);
+        $before = $draft->fresh()->getRawOriginal();
+        $this->browse(function (Browser $browser) use ($draft, $filters, $fields) {
+            $this->signIn($browser);
+            $path = '/pemerintah/laporan';
+            foreach (['POST' => $path, 'PUT' => $path.'/'.$draft->id] as $method => $url) {
+                $response = $this->request($browser, $method, $url, $filters);
+                $this->assertSame(422, (int) $response['status']);
+                $errors = json_decode($response['body'], true, 512, JSON_THROW_ON_ERROR)['errors'];
+                foreach ($fields as $field) {
+                    $this->assertArrayHasKey($field, $errors);
+                }
+            }
+        });
+        $this->assertSame($before, $draft->fresh()->getRawOriginal());
+    }
+
     protected function invalidPreview(Browser $browser, array $filters): array
     {
         $this->signIn($browser, path: '/pemerintah/laporan/buat');

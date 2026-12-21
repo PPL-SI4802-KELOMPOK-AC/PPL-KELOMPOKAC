@@ -95,16 +95,16 @@ trait ManagesReportFixture
         });
     }
 
-    /** Create one test-owned submission with two status-history rows for TC-22-06. */
-    protected function seedMultiHistorySubmissionFixture(): int
+    /** Create one test-owned submission with two status-history rows. */
+    protected function seedMultiHistorySubmissionFixture(?array $region = null): int
     {
-        $region = $this->fixtureRegion();
-        $ticket = $this->runMarker.'-TC2206';
+        $region ??= $this->fixtureRegion();
+        $ticket = $this->runMarker.'-HIST';
 
         return DB::transaction(function () use ($region, $ticket) {
             $submissionId = DB::table('pengajuan_plts')->insertGetId([
                 'nomor_tiket' => $ticket, 'user_id' => $this->society->id,
-                'wilayah_id' => $region['id'], 'ringkasan_pengajuan' => $this->runMarker.' TC2206 multi-history fixture',
+                'wilayah_id' => $region['id'], 'ringkasan_pengajuan' => $this->runMarker.' multi-history fixture',
                 'status_terkini' => 'diperiksa', 'status_diperbarui_pada' => '2026-12-15 10:01:00',
             ]);
             $this->submissionFixtureIds[] = (int) $submissionId;
@@ -112,14 +112,14 @@ trait ManagesReportFixture
             $firstHistoryId = DB::table('riwayat_status_pengajuan')->insertGetId([
                 'pengajuan_id' => $submissionId, 'diubah_oleh' => $this->owner->id,
                 'status_sebelumnya' => null, 'status_baru' => 'diajukan', 'jenis_tindakan' => 'pengajuan_baru',
-                'catatan' => $this->runMarker.' TC2206 initial history fixture', 'created_at' => '2026-12-15 10:00:00',
+                'catatan' => $this->runMarker.' initial history fixture', 'created_at' => '2026-12-15 10:00:00',
             ]);
             $this->historyFixtureIds[] = (int) $firstHistoryId;
 
             $secondHistoryId = DB::table('riwayat_status_pengajuan')->insertGetId([
                 'pengajuan_id' => $submissionId, 'diubah_oleh' => $this->owner->id,
                 'status_sebelumnya' => 'diajukan', 'status_baru' => 'diperiksa', 'jenis_tindakan' => 'perubahan_status',
-                'catatan' => $this->runMarker.' TC2206 second history fixture', 'created_at' => '2026-12-15 10:01:00',
+                'catatan' => $this->runMarker.' second history fixture', 'created_at' => '2026-12-15 10:01:00',
             ]);
             $this->historyFixtureIds[] = (int) $secondHistoryId;
 

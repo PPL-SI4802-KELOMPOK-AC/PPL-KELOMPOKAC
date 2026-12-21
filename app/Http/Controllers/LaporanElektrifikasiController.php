@@ -107,7 +107,7 @@ class LaporanElektrifikasiController extends Controller
             'judul' => $draft->judul,
             'periode_awal' => $draft->periode_awal->toDateString(),
             'periode_akhir' => $draft->periode_akhir->toDateString(),
-            'kabupaten' => (string) ($draft->kabupaten ?? ''),
+            'kabupaten' => blank($draft->kabupaten) ? null : (string) $draft->kabupaten,
             'status_filter' => (string) ($draft->status_filter ?? ''),
         ];
     }
@@ -121,6 +121,15 @@ class LaporanElektrifikasiController extends Controller
             'kabupaten' => ['nullable', 'string', Rule::in(array_map('strval', array_keys($catalog->districts())) )],
             'status_filter' => ['nullable', 'string', Rule::in(array_keys(GovernmentDashboard::STATUSES))],
         ], [
+            'judul.required' => 'Judul laporan wajib diisi.',
+            'judul.string' => 'Judul laporan harus berupa teks.',
+            'judul.max' => 'Judul laporan maksimal 150 karakter.',
+            'periode_awal.required' => 'Periode awal wajib diisi.',
+            'periode_akhir.required' => 'Periode akhir wajib diisi.',
+            'periode_awal.date_format' => 'Tanggal awal tidak valid.',
+            'periode_akhir.date_format' => 'Tanggal akhir tidak valid.',
+            'kabupaten.string' => 'Kabupaten/kota yang dipilih tidak valid.',
+            'status_filter.string' => 'Status pengajuan yang dipilih tidak valid.',
             'periode_akhir.after_or_equal' => 'Periode akhir harus sama dengan atau setelah periode awal.',
             'kabupaten.in' => 'Kabupaten/kota yang dipilih tidak valid.',
             'status_filter.in' => 'Status pengajuan yang dipilih tidak valid.',

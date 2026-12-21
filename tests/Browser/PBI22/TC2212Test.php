@@ -13,6 +13,14 @@ class TC2212Test extends PBI22TestCase
         $this->assertPreviewErrors($filters, [
             'Periode akhir harus sama dengan atau setelah periode awal.',
         ]);
+        $this->assertInvalidWrites($filters, ['periode_akhir']);
+        foreach (['periode_awal', 'periode_akhir'] as $field) {
+            $invalid = $this->validFilters([$field => '2026-02-30']);
+            $this->assertPreviewErrors($invalid, [
+                $field === 'periode_awal' ? 'Tanggal awal tidak valid.' : 'Tanggal akhir tidak valid.',
+            ]);
+            $this->assertInvalidWrites($invalid, [$field]);
+        }
         $this->assertSame(0, DB::table('laporan_elektrifikasi')->where('user_id', $this->owner->id)->where('judul', $filters['judul'])->count());
     }
 }
