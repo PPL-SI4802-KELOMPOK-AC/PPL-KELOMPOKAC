@@ -51,7 +51,10 @@ abstract class PBI21TestCase extends DuskTestCase
 
     protected int $regionA;
 
-    protected int $regionB;
+    protected ?int $regionB = null;
+
+    protected const NEEDS_LOCAL_SUBMISSION = false;
+    protected const NEEDS_OTHER_REGION_SUBMISSION = false;
 
     protected StaffAccessProfile $pbi21Profile;
 
@@ -67,7 +70,7 @@ abstract class PBI21TestCase extends DuskTestCase
 
     protected array $temporaryProfileIds = [];
 
-    protected string $regionAName = '';
+    protected string $regionASearch = '';
 
     protected bool $liveTiDB = false;
 
@@ -119,7 +122,10 @@ abstract class PBI21TestCase extends DuskTestCase
         $browser->visit('/pemerintah/progres-elektrifikasi')->pause($this->stepPauseMs());
         $browser->waitFor('[data-progress-page]')->pause($this->stepPauseMs());
         if ($this->liveTiDB) {
-            $browser->type('[data-search]', $this->regionAName)->pause($this->stepPauseMs());
+            // Wait for the page's initial asynchronous list request before
+            // applying the fixture search, so its response cannot overwrite it.
+            $browser->waitFor('[data-region-list] [data-region-id]', 30);
+            $browser->type('[data-search]', $this->regionASearch)->pause($this->stepPauseMs());
         }
         $browser->waitFor('[data-region-id="'.($regionId ?? $this->regionA).'"]', 30);
     }

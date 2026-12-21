@@ -19,21 +19,35 @@ trait ManagesLiveProgressFixture
             throw new RuntimeException('Katalog izin PBI-21 belum tersedia di TiDB: '.implode(', ', $missing));
         }
 
-        $regions = DB::table('wilayah as w')->select(['w.id', 'w.nama_wilayah'])
-            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('progres_elektrifikasi as e')->whereColumn('e.wilayah_id', 'w.id'))
-            ->whereExists(fn ($query) => $query->selectRaw('1')->from('pengajuan_plts as p')
-                ->whereColumn('p.wilayah_id', 'w.id')->where('p.status_terkini', '!=', 'draft'))
-            ->inRandomOrder()->limit(2)->get();
-        if ($regions->count() !== 2) {
-            throw new RuntimeException('Test TiDB memerlukan dua wilayah acak yang punya pengajuan terkirim dan belum memiliki catatan progres. Tidak ada wilayah yang dipilih atau diubah.');
+        $regions = DB::table('wilayah as w')->select(['w.id', 'w.nama_wilayah', 'w.alamat_deskriptif'])
+            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('progres_elektrifikasi as e')->whereColumn('e.wilayah_id', 'w.id'));
+
+        // Pilih sumber pengajuan lebih dulu agar satu-satunya kandidat tidak terpakai sebagai tujuan.
+        if (static::NEEDS_LOCAL_SUBMISSION || static::NEEDS_OTHER_REGION_SUBMISSION) {
+            $source = (clone $regions)->join('pengajuan_plts as p', 'p.wilayah_id', '=', 'w.id')
+                ->where('p.status_terkini', '!=', 'draft')->addSelect('p.id as submission_id')
+                ->inRandomOrder()->first();
+            if (! $source) {
+                throw new RuntimeException('Skenario ini memerlukan satu wilayah tanpa progres dengan pengajuan terkirim di TiDB.');
+            }
+            if (static::NEEDS_OTHER_REGION_SUBMISSION) {
+                $this->regionB = (int) $source->id;
+                $this->submissionB = (int) $source->submission_id;
+                $regions->where('w.id', '!=', $this->regionB);
+            } else {
+                $this->submissionA = (int) $source->submission_id;
+            }
         }
-        $this->regionA = (int) $regions[0]->id;
-        $this->regionB = (int) $regions[1]->id;
-        $this->regionAName = (string) $regions[0]->nama_wilayah;
-        $this->submissionA = (int) DB::table('pengajuan_plts')->where('wilayah_id', $this->regionA)
-            ->where('status_terkini', '!=', 'draft')->inRandomOrder()->value('id');
-        $this->submissionB = (int) DB::table('pengajuan_plts')->where('wilayah_id', $this->regionB)
-            ->where('status_terkini', '!=', 'draft')->inRandomOrder()->value('id');
+
+        $target = static::NEEDS_LOCAL_SUBMISSION ? $source : $regions->inRandomOrder()->first();
+        if (! $target) {
+            throw new RuntimeException(static::NEEDS_OTHER_REGION_SUBMISSION
+                ? 'Uji beda wilayah memerlukan wilayah tujuan tanpa progres yang berbeda dari wilayah pengajuan.'
+                : 'Tidak ada wilayah tanpa progres untuk pengujian TiDB.');
+        }
+        $this->regionA = (int) $target->id;
+        // Full addresses narrow searches when multiple districts share a village name.
+        $this->regionASearch = trim((string) ($target->alamat_deskriptif ?: $target->nama_wilayah));
 
         $this->pbi21Profile = $this->createTemporaryProfile('Profil otomatis PBI-21', $permissions);
         $staff = $this->createTemporaryGovernmentUser('Petugas Uji PBI-21', $this->pbi21Profile);
@@ -81,10 +95,10 @@ trait ManagesLiveProgressFixture
 
     private function cleanUpTiDBFixture(): void
     {
-        if (! isset($this->regionA, $this->regionB)) {
+        if (! isset($this->regionA)) {
             return;
         }
-        $regionIds = [$this->regionA, $this->regionB];
+        $regionIds = array_filter([$this->regionA, $this->regionB]);
         $markedIds = DB::table('progres_elektrifikasi')->whereIn('wilayah_id', $regionIds)
             ->where(fn ($query) => $query->where('catatan_progres', 'like', '%'.$this->runMarker.'%')
                 ->orWhere('alasan_koreksi', 'like', '%'.$this->runMarker.'%'))

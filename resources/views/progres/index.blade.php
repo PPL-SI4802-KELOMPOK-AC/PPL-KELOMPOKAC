@@ -16,6 +16,15 @@
         <button class="button button--primary" type="button" data-new-progress disabled>＋ Catat progres</button>
     </header>
 
+    <section class="progress-overview" aria-labelledby="progress-overview-title">
+        <h2 id="progress-overview-title">Seluruh wilayah <small>Progres final sampai hari ini (WIB)</small></h2>
+        <dl aria-live="polite" data-summary>
+            <div><dt>Wilayah dalam penanganan</dt><dd data-total="active">—</dd></div>
+            <div><dt>Wilayah selesai</dt><dd data-total="completed">—</dd></div>
+            <div><dt>Total KK terlayani</dt><dd data-total="served">—</dd></div>
+        </dl>
+    </section>
+
     <div class="progress-note" role="note"><strong>Catatan angka KK</strong>
         <span>Capaian KK terlayani dicatat tersendiri. Data KK terdampak pada wilayah tidak digunakan sebagai sasaran program.</span>
     </div>

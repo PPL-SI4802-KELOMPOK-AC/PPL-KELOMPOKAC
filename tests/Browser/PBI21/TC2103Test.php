@@ -6,6 +6,8 @@ use Laravel\Dusk\Browser;
 
 class TC2103Test extends PBI21TestCase
 {
+    protected const NEEDS_LOCAL_SUBMISSION = true;
+
     public function test_draf_dapat_memilih_pengajuan_dari_wilayah_yang_sama(): void
     {
         $submission = $this->submissionForRegion($this->regionA, 'PBI21-UJI-LOKAL');

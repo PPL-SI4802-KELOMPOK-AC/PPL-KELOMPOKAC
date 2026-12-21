@@ -71,14 +71,30 @@ if (root) {
         });
     };
 
-    const loadList = async () => {
-        list.innerHTML = '<p class="progress-no-records">Memuat wilayah…</p>';
+    let listRequest = 0;
+    const renderSummary = summary => {
+        root.querySelectorAll('[data-total]').forEach(card => {
+            card.textContent = summary ? Number(summary[card.dataset.total]).toLocaleString('id-ID') : '—';
+        });
+    };
+    const loadList = async (keepPosition = false) => {
+        const request = ++listRequest;
+        if (!keepPosition) list.innerHTML = '<p class="progress-no-records">Memuat wilayah…</p>';
         try {
             const query = new URLSearchParams({ page: String(page) });
+            if (selectedId) query.set('selected', selectedId);
             if (search.value.trim()) query.set('q', search.value.trim());
             const data = await api(`${listBase}?${query}`);
-            renderRegions(data);
+            if (request === listRequest) {
+                renderSummary(data.summary);
+                const offset = keepPosition ? list.scrollTop : 0;
+                renderRegions(data);
+                list.scrollTop = offset;
+            }
+            return data.selected_stage;
         } catch (error) {
+            if (request !== listRequest) return;
+            renderSummary(null);
             list.innerHTML = `<p class="progress-no-records">${esc(error.message)}</p>`;
         }
     };
@@ -99,7 +115,20 @@ if (root) {
             </form>
         </section>`;
 
-    const renderDetail = data => {
+    const stageMarkup = stage => {
+        const stages = ['Survei', 'Pemasangan', 'Selesai'];
+        const heading = '<h3 class="progress-stage-title">Tahapan progres saat ini</h3>';
+        if (!stages.includes(stage)) {
+            const message = stage === null ? 'Belum ada progres final sampai hari ini.' : 'Tahap belum dapat ditampilkan.';
+            return `${heading}<p class="progress-stage-empty" data-stage-empty>${message}</p>`;
+        }
+        const steps = stages.map(label =>
+            `<li ${label === stage ? 'aria-current="step"' : ''}><span>${label}</span></li>`
+        ).join('');
+        return `${heading}<ol class="progress-stages" aria-label="Tahap final saat ini" data-stages>${steps}</ol>`;
+    };
+
+    const renderDetail = (data, stage) => {
         const region = data.wilayah;
         records = data.catatan;
         newButton.disabled = false;
@@ -118,6 +147,7 @@ if (root) {
             return `<article class="progress-entry ${draft ? 'progress-entry--draft' : ''}"><div class="progress-entry-head"><div><h4>${esc(record.tahap || 'Tahap belum diisi')} ${draft ? '<span class="progress-subtle">· Draf</span>' : ''}</h4><time>${esc(dateLabel(record.tanggal_progres))}</time></div>${actions}</div><div class="progress-entry-metrics"><span>${record.capaian_kk == null ? 'Capaian KK belum diisi' : `${Number(record.capaian_kk).toLocaleString('id-ID')} KK terlayani kumulatif`}</span>${!draft && record.pencatat ? `<span>Dicatat ${esc(record.pencatat)}</span>` : ''}${!draft && finalizedAt ? `<span>${finalizedAt.slice(3)}</span>` : ''}</div>${record.keterangan ? `<p>${esc(record.keterangan)}</p>` : ''}${correction}</article>`;
         }).join('');
         detail.innerHTML = `<header class="progress-detail-header"><div><h2>${esc(region.nama)}</h2><p>${esc(region.alamat || 'Alamat belum tersedia')}</p></div><button class="button button--primary" type="button" data-detail-new>＋ Catat progres</button></header><div class="progress-region-facts">${facts.map(fact => `<span class="progress-fact">${esc(fact)}</span>`).join('')}</div><section class="progress-chronology"><h3>Kronologi progres</h3><p>Catatan final menjadi riwayat resmi; draf hanya terlihat oleh pembuatnya.</p><div class="progress-timeline">${rows || '<p class="progress-no-records">Belum ada catatan progres untuk wilayah ini.</p>'}</div></section>${formMarkup()}`;
+        detail.querySelector('.progress-chronology').insertAdjacentHTML('beforebegin', stageMarkup(stage));
         detail.querySelector('[data-detail-new]').addEventListener('click', () => openEditor());
         detail.querySelectorAll('[data-close-editor]').forEach(button => button.addEventListener('click', closeEditor));
         detail.querySelector('[data-progress-form]').addEventListener('submit', saveDraft);
@@ -126,15 +156,19 @@ if (root) {
     };
 
     const loadRegion = async id => {
-        selectedId = Number(id);
+        const regionId = Number(id);
+        selectedId = regionId;
         newButton.disabled = false;
-        await loadList();
+        const stage = await loadList(true);
+        if (regionId !== selectedId) return;
         detail.innerHTML = '<div class="progress-empty"><h2>Memuat kronologi…</h2></div>';
         try {
-            const data = await api(`${detailBase}/${selectedId}`);
+            const data = await api(`${detailBase}/${regionId}`);
+            if (regionId !== selectedId) return;
             selectedRegion = data.wilayah;
-            renderDetail(data);
+            renderDetail(data, stage);
         } catch (error) {
+            if (regionId !== selectedId) return;
             detail.innerHTML = `<div class="progress-empty"><h2>Data belum dapat dimuat</h2><p>${esc(error.message)}</p></div>`;
             newButton.disabled = true;
         }

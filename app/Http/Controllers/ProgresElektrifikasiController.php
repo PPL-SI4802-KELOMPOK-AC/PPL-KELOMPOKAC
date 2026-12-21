@@ -6,6 +6,7 @@ use App\Http\Requests\SaveProgresElektrifikasiRequest;
 use App\Models\PengajuanPlts;
 use App\Models\ProgresElektrifikasi;
 use App\Models\Wilayah;
+use App\Services\ProgresElektrifikasi\LaporanProgresElektrifikasi;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -17,10 +18,11 @@ class ProgresElektrifikasiController extends Controller
         return view('progres.index');
     }
 
-    public function data(Request $request)
+    public function data(Request $request, LaporanProgresElektrifikasi $reports)
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:150'],
+            'selected' => ['nullable', 'integer', 'min:1'],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
         ]);
         $query = Wilayah::query()->select(['id', 'nama_wilayah', 'alamat_deskriptif', 'latitude', 'longitude', 'kondisi_listrik', 'jumlah_kk_terdampak']);
@@ -31,9 +33,8 @@ class ProgresElektrifikasiController extends Controller
         }
         $regions = $query->orderBy('nama_wilayah')->orderBy('id')->paginate(15);
         $ids = $regions->getCollection()->pluck('id');
-        $finals = ProgresElektrifikasi::query()->with('pencatat:id,name')->whereIn('wilayah_id', $ids)
-            ->where('status', 'final')->orderByDesc('tanggal_progres')->orderByDesc('id')->get()
-            ->groupBy('wilayah_id')->map(fn ($records) => $records->first());
+        // Cakupan ringkasan selalu seluruh wilayah, terlepas dari pencarian dan paginasi.
+        $finals = $reports->terbaruPerWilayahSampai(now('Asia/Jakarta')->toDateString())->keyBy('wilayah_id');
         $drafts = ProgresElektrifikasi::query()->whereIn('wilayah_id', $ids)->where('status', 'draft')
             ->where('dicatat_oleh', $request->user()->id)->selectRaw('wilayah_id, COUNT(*) AS draft_count')->groupBy('wilayah_id')->get()->keyBy('wilayah_id');
         $regions->getCollection()->transform(function (Wilayah $wilayah) use ($finals, $drafts) {
@@ -43,7 +44,14 @@ class ProgresElektrifikasiController extends Controller
                 'draft_count' => (int) ($drafts->get($wilayah->id)->draft_count ?? 0),
             ];
         });
-        return response()->json($regions);
+        return response()->json($regions->toArray() + [
+            'summary' => [
+                'active' => $finals->whereIn('tahap_progres', ['Survei', 'Pemasangan'])->count(),
+                'completed' => $finals->where('tahap_progres', 'Selesai')->count(),
+                'served' => $finals->sum('capaian_kk'),
+            ],
+            'selected_stage' => $finals->get($filters['selected'] ?? null)?->tahap_progres,
+        ]);
     }
 
     public function show(Request $request, Wilayah $wilayah)

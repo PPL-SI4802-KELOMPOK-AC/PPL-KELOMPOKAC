@@ -7,6 +7,8 @@ use Laravel\Dusk\Browser;
 
 class TC2104Test extends PBI21TestCase
 {
+    protected const NEEDS_OTHER_REGION_SUBMISSION = true;
+
     public function test_menolak_pengajuan_dari_wilayah_berbeda(): void
     {
         $submission = $this->submissionForRegion($this->regionB, 'PBI21-UJI-BEDA');
