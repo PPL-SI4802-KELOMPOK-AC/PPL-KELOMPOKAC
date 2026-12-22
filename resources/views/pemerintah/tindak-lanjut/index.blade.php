@@ -12,6 +12,10 @@
         </div>
     </header>
 
+    @unless($ready)
+        <p class="inspection-notice" role="status">Daftar hanya bisa dibaca sampai migrasi tindak lanjut dijalankan.</p>
+    @endunless
+
     @if($pengajuans->isEmpty() && ! $pengajuans->total())
         <section class="inspection-card inspection-empty">
             <h2>Belum ada pengajuan yang ditugaskan kepada Anda.</h2>
@@ -53,6 +57,9 @@
                             <td role="cell">
                                 <span class="inspection-table__label" aria-hidden="true">Status</span>
                                 <span class="inspection-badge" data-status="{{ $pengajuan->status_terkini }}">{{ ucfirst($pengajuan->status_terkini) }}</span>
+                                @if($ready && $pengajuan->draf_id)
+                                    <span class="inspection-table__secondary">Draf tersimpan</span>
+                                @endif
                             </td>
                             <td role="cell">
                                 <span class="inspection-table__label" aria-hidden="true">Verifikasi final</span>

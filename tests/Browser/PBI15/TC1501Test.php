@@ -21,7 +21,7 @@ final class TC1501Test extends PBI15TestCase
                 ->assertSeeIn('@status-pengajuan', 'Diajukan');
             $this->assertDatabaseHas('verification_results', ['pengajuan_id' => $id, 'is_final' => true, 'outcome' => 'layak']);
             $this->assertDatabaseCount('notifikasi', 0);
-            $browser->press('Konfirmasi verifikasi')
+            $this->saveAndApply($browser)
                 ->waitForText('Tindak lanjut berhasil disimpan.')->refresh()
                 ->assertSeeIn('@status-pengajuan', 'Diverifikasi')
                 ->assertSeeIn('@riwayat-tindak-lanjut', 'Diajukan → Diverifikasi')
@@ -29,13 +29,16 @@ final class TC1501Test extends PBI15TestCase
             $this->assertDatabaseCount('notifikasi', 1);
             $browser->clickLink('Kembali ke daftar tindak lanjut')->waitForLink('PLTS-UJI-1')
                 ->clickLink('PLTS-UJI-1')->waitForLocation(self::PAGE.$id)
-                ->waitForText('Mulai tindak lanjut')->press('Mulai tindak lanjut')
-                ->waitForTextIn('@status-pengajuan', 'Diproses')->assertSeeIn('@status-pengajuan', 'Diproses')
-                ->press('Selesaikan tindak lanjut')
+                ->waitFor('@form-tindak-lanjut')->assertSelected('tindakan', 'diproses');
+            $this->saveAndApply($browser)
+                ->waitForTextIn('@status-pengajuan', 'Diproses')->assertSelected('tindakan', 'selesai');
+            $this->saveAndApply($browser)
                 ->waitForTextIn('@status-pengajuan', 'Selesai')->assertSeeIn('@status-pengajuan', 'Selesai')
                 ->assertMissing('@form-tindak-lanjut');
         });
         $this->assertState($id, 'selesai', 4);
+        $this->assertDatabaseCount('notifikasi', 3);
+        $this->assertSame(3, DB::table('tindak_lanjut_pengajuan')->whereNotNull('riwayat_status_id')->count());
         $changes = DB::table('riwayat_status_pengajuan')->where('pengajuan_id', $id)->where('jenis_tindakan', 'tindak_lanjut');
         $this->assertSame(3, $changes->count());
         $first = $changes->orderBy('id')->first();

@@ -43,31 +43,18 @@
                     </div>
                 </dl>
 
-                @if($terminal)
-                    <p class="inspection-muted follow-up-end">
-                        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
-                        Alur tindak lanjut pengajuan ini sudah berakhir.
-                    </p>
+                @if(! $ready)
+                    <p class="inspection-muted">Penyimpanan draf belum tersedia. Admin perlu menjalankan migrasi tindak lanjut.</p>
+                @elseif($draft && ($stale || $errors->has('versi') || ! request()->boolean('ubah')))
+                    @include('pemerintah.tindak-lanjut.review')
+                @elseif($terminal)
+                    <p class="inspection-muted follow-up-end">Alur tindak lanjut pengajuan ini sudah berakhir.</p>
                 @elseif($outcome === null)
                     <p class="inspection-muted">Hasil verifikasi final belum tersedia untuk pengajuan ini.</p>
                 @elseif($actions === [])
                     <p class="inspection-muted">Tidak ada tindakan untuk status dan hasil verifikasi ini.</p>
                 @else
-                    @foreach($actions as $status => $label)
-                        <form class="inspection-form" method="POST" action="{{ route('pemerintah.tindak-lanjut.store', $pengajuan) }}" dusk="form-tindak-lanjut">
-                            @csrf
-                            <input type="hidden" name="status_awal" value="{{ $pengajuan->status_terkini }}">
-                            @if($status === 'ditolak')
-                                <div class="inspection-field">
-                                    <label for="alasan">Alasan penolakan (dapat dilihat pengusul)</label>
-                                    <textarea name="alasan" id="alasan" rows="4" maxlength="2000" aria-required="true"
-                                        @error('alasan') aria-invalid="true" aria-describedby="follow-up-error" @enderror>{{ old('alasan') }}</textarea>
-                                </div>
-                            @endif
-                            <p class="inspection-muted">Tindakan ini langsung mengubah status menjadi <strong>{{ ucfirst($status) }}</strong>.</p>
-                            <button type="submit" class="button {{ $status === 'ditolak' ? 'inspection-danger' : 'inspection-primary' }}" name="tindakan" value="{{ $status }}">{{ $label }}</button>
-                        </form>
-                    @endforeach
+                    @include('pemerintah.tindak-lanjut.draft')
                 @endif
             </div>
         </section>
@@ -93,6 +80,8 @@
                             </div>
                             @if(filled($entry->catatan))
                                 <p class="inspection-note">{{ $entry->catatan }}</p>
+                            @elseif(filled($entry->catatan_petugas ?? null))
+                                <p class="inspection-note">Catatan petugas · {{ $entry->catatan_petugas }}</p>
                             @endif
                         </li>
                     @empty

@@ -12,8 +12,9 @@ final class TC1808Test extends PBI18TestCase
         $id = $this->submission(self::REJECT, status: 'diperiksa');
         $this->assertSame(0, DB::table('notifikasi')->count());
         $this->browse(function (Browser $browser) use ($id) {
-            $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
-                ->press('Tolak pengajuan')->assertSee('Isi alasan penolakan sebelum menyimpan.');
+            $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id);
+            $this->saveAndApply($browser)
+                ->waitForTextIn('#follow-up-error', 'Isi alasan penolakan sebelum menerapkan draf.');
             $this->inbox($browser)->assertSee('Kotak masuk kosong.')->assertSeeIn('@jumlah-belum-dibaca', '0 belum dibaca');
         });
         $this->assertState($id, 'diperiksa', 0);

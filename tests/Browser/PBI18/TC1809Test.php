@@ -11,9 +11,11 @@ final class TC1809Test extends PBI18TestCase
     {
         $id = $this->submission(self::CONTINUE);
         $this->browse(function (Browser $browser) use ($id) {
-            $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
-                ->press('Konfirmasi verifikasi')->press('Mulai tindak lanjut')
-                ->assertSeeIn('@status-pengajuan', 'Diproses');
+            $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id);
+            $this->saveAndApply($browser)
+                ->waitForTextIn('@status-pengajuan', 'Diverifikasi');
+            $this->saveAndApply($browser)
+                ->waitForTextIn('@status-pengajuan', 'Diproses');
             $this->inbox($browser)->assertSeeIn('@jumlah-belum-dibaca', '2 belum dibaca')
                 ->assertSeeIn('@entri-notifikasi', 'PLTS-UJI-1 · Diproses')
                 ->assertSeeLink('PLTS-UJI-1 · Diverifikasi')->clickLink('PLTS-UJI-1 · Diverifikasi')

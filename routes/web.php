@@ -142,6 +142,9 @@ Route::prefix('pemerintah/tindak-lanjut')->name('pemerintah.tindak-lanjut.')
         Route::get('/', 'index')->name('index');
         Route::get('/{pengajuan}', 'show')->whereNumber('pengajuan')->name('show');
         Route::post('/{pengajuan}', 'store')->whereNumber('pengajuan')->name('store');
+        Route::put('/{pengajuan}/draf/{draf}', 'update')->whereNumber(['pengajuan', 'draf'])->name('update');
+        Route::delete('/{pengajuan}/draf/{draf}', 'destroy')->whereNumber(['pengajuan', 'draf'])->name('destroy');
+        Route::post('/{pengajuan}/draf/{draf}/terapkan', 'apply')->whereNumber(['pengajuan', 'draf'])->name('apply');
     });
 
 Route::get('/login', [LoginController::class, 'create'])->name('login');

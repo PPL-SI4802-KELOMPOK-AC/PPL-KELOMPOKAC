@@ -390,7 +390,12 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
         $this->postJson($store, ['status_awal' => 'diajukan', 'tindakan' => 'diproses'])
             ->assertUnprocessable()->assertJsonValidationErrors('tindakan');
         $this->postJson(route('pemerintah.tindak-lanjut.store', $second), ['status_awal' => 'diajukan', 'tindakan' => 'ditolak'])
+            ->assertRedirect();
+        $draft = DB::table('tindak_lanjut_pengajuan')->where('pengajuan_id', $second)->sole();
+        $this->postJson(route('pemerintah.tindak-lanjut.apply', [$second, $draft->id]), ['versi' => $draft->versi])
             ->assertUnprocessable()->assertJsonValidationErrors('alasan');
+        $this->delete(route('pemerintah.tindak-lanjut.destroy', [$second, $draft->id]), ['versi' => $draft->versi])
+            ->assertRedirect();
         $this->assertDatabaseMissing('riwayat_status_pengajuan', ['jenis_tindakan' => 'tindak_lanjut']);
     }
 
@@ -400,6 +405,10 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
             'status_awal' => $previous, 'tindakan' => $next,
             'alasan' => $next === 'ditolak' ? 'Alasan verifikasi pengujian.' : null,
         ])->assertRedirect(route('pemerintah.tindak-lanjut.show', $submission));
+        $this->assertDatabaseHas('pengajuan_plts', ['id' => $submission, 'status_terkini' => $previous]);
+        $draft = DB::table('tindak_lanjut_pengajuan')->where('pengajuan_id', $submission)->where('aktif', true)->sole();
+        $this->post(route('pemerintah.tindak-lanjut.apply', [$submission, $draft->id]), ['versi' => $draft->versi])
+            ->assertRedirect(route('pemerintah.tindak-lanjut.show', $submission))->assertSessionHasNoErrors();
     }
 
     private function assertSubmissionCounts(Browser $browser, int $region, array $expected): void
@@ -455,6 +464,7 @@ class TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest extends DuskTestCase
             '2026_12_01_000001_create_inspection_assignments.php',
             '2026_12_01_000002_create_verification_results.php',
             '2026_12_01_000002_register_follow_up_permission.php',
+            '2026_12_22_000001_create_tindak_lanjut_pengajuan.php',
         ] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }

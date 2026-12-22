@@ -2,6 +2,7 @@
 
 namespace Tests\Browser\PBI15;
 
+use App\Models\PengajuanPlts;
 use Laravel\Dusk\Browser;
 
 final class TC1507Test extends PBI15TestCase
@@ -11,10 +12,12 @@ final class TC1507Test extends PBI15TestCase
         $id = $this->submission(self::CONTINUE);
         $this->browse(function (Browser $browser) use ($id) {
             $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id);
-            $this->postFromBrowser($browser, $id);
-            $this->postFromBrowser($browser, $id, transition: ['tindakan' => 'diproses', 'status_awal' => 'diverifikasi']);
-            $this->assertState($id, 'diproses', 2);
-            $browser->press('Konfirmasi verifikasi')->assertSee('Status pengajuan sudah berubah.')
+            $browser->press('Simpan draf')->waitFor('@ringkasan-draf');
+            $ticket = PengajuanPlts::findOrFail($id);
+            $ticket->recordFollowUp('diverifikasi', $this->fixture['staff']->id, null);
+            $ticket->recordFollowUp('diproses', $this->fixture['staff']->id, null);
+            $browser->press('Terapkan perubahan')->waitForDialog()->acceptDialog()
+                ->waitForText('Status pengajuan sudah berubah.')
                 ->assertSeeIn('@status-pengajuan', 'Diproses');
         });
         $this->assertState($id, 'diproses', 2);

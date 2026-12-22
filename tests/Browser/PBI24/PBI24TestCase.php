@@ -104,9 +104,15 @@ abstract class PBI24TestCase extends DuskTestCase
     /** Chrome selalu terlihat untuk PBI-24, tanpa mengubah DuskTestCase PBI lain. */
     protected function driver(): RemoteWebDriver
     {
+        return $this->chromeDriver();
+    }
+
+    protected function chromeDriver(array $arguments = []): RemoteWebDriver
+    {
         $options = (new ChromeOptions)->addArguments([
             '--window-size=1920,1080', '--disable-search-engine-choice-screen', '--disable-smooth-scrolling',
             ...static::CHROME_ARGUMENTS,
+            ...$arguments,
         ]);
 
         return RemoteWebDriver::create(

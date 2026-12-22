@@ -5,6 +5,7 @@ namespace Tests\Browser\PBI15;
 use Facebook\WebDriver\Chrome\ChromeDevToolsDriver;
 use Illuminate\Support\Facades\DB;
 use Laravel\Dusk\Browser;
+use Tests\Support\ReviewBrowser;
 
 final class TC1510Test extends PBI15TestCase
 {
@@ -29,8 +30,12 @@ final class TC1510Test extends PBI15TestCase
                     ->assertScript('document.documentElement.scrollWidth <= 320', true)
                     ->clickLink('Lihat detail')->assertPathIs(self::PAGE.$id)
                     ->assertSee($ticket)->assertSeeIn('@status-pengajuan', 'Diajukan')
-                    ->assertSee('Konfirmasi verifikasi')
+                    ->assertSelected('tindakan', 'diverifikasi')->assertSee('Simpan draf')
                     ->assertScript('document.documentElement.scrollWidth <= 320', true);
+
+                if ($browser instanceof ReviewBrowser) {
+                    $browser->explain('Perhatikan halaman detail pada lebar layar 320 piksel.', $this->resultPause());
+                }
             } finally {
                 $cdp->execute('Emulation.clearDeviceMetricsOverride');
             }

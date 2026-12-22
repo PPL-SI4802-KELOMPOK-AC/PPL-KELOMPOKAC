@@ -2,6 +2,7 @@
 
 namespace Tests\Browser\PBI15;
 
+use Illuminate\Support\Facades\DB;
 use Laravel\Dusk\Browser;
 
 final class TC1506Test extends PBI15TestCase
@@ -11,7 +12,10 @@ final class TC1506Test extends PBI15TestCase
         $id = $this->submission(self::CONTINUE);
         $this->browse(function (Browser $browser) use ($id) {
             $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id);
-            $this->postFromBrowser($browser, $id, expected: [200, 422]);
+            $browser->press('Simpan draf')->waitFor('@ringkasan-draf');
+            $draft = DB::table('tindak_lanjut_pengajuan')->sole();
+            $this->postFromBrowser($browser, $id, [200, 200], ['versi' => 1], "/draf/{$draft->id}/terapkan");
+            $this->assertDatabaseCount('notifikasi', 1);
             $browser->refresh()->assertSeeIn('@status-pengajuan', 'Diverifikasi')
                 ->assertScript('document.querySelectorAll(\'[dusk="entri-tindak-lanjut"]\').length', 1);
         });

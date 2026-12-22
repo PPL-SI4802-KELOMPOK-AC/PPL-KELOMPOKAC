@@ -16,6 +16,25 @@ class FinalVerification
         return $this->outcomesFor([$pengajuanId])->get($pengajuanId);
     }
 
+    public function finalResult(int $pengajuanId, bool $lock = false): ?object
+    {
+        $query = DB::table('verification_results')->where('pengajuan_id', $pengajuanId)->where('is_final', true);
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+
+        return $query->first(['id', 'outcome']);
+    }
+
+    public function decision(?string $outcome): ?string
+    {
+        return match ($outcome) {
+            'layak' => self::SUPPORTS_CONTINUATION,
+            'tidak_layak' => self::SUPPORTS_REJECTION,
+            default => null,
+        };
+    }
+
     /** @return Collection<int, string|null> */
     public function outcomesFor(array $pengajuanIds): Collection
     {
@@ -23,10 +42,6 @@ class FinalVerification
             ->whereIn('pengajuan_id', $pengajuanIds)
             ->where('is_final', true)
             ->pluck('outcome', 'pengajuan_id')
-            ->map(fn ($outcome) => match ($outcome) {
-                'layak' => self::SUPPORTS_CONTINUATION,
-                'tidak_layak' => self::SUPPORTS_REJECTION,
-                default => null,
-            });
+            ->map(fn ($outcome) => $this->decision($outcome));
     }
 }

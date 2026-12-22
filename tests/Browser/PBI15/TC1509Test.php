@@ -14,8 +14,8 @@ final class TC1509Test extends PBI15TestCase
         $this->browse(function (Browser $browser) use ($id, $reason, $receipt) {
             $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
                 ->assertSee('Alasan penolakan (dapat dilihat pengusul)')
-                ->type('alasan', $reason)->press('Tolak pengajuan')
-                ->assertSeeIn('@status-pengajuan', 'Ditolak')->assertMissing('@form-tindak-lanjut')
+                ->type('alasan', $reason);
+            $this->saveAndApply($browser)->waitForTextIn('@status-pengajuan', 'Ditolak')->assertMissing('@form-tindak-lanjut')
                 ->loginAs($this->fixture['society'])->visit($receipt)->assertSee($reason)
                 ->loginAs($this->fixture['other'])->visit($receipt)->assertSee('404')->assertDontSee($reason);
         });

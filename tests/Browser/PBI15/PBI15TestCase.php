@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Dusk\Browser;
 use Tests\Browser\PBI24\PBI24TestCase;
+use Tests\Support\ReviewBrowser;
 use Tests\Support\StatusNotificationFixture;
 
 abstract class PBI15TestCase extends PBI24TestCase
@@ -17,7 +18,36 @@ abstract class PBI15TestCase extends PBI24TestCase
 
     protected const SERVER_ROUTER = __DIR__.'/../../Support/pbi15-browser-router.php';
 
-    protected const CHROME_ARGUMENTS = ['--headless=new', '--disable-gpu', '--remote-debugging-pipe'];
+    protected const CHROME_ARGUMENTS = ['--remote-debugging-pipe'];
+
+    private ?ReviewBrowser $reviewBrowser = null;
+
+    protected function driver(): \Facebook\WebDriver\Remote\RemoteWebDriver
+    {
+        if (getenv('PPL_DUSK_HEADLESS') !== '1') {
+            return parent::driver();
+        }
+
+        return $this->chromeDriver(['--headless=new', '--disable-gpu']);
+    }
+
+    protected function newBrowser($driver)
+    {
+        if (getenv('PPL_DUSK_HEADLESS') === '1') {
+            return parent::newBrowser($driver);
+        }
+
+        return $this->reviewBrowser = new ReviewBrowser($driver, $this->stepPause(), $this->typingPause());
+    }
+
+    protected function tearDown(): void
+    {
+        try {
+            $this->reviewBrowser?->explain('Perhatikan tampilan terakhir sebelum Chrome ditutup.', $this->resultPause());
+        } finally {
+            parent::tearDown();
+        }
+    }
 
     protected const PAGE = '/pemerintah/tindak-lanjut/';
 
@@ -27,7 +57,7 @@ abstract class PBI15TestCase extends PBI24TestCase
 
     protected function buildAccessFixture(): array
     {
-        foreach (['notifikasi', 'inspection_assignments', 'verification_results', 'lokasi_pengajuan', 'bukti_pengajuan'] as $table) {
+        foreach (['tindak_lanjut_pengajuan', 'notifikasi', 'inspection_assignments', 'verification_results', 'lokasi_pengajuan', 'bukti_pengajuan'] as $table) {
             Schema::dropIfExists($table);
         }
         $fixture = parent::buildAccessFixture();
@@ -51,6 +81,7 @@ abstract class PBI15TestCase extends PBI24TestCase
         (require database_path('migrations/2026_12_01_000002_create_verification_results.php'))->up();
         (require database_path('migrations/2026_12_01_000002_register_follow_up_permission.php'))->up();
         $this->migrateNotifications(fn () => $this->beforeNotificationMigration($fixture));
+        (require database_path('migrations/2026_12_22_000001_create_tindak_lanjut_pengajuan.php'))->up();
 
         $other = new User(['name' => 'Warga Lain', 'email' => 'other@pbi15.example.test', 'password' => 'password-khusus-uji']);
         $other->role = 'masyarakat';
@@ -124,15 +155,28 @@ abstract class PBI15TestCase extends PBI24TestCase
         $this->assertState($id, 'diajukan', 0);
     }
 
+    protected function saveAndApply(Browser $browser): Browser
+    {
+        return $browser->waitFor('@form-tindak-lanjut')->press('Simpan draf')
+            ->waitFor('@ringkasan-draf')->press('Terapkan perubahan')
+            ->waitForDialog()->acceptDialog();
+    }
+
     protected function postFromBrowser(
         Browser $browser,
         int $id,
         array $expected = [200],
         array $transition = ['tindakan' => 'diverifikasi', 'status_awal' => 'diajukan'],
+        string $suffix = '',
     ): void {
-        $url = json_encode(self::PAGE.$id, JSON_THROW_ON_ERROR);
+        $url = json_encode(self::PAGE.$id.$suffix, JSON_THROW_ON_ERROR);
         $input = json_encode($transition, JSON_THROW_ON_ERROR);
         $requests = count($expected);
+        if ($browser instanceof ReviewBrowser) {
+            $browser->explain($requests > 1
+                ? 'Kirim tindakan yang sama dua kali untuk memeriksa pencegahan duplikat.'
+                : 'Kirim permintaan langsung untuk memeriksa aturan di server.');
+        }
         $browser->script(<<<JS
             window.pbi15Responses = null;
             const token = document.querySelector('input[name="_token"]').value;
@@ -149,6 +193,9 @@ abstract class PBI15TestCase extends PBI24TestCase
             'window.pbi15Responses',
             $expected,
         );
+        if ($browser instanceof ReviewBrowser) {
+            $browser->explain('Respons server sesuai harapan, HTTP '.implode(', ', $expected).'.');
+        }
     }
 
     protected function assertState(int $id, string $status, int $historyCount): void

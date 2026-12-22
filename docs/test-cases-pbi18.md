@@ -2,6 +2,8 @@
 
 Jalankan setiap perintah dari root Laravel. Setiap kelas Dusk di `tests/Browser/PBI18` menyiapkan akun dan datanya sendiri di SQLite sementara. TC-18-01, TC-18-08, dan TC-18-09 memakai halaman PBI-15 dengan hasil verifikasi fixture. Kasus lain memakai kejadian atau kondisi uji yang disebutkan masing-masing.
 
+Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aksi berikutnya menunggu 3 detik, dan layar terakhir terlihat selama 5 detik. Cara mengatur durasi tersedia di [panduan demo Dusk](test-cases-pbi15.md#menjalankan-tes-untuk-demo).
+
 ## TC-18-01 · Notifikasi dari perubahan status sah
 
 **Tujuan** — Warga menerima notifikasi setelah PBI-15 menyimpan perubahan.
@@ -9,7 +11,7 @@ Jalankan setiap perintah dari root Laravel. Setiap kelas Dusk di `tests/Browser/
 **Akun dan data awal** — Warga A memiliki PLTS-UJI-1 berstatus Diajukan. Petugas Pemerintah aktif ditugaskan dan berizin tindak lanjut. Hasil final fixture mendukung kelanjutan. Kotak masuk A kosong.
 
 1. Sebagai petugas, buka **Tindak lanjut pengajuan** untuk PLTS-UJI-1.
-2. Klik **Konfirmasi verifikasi** dan tunggu pesan berhasil.
+2. Periksa tujuan **Diverifikasi**, klik **Simpan draf**, lalu **Terapkan perubahan**, konfirmasi dan tunggu pesan berhasil.
 3. Masuk sebagai A, buka **Riwayat**, lalu klik **Kotak Masuk**.
 
 **Hasil yang diharapkan** — Status pengajuan Diverifikasi. Tepat satu entri riwayat dan satu notifikasi belum dibaca untuk A. Daftar menampilkan **PLTS-UJI-1 · Diverifikasi**.
@@ -108,8 +110,8 @@ Jalankan setiap perintah dari root Laravel. Setiap kelas Dusk di `tests/Browser/
 
 **Akun dan data awal** — PLTS-UJI-1 berstatus Diperiksa, hasil final fixture mendukung penolakan, petugas aktif berizin dan ditugaskan. Warga A belum punya notifikasi.
 
-1. Sebagai petugas buka **Tindak lanjut pengajuan**, kosongkan alasan, lalu klik **Tolak pengajuan**.
-2. Periksa pesan **Isi alasan penolakan sebelum menyimpan.**
+1. Sebagai petugas buka **Tindak lanjut pengajuan**, kosongkan alasan, klik **Simpan draf**, lalu **Terapkan perubahan** dan konfirmasi.
+2. Periksa pesan **Isi alasan penolakan sebelum menerapkan draf.**
 3. Masuk sebagai A dan buka **Kotak Masuk**.
 4. Feature test terpisah menjadwalkan event dalam transaksi yang kemudian sengaja dibatalkan.
 
@@ -123,7 +125,7 @@ Jalankan setiap perintah dari root Laravel. Setiap kelas Dusk di `tests/Browser/
 
 **Akun dan data awal** — Warga A punya PLTS-UJI-1 berstatus Diajukan dengan hasil final fixture yang mendukung kelanjutan. Petugas aktif berizin dan ditugaskan.
 
-1. Buka **Tindak lanjut pengajuan**. Klik **Konfirmasi verifikasi**, lalu **Mulai tindak lanjut**.
+1. Buka **Tindak lanjut pengajuan**. Untuk tujuan **Diverifikasi** lalu **Diproses**, masing-masing klik **Simpan draf**, **Terapkan perubahan** dan konfirmasi.
 2. Masuk sebagai A dan buka **Kotak Masuk**.
 3. Buka **PLTS-UJI-1 · Diverifikasi** dan periksa status yang ditampilkan.
 
@@ -196,7 +198,7 @@ Tes mencakup pengulangan aksi baca, akses langsung GET/PATCH/DELETE oleh warga l
 
 ## Demo sprint review
 
-1. Di lingkungan uji, siapkan warga A dan pengajuan dengan hasil verifikasi final. Sebagai petugas yang ditugaskan, pilih **Konfirmasi verifikasi** di **Tindak lanjut pengajuan**.
+1. Di lingkungan uji, siapkan warga A dan pengajuan dengan hasil verifikasi final. Sebagai petugas yang ditugaskan, pilih **Diverifikasi · Konfirmasi verifikasi** di **Tindak lanjut pengajuan**. Klik **Simpan draf**, **Terapkan perubahan** dan konfirmasi.
 2. Masuk sebagai A, pilih **Kotak Masuk**, dan tunjukkan tiket, status baru, waktu, serta penghitung belum dibaca.
 3. Buka notifikasi, klik **Lihat Pengajuan**, lalu kembali dan klik **Tandai Dibaca**. Muat ulang dan tunjukkan status baca bertahan.
 4. Klik **Hapus**, batalkan sekali, lalu konfirmasi percobaan kedua. Tunjukkan kotak masuk berubah dan pengajuan tetap ada di **Riwayat**.
