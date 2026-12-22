@@ -2,24 +2,33 @@
 
 namespace Tests\Browser\PBI15;
 
-use App\Models\PengajuanPlts;
+use Illuminate\Support\Facades\DB;
 use Laravel\Dusk\Browser;
 
 final class TC1507Test extends PBI15TestCase
 {
-    public function test_tc_15_07_stale_form_preserves_new_status(): void
+    /** TC-15-07 · Validasi alasan dan hasil final */
+    public function test_tc_15_07_validasi_alasan_dan_hasil_final(): void
     {
-        $id = $this->submission(self::CONTINUE);
-        $this->browse(function (Browser $browser) use ($id) {
-            $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id);
-            $browser->press('Simpan draf')->waitFor('@ringkasan-draf');
-            $ticket = PengajuanPlts::findOrFail($id);
-            $ticket->recordFollowUp('diverifikasi', $this->fixture['staff']->id, null);
-            $ticket->recordFollowUp('diproses', $this->fixture['staff']->id, null);
+        $rejected = $this->submission(self::REJECT, status: 'diperiksa');
+        $pending = $this->submission(self::CONTINUE);
+
+        $this->browse(function (Browser $browser) use ($rejected, $pending) {
+            $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$rejected)
+                ->assertSelected('tindakan', 'ditolak');
+            $this->saveAndApply($browser)->waitForText('Isi alasan penolakan sebelum menerapkan draf.')
+                ->assertSeeIn('@status-pengajuan', 'Diperiksa');
+
+            $browser->visit(self::PAGE.$pending)->press('Simpan draf')->waitFor('@ringkasan-draf');
+            DB::table('verification_results')->where('pengajuan_id', $pending)->update(['is_final' => false]);
             $browser->press('Terapkan perubahan')->waitForDialog()->acceptDialog()
-                ->waitForText('Status pengajuan sudah berubah.')
-                ->assertSeeIn('@status-pengajuan', 'Diproses');
+                ->waitForText('Hasil verifikasi final belum tersedia untuk pengajuan ini.')
+                ->assertSeeIn('@status-pengajuan', 'Diajukan');
         });
-        $this->assertState($id, 'diproses', 2);
+
+        $this->assertState($rejected, 'diperiksa', 0);
+        $this->assertState($pending, 'diajukan', 0);
+        $this->assertSame(2, DB::table('tindak_lanjut_pengajuan')->whereNull('diterapkan_pada')->count());
+        $this->assertDatabaseCount('notifikasi', 0);
     }
 }

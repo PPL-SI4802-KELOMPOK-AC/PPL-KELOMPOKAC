@@ -2,10 +2,35 @@
 
 namespace Tests\Browser\PBI15;
 
+use Illuminate\Support\Facades\DB;
+use Laravel\Dusk\Browser;
+
 final class TC1503Test extends PBI15TestCase
 {
-    public function test_tc_15_03_draft_verification_blocks_follow_up(): void
+    /** TC-15-03 · Ubah draf tindak lanjut */
+    public function test_tc_15_03_ubah_draf_tindak_lanjut(): void
     {
-        $this->assertVerificationBlocks($this->submission(self::CONTINUE, final: false));
+        $id = $this->submission(self::CONTINUE, status: 'diverifikasi');
+        $note = 'Survei dijadwalkan ulang';
+
+        $this->browse(function (Browser $browser) use ($id, $note) {
+            $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
+                ->type('alasan', 'Jadwal awal')->press('Simpan draf')->waitForLink('Ubah draf');
+            $draft = DB::table('tindak_lanjut_pengajuan')->sole();
+            $browser->clickLink('Ubah draf')->waitFor('#alasan')
+                ->type('alasan', $note)->assertInputValue('alasan', $note)
+                ->press('Simpan perubahan')->waitForText($note)
+                ->refresh()->assertSeeIn('@ringkasan-draf', $note)
+                ->assertSeeIn('@status-pengajuan', 'Diverifikasi')
+                ->loginAs($this->fixture['society'])->visit('/notifikasi')->assertSee('Kotak masuk kosong.');
+
+            $this->assertDatabaseHas('tindak_lanjut_pengajuan', [
+                'id' => $draft->id, 'catatan' => $note, 'versi' => 2, 'diterapkan_pada' => null,
+            ]);
+        });
+
+        $this->assertDatabaseCount('tindak_lanjut_pengajuan', 1);
+        $this->assertState($id, 'diverifikasi', 0);
+        $this->assertDatabaseCount('notifikasi', 0);
     }
 }

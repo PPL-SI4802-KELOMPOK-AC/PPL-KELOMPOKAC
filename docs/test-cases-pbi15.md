@@ -1,6 +1,6 @@
 # SCRUM-20 · PBI-15 · Tindak lanjut pengajuan
 
-Setiap skenario ada di satu file di [tests/Browser/PBI15](../tests/Browser/PBI15). Contohnya, TC-15-01 ada di `TC1501Test.php`, sedangkan dua skenario kewenangan ada di `TC1505ATest.php` dan `TC1505BTest.php`. Jalankan perintah berfilter di bawah masing-masing skenario dari root proyek. Tiap filter membuat akun dan pengajuannya sendiri di SQLite sementara. TC-15-01 memfinalkan hasil melalui halaman PBI-14. Skenario lain menyiapkan kondisi awal langsung pada skema yang sama. Semua skenario memakai pembaca hasil final aplikasi.
+Daftar ini mengikuti 12 ID dan judul pada bagian 7 PDF ekspor Jira SCRUM-20. Setiap skenario punya satu file `TC15xxTest.php` di [tests/Browser/PBI15](../tests/Browser/PBI15) dan data uji SQLite yang dibuat sendiri. Jalankan filter dari folder proyek.
 
 | Status awal | Hasil verifikasi yang diperlukan | Tindakan petugas | Status akhir | Alasan wajib atau opsional |
 |---|---|---|---|---|
@@ -20,7 +20,7 @@ Untuk memberi waktu lebih panjang saat presentasi di PowerShell, atur jeda dalam
 ```powershell
 $env:DUSK_STEP_PAUSE = '5000'
 $env:DUSK_RESULT_PAUSE = '8000'
-php artisan dusk --filter=test_tc_15_11_draft_can_be_reviewed_edited_and_deleted
+php artisan dusk --filter=test_tc_15_03_ubah_draf_tindak_lanjut
 ```
 
 Untuk pengujian cepat tanpa jendela Chrome, set `$env:PPL_DUSK_HEADLESS = '1'`. Untuk menampilkan Chrome kembali, jalankan `Remove-Item Env:PPL_DUSK_HEADLESS`.
@@ -48,264 +48,192 @@ Setiap pengajuan memiliki paling banyak satu draf aktif. Petugas yang sedang dit
 - **Fajri · PBI-24** — Kode izin tindak lanjut adalah `tindak-lanjut.manage`. Setelah izin terdaftar melalui migration, Admin dapat memberikannya ke profil lewat pengelolaan hak akses. Aplikasi juga memeriksa penugasan dari `inspection_assignments`.
 - **SCRUM-23 · PBI-18** — Listener dapat memakai `PengajuanStatusChanged` setelah transaksi berhasil commit. Event membawa ID pengajuan, ID riwayat, status sebelumnya dan status baru. ID riwayat bisa dipakai untuk mengenali notifikasi perubahan yang sama.
 
-## TC-15-01 · Hasil final mendukung kelanjutan
+**Catatan TC-15-04.** Judul dan langkah pada PDF menguji hapus notifikasi. Kolom hasil yang diharapkan meminta pemeriksaan hapus draf. Satu tes menjalankan keduanya agar bukti mencakup kedua bagian tabel.
 
-**Tujuan** — Membuktikan perubahan status dan satu riwayat bertahan setelah muat ulang, serta menguji kelanjutan sampai selesai.
+## TC-15-01 · Buat draf tindak lanjut
 
-**Akun dan data awal** — Petugas Pemerintah aktif berizin antrean, verifikasi dan tindak lanjut. Petugas ditugaskan pada PLTS-UJI-1 berstatus `diajukan` tanpa hasil verifikasi.
+**Tujuan** — Menyimpan draf untuk ditinjau tanpa mengubah status.
 
-1. Buka **Antrean pemeriksaan**, klik **Lihat detail**, lalu **Buka verifikasi**.
-2. Pilih **Layak**, klik **Finalkan hasil**, lalu setujui dialog konfirmasi.
-3. Klik **Buka tindak lanjut**. Periksa hasil **Layak**, status **Diajukan**, dan jumlah notifikasi yang masih nol.
-4. Periksa tujuan **Diverifikasi · Konfirmasi verifikasi**. Klik **Simpan draf**, tinjau, klik **Terapkan perubahan** dan konfirmasi. Tunggu pesan berhasil lalu muat ulang halaman.
-5. Periksa status **Diverifikasi**, tepat satu entri **Diajukan → Diverifikasi** dan satu notifikasi.
-6. Klik **Kembali ke daftar tindak lanjut**, buka **PLTS-UJI-1**, lalu periksa tujuan **Diproses · Mulai tindak lanjut**. Klik **Simpan draf**, lalu **Terapkan perubahan** dan konfirmasi.
-7. Periksa status **Diproses**, periksa tujuan **Selesai · Selesaikan tindak lanjut**. Klik **Simpan draf**, **Terapkan perubahan**, konfirmasi dan periksa **Selesai** dan hilangnya formulir.
+**Akun dan data awal** — Petugas T berizin dan ditugaskan pada tiket A berstatus **Diverifikasi** dengan hasil final **Layak**.
 
-**Hasil yang diharapkan** — Finalisasi mencatat satu entri hasil verifikasi tanpa mengubah status. Tiga perubahan berikutnya tercatat sebagai tindak lanjut. Entri tindak lanjut pertama memuat pengajuan, status awal, status baru, petugas dan waktu.
+1. Masuk sebagai T dan buka **Tindak lanjut pengajuan** A. Periksa status **Diverifikasi**.
+2. Pada **Status tujuan** pilih **Diproses · Mulai tindak lanjut**, isi `Survei dijadwalkan`, lalu klik **Simpan draf**.
+3. Muat ulang detail dan periksa ringkasan serta riwayat.
 
-`php artisan dusk --filter=test_tc_15_01_final_verification_allows_follow_up`
+**Hasil yang diharapkan** — Draf muncul kembali dengan tujuan dan catatan yang sesuai. Status tetap **Diverifikasi**, riwayat tidak bertambah, dan notifikasi tetap kosong.
 
-## TC-15-02 · Hasil verifikasi belum ada
+`php artisan dusk --filter=test_tc_15_01_buat_draf_tindak_lanjut`
 
-**Tujuan** — Memastikan tiket tanpa hasil verifikasi terkunci.
+## TC-15-02 · Baca draf dan riwayat
 
-**Akun dan data awal** — Pemerintah aktif berizin dan ditugaskan pada tiket `diajukan` tanpa hasil.
+**Tujuan** — Meninjau draf aktif dan memastikan warga hanya melihat riwayat yang sudah tersimpan.
 
-1. Buka **Tindak lanjut pengajuan** untuk tiket itu.
-2. Periksa pesan hasil final belum tersedia, status **Diajukan**, dan ketiadaan formulir. Tidak ada tombol untuk diklik atau data yang perlu diisi.
-3. Tes mengirim permintaan **Konfirmasi verifikasi** langsung dengan status awal `diajukan` melalui sesi browser yang sama.
+**Akun dan data awal** — Petugas T berizin dan ditugaskan pada tiket A milik warga A. Dua entri awal berakhir di **Diverifikasi**. Draf D mengarah ke **Diproses** dengan catatan `Catatan survei internal`.
 
-**Hasil yang diharapkan** — Respons 422, status tetap `diajukan`, dan tidak ada entri baru.
+1. Masuk sebagai T, buka **Daftar tindak lanjut** dan pilih tiket **PLTS-UJI-1** yang bertanda **Draf tersimpan**.
+2. Periksa status saat ini, tujuan dan catatan di **Tinjau draf tindak lanjut**. Bandingkan dengan **Riwayat tindak lanjut**.
+3. Masuk sebagai warga A dan buka detail tiket yang sama di **Riwayat pengajuan**.
 
-`php artisan dusk --filter=test_tc_15_02_missing_verification_blocks_follow_up`
+**Hasil yang diharapkan** — Petugas melihat catatan dan tujuan dalam ringkasan yang terpisah. Warga melihat dua status yang sudah tercatat, sementara catatan dan tujuan draf tidak tampil.
 
-## TC-15-03 · Hasil verifikasi masih draf
+`php artisan dusk --filter=test_tc_15_02_baca_draf_dan_riwayat`
 
-**Tujuan** — Memastikan draf hasil yang mendukung kelanjutan belum bisa dipakai untuk menyimpan tindakan.
+## TC-15-03 · Ubah draf tindak lanjut
 
-**Akun dan data awal** — Pemerintah aktif berizin dan ditugaskan pada tiket `diajukan` dengan hasil draf.
+**Tujuan** — Memastikan penyuntingan memperbarui draf yang sama.
 
-1. Buka **Tindak lanjut pengajuan**.
-2. Periksa pesan hasil final belum tersedia dan ketiadaan formulir. Tidak ada tombol untuk diklik atau data yang perlu diisi.
-3. Tes mengirim permintaan **Konfirmasi verifikasi** langsung dengan status awal `diajukan`.
+**Akun dan data awal** — Petugas T berizin dan ditugaskan. Tiket A **Diverifikasi** dengan hasil final **Layak** dan draf aktif berisi `Jadwal awal`.
 
-**Hasil yang diharapkan** — Respons 422, status tetap `diajukan`, dan tidak ada entri baru.
+1. Buka detail A, klik **Ubah draf**, ganti catatan menjadi `Survei dijadwalkan ulang`.
+2. Klik **Simpan perubahan** dan muat ulang halaman ringkasan.
+3. Periksa status dan riwayat, lalu buka **Kotak Masuk** sebagai warga A.
 
-`php artisan dusk --filter=test_tc_15_03_draft_verification_blocks_follow_up`
+**Hasil yang diharapkan** — Catatan berubah pada ID draf yang sama. Status **Diverifikasi** dan jumlah riwayat tetap. Kotak masuk kosong.
 
-## TC-15-04 · Alasan penolakan kosong
+`php artisan dusk --filter=test_tc_15_03_ubah_draf_tindak_lanjut`
 
-**Tujuan** — Memastikan penolakan mewajibkan alasan.
+## TC-15-04 · Hapus notifikasi dengan konfirmasi
 
-**Akun dan data awal** — Pemerintah aktif berizin dan ditugaskan pada tiket `diperiksa` dengan hasil final yang mendukung penolakan.
+**Tujuan** — Memeriksa pembatalan dan konfirmasi penghapusan.
 
-1. Buka **Tindak lanjut pengajuan**.
-2. Kosongkan **Alasan penolakan (dapat dilihat pengusul)** dan klik **Simpan draf**. Klik **Terapkan perubahan** lalu setujui konfirmasi.
-3. Periksa pesan **Isi alasan penolakan sebelum menerapkan draf.** dan status **Diperiksa**.
+**Akun dan data awal** — Warga A punya notifikasi N1 untuk riwayat R1 di tiket A. Petugas T berizin dan ditugaskan pada A. Untuk bagian pemeriksaan draf, T menyiapkan satu draf aktif.
 
-**Hasil yang diharapkan** — Status tetap `diperiksa` dan riwayat tidak bertambah.
+1. Sebagai warga A, buka N1 di **Kotak Masuk**, klik **Hapus** lalu batalkan dialog. Periksa N1 masih ada.
+2. Buka N1 lagi, klik **Hapus** dan konfirmasi. Uji tautan lama dan buka detail tiket A melalui riwayat.
+3. Sebagai T, klik **Simpan draf** pada tiket A. Klik **Hapus draf**, batalkan, lalu muat ulang daftar.
+4. Buka draf lagi, klik **Hapus draf**, konfirmasi dan muat ulang daftar.
 
-`php artisan dusk --filter=test_tc_15_04_rejection_requires_reason`
+**Hasil yang diharapkan** — N1 baru hilang sesudah konfirmasi dan tautan lamanya ditolak. Draf bertahan sesudah pembatalan, lalu hilang sesudah konfirmasi. Status tiket dan riwayat R1 tetap.
 
-## TC-15-05A · Ditugaskan tanpa izin tindak lanjut
+`php artisan dusk --filter=test_tc_15_04_hapus_notifikasi_dengan_konfirmasi`
 
-**Tujuan** — Memastikan izin antrean dan penugasan saja tidak cukup.
+## TC-15-05 · Terapkan transisi sah
 
-**Akun dan data awal** — Pemerintah aktif dengan izin antrean, tanpa izin tindak lanjut, ditugaskan pada tiket `diajukan` dengan hasil final yang mendukung kelanjutan.
+**Tujuan** — Memastikan penerapan yang sah memperbarui status dan audit.
 
-1. Buka langsung alamat **Tindak lanjut pengajuan** untuk tiket tersebut. Periksa formulir tidak tampil. Tes juga memeriksa pesan profil tidak memberi izin pada respons server.
-2. Buka **Prioritas Wilayah** untuk memperoleh token formulir. Tes mengirim permintaan simpan draf **Konfirmasi verifikasi** langsung dengan status awal `diajukan` karena tombol tindak lanjut tidak tersedia.
+**Akun dan data awal** — Tiket A milik warga A berstatus **Diverifikasi**, berasal dari satu entri riwayat awal. Draf menuju **Diproses** dengan catatan `Survei dijadwalkan`. Petugas T berizin dan ditugaskan.
 
-**Hasil yang diharapkan** — Halaman dan penyimpanan ditolak. Permintaan simpan mendapat 403, status tetap `diajukan`, dan tidak ada riwayat baru.
+1. Buka **Tinjau draf tindak lanjut** sebagai T. Cocokkan nomor tiket, status asal, tujuan, dan catatan.
+2. Klik **Terapkan perubahan** dan setujui dialog. Periksa status serta riwayat.
+3. Masuk sebagai warga A dan buka detail pengajuan yang sama.
 
-`php artisan dusk --filter=test_tc_15_05a_assigned_staff_without_permission_is_denied`
+**Hasil yang diharapkan** — Draf ditandai telah diterapkan, status menjadi `diproses` dan riwayat bertambah satu dengan identitas petugas, status asal, tujuan, dan waktu. Warga melihat **Dalam Proses**.
 
-## TC-15-05B · Berizin tanpa penugasan
+`php artisan dusk --filter=test_tc_15_05_terapkan_transisi_sah`
 
-**Tujuan** — Memastikan izin tindak lanjut saja tidak memberi kewenangan atas tiket.
+## TC-15-06 · Tolak transisi yang melompati tahap
 
-**Akun dan data awal** — Pemerintah aktif berizin antrean dan tindak lanjut, belum ditugaskan pada tiket `diajukan` dengan hasil final yang mendukung kelanjutan.
+**Tujuan** — Memastikan server menolak perpindahan langsung dari Diajukan ke Selesai.
 
-1. Buka langsung alamat **Tindak lanjut pengajuan** untuk tiket tersebut. Periksa formulir tidak tampil. Tes juga memeriksa pesan tiket tidak ditugaskan kepada akun ini pada respons server.
-2. Buka **Prioritas Wilayah** untuk memperoleh token formulir. Tes mengirim permintaan simpan draf **Konfirmasi verifikasi** langsung dengan status awal `diajukan`.
+**Akun dan data awal** — Petugas T berizin dan ditugaskan pada tiket C berstatus **Diajukan** dengan hasil final **Layak**.
 
-**Hasil yang diharapkan** — Halaman dan penyimpanan ditolak. Permintaan simpan mendapat 403, status tetap `diajukan`, dan tidak ada riwayat baru.
+1. Buka formulir tindak lanjut tiket C dan periksa opsi tujuan.
+2. Tes mengirim nilai `selesai` langsung lewat sesi T.
+3. Muat ulang detail, lalu periksa status, riwayat, draf, dan notifikasi.
 
-`php artisan dusk --filter=test_tc_15_05b_permitted_staff_without_assignment_is_denied`
+**Hasil yang diharapkan** — **Selesai** tidak ditawarkan. Server mengembalikan 422 dengan pesan bahwa tindakan tidak sesuai. Status tetap **Diajukan**, jumlah riwayat dan notifikasi tetap.
 
-## TC-15-06 · Dua kiriman identik
+`php artisan dusk --filter=test_tc_15_06_tolak_transisi_yang_melompati_tahap`
 
-**Tujuan** — Memastikan dua kiriman tindakan menghasilkan satu perubahan status dan satu entri.
+## TC-15-07 · Validasi alasan dan hasil final
 
-**Akun dan data awal** — Pemerintah aktif berizin dan ditugaskan pada tiket `diajukan` dengan hasil final yang mendukung kelanjutan.
+**Tujuan** — Memastikan alasan penolakan dan hasil final diperiksa ketika draf diterapkan.
 
-1. Buka **Tindak lanjut pengajuan**.
-2. Klik **Simpan draf**. Tes mengirim dua permintaan **Terapkan perubahan** dengan ID dan versi draf yang sama.
-3. Muat ulang halaman dan periksa status **Diverifikasi** serta jumlah entri.
+**Akun dan data awal** — T berizin dan ditugaskan pada dua tiket. A **Diperiksa**, hasil final **Tidak layak**. B **Diajukan** dengan hasil **Layak** yang akan ditandai belum final sebelum penerapan.
 
-**Hasil yang diharapkan** — Kedua permintaan berakhir dengan HTTP 200 setelah pengalihan. Hanya satu perubahan, satu entri riwayat dan satu notifikasi tersimpan.
+1. Buka A, biarkan alasan kosong, klik **Simpan draf** lalu **Terapkan perubahan** dan konfirmasi.
+2. Buka B dan klik **Simpan draf**. Tes menandai hasil verifikasi B belum final. Klik **Terapkan perubahan** dan konfirmasi dari halaman yang masih terbuka.
+3. Periksa status kedua tiket dan jumlah riwayat serta notifikasi.
 
-`php artisan dusk --filter=test_tc_15_06_duplicate_submission_creates_one_history_entry`
+**Hasil yang diharapkan** — A menampilkan pesan alasan penolakan wajib. B menampilkan pesan hasil verifikasi final belum tersedia. Status, riwayat, dan notifikasi keduanya tetap.
 
-## TC-15-07 · Formulir tertinggal dari status terbaru
+`php artisan dusk --filter=test_tc_15_07_validasi_alasan_dan_hasil_final`
 
-**Tujuan** — Memastikan tindakan dari halaman lama tidak menimpa perubahan yang sudah disimpan.
+## TC-15-08 · Tolak draf basi
 
-**Akun dan data awal** — Pemerintah aktif berizin dan ditugaskan pada tiket `diajukan` dengan hasil final yang mendukung kelanjutan.
+**Tujuan** — Mencegah penerapan draf yang menggunakan status asal lama.
 
-1. Buka **Tindak lanjut pengajuan**, klik **Simpan draf** dan biarkan ringkasan terbuka.
-2. Tes menyimpan transisi ke Diverifikasi lalu Diproses melalui model pengajuan tanpa memuat ulang halaman.
-3. Klik **Terapkan perubahan** pada halaman lama dan konfirmasi.
-4. Periksa pesan **Status pengajuan sudah berubah. Tinjau ulang draf.** dan status **Diproses**.
+**Akun dan data awal** — T berizin dan ditugaskan pada A berstatus **Diverifikasi** dengan hasil final **Layak**. Draf D menuju **Diproses**.
 
-**Hasil yang diharapkan** — Status `diproses` dan dua entri yang lebih dulu disimpan tetap utuh.
+1. Buka detail dan simpan draf D. Tes menyimulasikan perubahan sah A ke **Diproses** beserta riwayatnya.
+2. Muat ulang ringkasan D. Periksa peringatan draf lama. Tes juga mengirim penerapan D langsung.
+3. Periksa status, riwayat, dan notifikasi.
 
-`php artisan dusk --filter=test_tc_15_07_stale_form_preserves_new_status`
+**Hasil yang diharapkan** — UI mengunci penerapan. Server mengembalikan 422 dan meminta peninjauan ulang. Status **Diproses** dan satu riwayat dari aksi pertama tetap. Draf D belum diterapkan.
 
-## TC-15-08 · Hasil final terikat pada satu pengajuan
+`php artisan dusk --filter=test_tc_15_08_tolak_draf_basi`
 
-**Tujuan** — Memastikan hasil final A tidak membuka tindakan pada B.
+## TC-15-09 · Kirim ulang penerapan yang sama
 
-**Akun dan data awal** — Pemerintah aktif berizin dan ditugaskan pada A dan B, keduanya `diajukan`. A memiliki hasil final yang mendukung kelanjutan. B belum memiliki hasil.
+**Tujuan** — Memeriksa bahwa pengiriman ulang atas draf yang sama hanya menghasilkan satu perubahan.
 
-1. Buka **Tindak lanjut pengajuan** A. Periksa tujuan **Diverifikasi** dan tombol **Simpan draf** tanpa mengekliknya.
-2. Buka halaman yang sama untuk B. Periksa pesan hasil final belum tersedia dan ketiadaan formulir.
-3. Tes mencoba **Konfirmasi verifikasi** langsung untuk B dengan status awal `diajukan`.
+**Akun dan data awal** — T berizin dan ditugaskan pada A **Diajukan**, hasil final **Layak**. Draf valid menuju **Diverifikasi**.
 
-**Hasil yang diharapkan** — B mendapat 422. A dan B tetap `diajukan` tanpa entri baru.
+1. Buka detail A dan simpan draf. Tes mengirim permintaan terapkan pertama.
+2. Tes mengirim ulang permintaan yang sama dengan ID dan versi draf yang sama.
+3. Muat ulang layar, lalu periksa penanda penerapan, jumlah riwayat, dan ID riwayat pada notifikasi.
 
-`php artisan dusk --filter=test_tc_15_08_final_result_does_not_unlock_another_submission`
+**Hasil yang diharapkan** — Status menjadi **Diverifikasi**. Ada satu draf diterapkan, satu riwayat, dan satu notifikasi untuk ID riwayat itu.
 
-## TC-15-09 · Alasan penolakan pada tanda terima
+`php artisan dusk --filter=test_tc_15_09_kirim_ulang_penerapan_yang_sama`
 
-**Tujuan** — Membuktikan pengusul melihat alasannya dan warga lain tidak bisa membuka tanda terimanya.
+## TC-15-10 · Rollback jika riwayat gagal ditulis
 
-**Akun dan data awal** — Pemerintah aktif berizin dan ditugaskan, satu akun pengusul, dan satu warga lain. Pengajuan berstatus `diperiksa` dengan hasil final yang mendukung penolakan.
+**Tujuan** — Memastikan status dan draf tetap utuh saat penulisan riwayat gagal.
 
-1. Sebagai petugas, buka **Tindak lanjut pengajuan**. Isi **Alasan penolakan (dapat dilihat pengusul)** dengan “Lokasi yang diajukan berada di luar wilayah pelayanan.”
-2. Klik **Simpan draf**, lalu **Terapkan perubahan** dan konfirmasi. Periksa status **Ditolak** dan ketiadaan formulir.
-3. Masuk sebagai pengusul dan buka tanda terima di `/pengajuan/lokasi/terkirim/{id}`. Periksa alasannya tampil.
-4. Masuk sebagai warga lain dan buka alamat tanda terima yang sama.
+**Akun dan data awal** — T berizin dan ditugaskan pada A **Diajukan** dengan hasil final **Layak** dan draf D yang sah. Database uji SQLite sementara.
 
-**Hasil yang diharapkan** — Ada satu riwayat penolakan. Pengusul melihat alasan. Warga lain mendapat 404 dan alasannya tidak tampil.
+1. Buka detail A, simpan draf dan catat keadaan awal.
+2. Tes memasang pemicu SQLite yang menolak penyimpanan riwayat. Klik **Terapkan perubahan** dan konfirmasi.
+3. Periksa pesan gagal, status, riwayat, draf, dan notifikasi.
 
-`php artisan dusk --filter=test_tc_15_09_rejection_reason_is_visible_only_to_the_applicant_among_residents`
+**Hasil yang diharapkan** — Petugas melihat pesan kegagalan dan draf tetap tersedia. Status **Diajukan**. Draf masih utuh. Riwayat serta notifikasi tidak bertambah.
 
-## TC-15-10 · Daftar dan detail pada layar ponsel
+`php artisan dusk --filter=test_tc_15_10_rollback_jika_riwayat_gagal_ditulis`
 
-**Tujuan** — Memastikan petugas dapat membuka tiket yang ditugaskan melalui menu ponsel tanpa menggulir ke samping.
+## TC-15-11 · Tolak akses langsung tanpa izin
 
-**Akun dan data awal** — Petugas Pemerintah aktif dengan izin antrean dan tindak lanjut. Petugas ditugaskan pada tiket PLTS-20261212-01ABCDEFGHJKMNPQRSTVWXYZ12 berstatus Diajukan dengan hasil final Layak. Tiket PLTS-UJI-2 memiliki hasil Tidak layak dan tidak ditugaskan kepada petugas tersebut.
+**Tujuan** — Memastikan akses langsung ke detail dan penerapan diperiksa oleh server.
 
-1. Buka **Antrean pemeriksaan** pada layar 320 × 720 piksel.
-2. Tekan **Menu**, lalu pilih **Tindak lanjut**.
-3. Periksa nomor tiket panjang dan hasil **Layak** pada **Daftar tindak lanjut**. Pastikan tiket PLTS-UJI-2 dan hasilnya tidak terlihat.
-4. Tekan **Lihat detail**. Cocokkan nomor pengajuan, status **Diajukan**, dan ketersediaan tombol **Simpan draf**. Biarkan tombol itu tanpa diklik.
-5. Pastikan kedua halaman muat dalam lebar layar. Periksa bahwa tidak ada perubahan status atau riwayat.
+**Akun dan data awal** — T adalah petugas berizin dan ditugaskan pada A. G adalah akun Pemerintah tanpa izin. Warga A pemilik tiket. Satu sesi anonim.
 
-**Hasil yang diharapkan** — Petugas hanya melihat penugasannya sendiri. Tombol membuka detail yang sesuai dan kedua halaman tidak melebar melampaui layar.
+1. Sebagai T, buka detail, simpan draf, dan periksa bahwa **Terapkan perubahan** tersedia.
+2. Sebagai G dan warga A, buka alamat detail petugas, lalu tes mengirim permintaan terapkan langsung.
+3. Keluar, buka lagi alamat detail sebagai anonim, lalu tes mengirim aksi yang sama. Periksa data setelah setiap percobaan.
 
-`php artisan dusk --filter=test_tc_15_10_mobile_list_opens_assigned_ticket_without_overflow`
+**Hasil yang diharapkan** — G dan warga A mendapat 403. Anonim diarahkan ke login dan aksi JSON mendapat 401. Status, draf, dan riwayat tetap.
 
-## TC-15-11 · Kelola draf tanpa mengubah status
+`php artisan dusk --filter=test_tc_15_11_tolak_akses_langsung_tanpa_izin`
 
-**Tujuan** — Memeriksa pembuatan, pembukaan ulang, perubahan, pembatalan dan penghapusan draf.
+## TC-15-12 · Lindungi tindak lanjut yang sudah diterapkan
 
-**Akun dan data awal** — Petugas Pemerintah berizin dan ditugaskan pada PLTS-UJI-1, Diajukan, final Layak. Belum ada riwayat maupun notifikasi.
+**Tujuan** — Memastikan tindakan yang sudah diterapkan tetap terkunci.
 
-1. Di **Tindak lanjut pengajuan**, isi **Catatan petugas (opsional)** dengan “Jadwal awal” dan klik **Simpan draf**.
-2. Klik **Kembali ke daftar tindak lanjut**, periksa **Draf tersimpan**, lalu buka **PLTS-UJI-1**.
-3. Klik **Ubah draf**, ganti isian menjadi “Jadwal revisi”, klik **Simpan perubahan**, lalu muat ulang.
-4. Klik **Terapkan perubahan** lalu batalkan dialog. Klik **Hapus draf**, batalkan dan muat ulang.
-5. Klik **Hapus draf** lagi, setujui dan muat ulang.
+**Akun dan data awal** — T berizin dan ditugaskan. Draf D sudah diterapkan pada A dengan catatan `Catatan penerapan` dan satu entri audit.
 
-**Hasil yang diharapkan** — Revisi tetap ada setelah pembatalan. Setelah penghapusan dikonfirmasi, formulir baru muncul. Status tetap Diajukan, riwayat dan notifikasi tetap kosong.
+1. Buka detail sebagai T dan periksa status serta catatan di riwayat. Pastikan **Ubah draf** dan **Hapus draf** tidak tersedia untuk D.
+2. Tes mengirim permintaan ubah dan hapus dengan ID draf D.
+3. Periksa kembali data penerapan dan entri riwayat.
 
-`php artisan dusk --filter=test_tc_15_11_draft_can_be_reviewed_edited_and_deleted`
+**Hasil yang diharapkan** — Kedua aksi mendapat 422. Status, catatan tindakan serta entri audit tetap sama.
 
-## TC-15-12 · Kunci tindakan yang sudah diterapkan
+`php artisan dusk --filter=test_tc_15_12_lindungi_tindak_lanjut_yang_sudah_diterapkan`
 
-**Tujuan** — Menguji audit penerapan dan kerahasiaan catatan petugas.
+## Hasil pengujian aktual
 
-**Akun dan data awal** — Petugas berizin dan ditugaskan, pengusul, tiket Diajukan dengan hasil final Layak.
+Seluruh filter di atas dijalankan satu per satu dengan Chrome terlihat dan data SQLite sementara. **12 lulus dengan 179 pemeriksaan.**
 
-1. Buka **Tindak lanjut pengajuan**, isi “Catatan privat uji” dan klik **Simpan draf**.
-2. Klik **Terapkan perubahan**, konfirmasi dan periksa riwayat beserta petugas dan waktu penerapan pada data uji.
-3. Tes mengirim PUT dan DELETE langsung terhadap draf yang sudah diterapkan.
-4. Masuk sebagai pengusul dan periksa **Riwayat pengajuan** serta tanda terima.
-
-**Hasil yang diharapkan** — Kedua permintaan ditolak 422. ID riwayat pada tindakan dan notifikasi sama. Catatan terlihat di riwayat petugas dan tersembunyi dari tanda terima.
-
-`php artisan dusk --filter=test_tc_15_12_applied_draft_is_immutable_and_private`
-
-## TC-15-13 · Draf lama, tiket lain dan perubahan hasil
-
-**Tujuan** — Memastikan server memeriksa ulang versi, tiket dan verifikasi.
-
-**Akun dan data awal** — Petugas berizin dan ditugaskan pada dua tiket berstatus Diajukan dengan hasil final Layak.
-
-1. Pada detail tiket A klik **Simpan draf**, lalu **Ubah draf**, isi “Versi kedua” dan klik **Simpan perubahan**.
-2. Tes mengirim penerapan versi pertama pada A, lalu ID draf A melalui alamat tiket B.
-3. Tes membatalkan penanda final pada data uji A dan mencoba menerapkan versi terbaru. Muat ulang detail A.
-
-**Hasil yang diharapkan** — Respons berturut-turut 422, 404, 422. Draf usang dapat dihapus. Kedua status tetap, riwayat dan notifikasi kosong.
-
-`php artisan dusk --filter=test_tc_15_13_stale_revision_and_wrong_ticket_cannot_apply`
-
-## TC-15-14 · Gagal menulis riwayat dan coba ulang
-
-**Tujuan** — Membuktikan transaksi mengembalikan status dan draf jika penulisan riwayat gagal.
-
-**Akun dan data awal** — Petugas berizin dan ditugaskan, tiket Diajukan dengan hasil final Layak, SQLite sementara.
-
-1. Buka detail, klik **Simpan draf**.
-2. Tes memasang pemicu SQLite yang menggagalkan INSERT riwayat. Klik **Terapkan perubahan** dan konfirmasi.
-3. Periksa pesan **Perubahan gagal disimpan. Draf tetap tersedia.** beserta status, riwayat, penanda penerapan dan notifikasi.
-4. Setelah pemicu dihapus, muat ulang, klik **Terapkan perubahan** lalu konfirmasi.
-
-**Hasil yang diharapkan** — Percobaan pertama gagal, tiket tetap Diajukan, draf utuh, nol riwayat dan notifikasi. Percobaan kedua menghasilkan Diverifikasi dengan satu riwayat dan satu notifikasi.
-
-`php artisan dusk --filter=test_tc_15_14_history_failure_preserves_draft_and_allows_retry`
-
-## TC-15-15 · Kewenangan berubah saat draf terbuka
-
-**Tujuan** — Menguji pencabutan penugasan dan izin di sisi server.
-
-**Akun dan data awal** — Petugas berizin dan ditugaskan, tiket Diajukan dengan hasil final Layak.
-
-1. Buka detail lalu klik **Simpan draf**.
-2. Tes mencabut penugasan sementara dan mencoba menerapkan serta menghapus draf dari sesi lama.
-3. Tes mengembalikan penugasan, mencabut izin tindak lanjut dan mencoba menerapkan serta mengubah draf.
-
-**Hasil yang diharapkan** — Empat respons 403. Draf aktif versi pertama tetap utuh. Status tetap Diajukan, nol riwayat dan notifikasi.
-
-`php artisan dusk --filter=test_tc_15_15_revoked_access_blocks_pending_draft`
-
-## TC-15-16 · Tolak lompatan status dan pengajuan warga yang masih draf
-
-**Tujuan** — Memeriksa validasi server saat pengguna melewati pilihan di layar.
-
-**Akun dan data awal** — Petugas berizin dan ditugaskan pada A berstatus Diajukan dengan hasil final Layak dan B yang masih draf warga.
-
-1. Buka **Tindak lanjut pengajuan** A. Pastikan tujuan **Diverifikasi** terpilih.
-2. Tes mengirim permintaan simpan langsung dengan tujuan Selesai dan Ditolak, masing-masing dengan alasan “Uji transisi terlarang”.
-3. Tes mengirim permintaan simpan untuk B lalu membuka detail B.
-
-**Hasil yang diharapkan** — Kedua permintaan A mendapat 422. B mendapat 404 dan formulir tidak terlihat. Status tetap dan tidak ada draf tindak lanjut, riwayat, atau notifikasi baru.
-
-`php artisan dusk --filter=test_tc_15_16_illegal_targets_and_unsubmitted_tickets_are_blocked`
-
-## TC-15-17 · Akses sebelum migrasi
-
-**Tujuan** — Memastikan petugas dapat membaca status saat tabel draf belum tersedia.
-
-**Akun dan data awal** — Petugas berizin dan ditugaskan pada PLTS-UJI-1 berstatus Diajukan dengan hasil final Layak. Tes menyimulasikan skema lama hanya pada SQLite sementara.
-
-1. Buka **Daftar tindak lanjut** dan periksa pesan bahwa daftar hanya bisa dibaca.
-2. Klik **PLTS-UJI-1**, periksa status dan pesan penyimpanan draf belum tersedia.
-3. Tes mencoba menyimpan draf langsung melalui sesi browser.
-
-**Hasil yang diharapkan** — Tidak ada formulir. Permintaan simpan mendapat 503. Status tetap Diajukan tanpa riwayat atau notifikasi baru.
-
-`php artisan dusk --filter=test_tc_15_17_pending_migration_keeps_follow_up_read_only`
+| ID | Hasil | Jumlah pemeriksaan |
+|---|---|---:|
+| TC-15-01 | Lulus | 11 |
+| TC-15-02 | Lulus | 20 |
+| TC-15-03 | Lulus | 12 |
+| TC-15-04 | Lulus | 15 |
+| TC-15-05 | Lulus | 19 |
+| TC-15-06 | Lulus | 12 |
+| TC-15-07 | Lulus | 12 |
+| TC-15-08 | Lulus | 11 |
+| TC-15-09 | Lulus | 13 |
+| TC-15-10 | Lulus | 13 |
+| TC-15-11 | Lulus | 22 |
+| TC-15-12 | Lulus | 19 |

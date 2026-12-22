@@ -2,23 +2,26 @@
 
 namespace Tests\Browser\PBI15;
 
-use Illuminate\Support\Facades\DB;
 use Laravel\Dusk\Browser;
 
 final class TC1506Test extends PBI15TestCase
 {
-    public function test_tc_15_06_duplicate_submission_creates_one_history_entry(): void
+    /** TC-15-06 · Tolak transisi yang melompati tahap */
+    public function test_tc_15_06_tolak_transisi_yang_melompati_tahap(): void
     {
         $id = $this->submission(self::CONTINUE);
+
         $this->browse(function (Browser $browser) use ($id) {
-            $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id);
-            $browser->press('Simpan draf')->waitFor('@ringkasan-draf');
-            $draft = DB::table('tindak_lanjut_pengajuan')->sole();
-            $this->postFromBrowser($browser, $id, [200, 200], ['versi' => 1], "/draf/{$draft->id}/terapkan");
-            $this->assertDatabaseCount('notifikasi', 1);
-            $browser->refresh()->assertSeeIn('@status-pengajuan', 'Diverifikasi')
-                ->assertScript('document.querySelectorAll(\'[dusk="entri-tindak-lanjut"]\').length', 1);
+            $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
+                ->assertSelected('tindakan', 'diverifikasi')
+                ->assertScript('document.querySelector(\'select[name="tindakan"] option[value="selesai"]\') === null', true);
+            $this->postFromBrowser($browser, $id, [422], ['tindakan' => 'selesai', 'status_awal' => 'diajukan'],
+                error: 'Tindakan tidak sesuai dengan status atau hasil verifikasi terbaru.');
+            $browser->refresh()->assertSeeIn('@status-pengajuan', 'Diajukan');
         });
-        $this->assertState($id, 'diverifikasi', 1);
+
+        $this->assertState($id, 'diajukan', 0);
+        $this->assertDatabaseCount('tindak_lanjut_pengajuan', 0);
+        $this->assertDatabaseCount('notifikasi', 0);
     }
 }

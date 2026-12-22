@@ -122,39 +122,6 @@ abstract class PBI15TestCase extends PBI24TestCase
         return $id;
     }
 
-    protected function assertVerificationBlocks(int $id): void
-    {
-        $this->browse(function (Browser $browser) use ($id) {
-            $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
-                ->assertSee('Hasil verifikasi final belum tersedia untuk pengajuan ini.')
-                ->assertMissing('@form-tindak-lanjut')->assertSeeIn('@status-pengajuan', 'Diajukan');
-            $this->postFromBrowser($browser, $id, [422]);
-        });
-        $this->assertState($id, 'diajukan', 0);
-    }
-
-    protected function assertAccessDenied(int $id, string $message): void
-    {
-        $this->browse(function (Browser $browser) use ($id, $message) {
-            $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
-                ->assertMissing('@form-tindak-lanjut')->visit(route('pemerintah.kandidat-prioritas.kelola', absolute: false))
-                ->assertPresent('form[data-leave-form] input[name="_token"]');
-            $url = json_encode(self::PAGE.$id, JSON_THROW_ON_ERROR);
-            $browser->script(<<<JS
-                window.pbi15Access = null;
-                fetch($url, {headers: {'Accept': 'application/json'}}).then(async response => {
-                    window.pbi15Access = [response.status, (await response.json()).message];
-                }).catch(error => {
-                    window.pbi15Access = [0, error.message];
-                });
-                JS);
-            $browser->waitUntil('window.pbi15Access !== null')
-                ->assertScript('window.pbi15Access', [403, $message]);
-            $this->postFromBrowser($browser, $id, [403]);
-        });
-        $this->assertState($id, 'diajukan', 0);
-    }
-
     protected function saveAndApply(Browser $browser): Browser
     {
         return $browser->waitFor('@form-tindak-lanjut')->press('Simpan draf')
@@ -168,6 +135,7 @@ abstract class PBI15TestCase extends PBI24TestCase
         array $expected = [200],
         array $transition = ['tindakan' => 'diverifikasi', 'status_awal' => 'diajukan'],
         string $suffix = '',
+        ?string $error = null,
     ): void {
         $url = json_encode(self::PAGE.$id.$suffix, JSON_THROW_ON_ERROR);
         $input = json_encode($transition, JSON_THROW_ON_ERROR);
@@ -185,7 +153,13 @@ abstract class PBI15TestCase extends PBI24TestCase
                 headers: {'Accept': 'application/json'},
                 body: new URLSearchParams({_token: token, ...$input})
             });
-            Promise.all(Array.from({length: $requests}, send)).then(responses => {
+            Promise.all(Array.from({length: $requests}, send)).then(async responses => {
+                const errors = await Promise.all(responses.map(async response => {
+                    if (response.status !== 422) return [];
+                    const body = await response.json();
+                    return Object.values(body.errors ?? {}).flat();
+                }));
+                window.pbi15Errors = errors.flat();
                 window.pbi15Responses = responses.map(response => response.status).sort();
             });
             JS);
@@ -193,6 +167,9 @@ abstract class PBI15TestCase extends PBI24TestCase
             'window.pbi15Responses',
             $expected,
         );
+        if ($error !== null) {
+            $browser->assertScript('window.pbi15Errors.includes('.json_encode($error, JSON_THROW_ON_ERROR).')', true);
+        }
         if ($browser instanceof ReviewBrowser) {
             $browser->explain('Respons server sesuai harapan, HTTP '.implode(', ', $expected).'.');
         }

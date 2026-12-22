@@ -7,30 +7,34 @@ use Laravel\Dusk\Browser;
 
 final class TC1512Test extends PBI15TestCase
 {
-    public function test_tc_15_12_applied_draft_is_immutable_and_private(): void
+    /** TC-15-12 · Lindungi tindak lanjut yang sudah diterapkan */
+    public function test_tc_15_12_lindungi_tindak_lanjut_yang_sudah_diterapkan(): void
     {
         $id = $this->submission(self::CONTINUE);
+
         $this->browse(function (Browser $browser) use ($id) {
-            $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)->type('alasan', 'Catatan privat uji');
+            $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
+                ->type('alasan', 'Catatan penerapan');
             $this->saveAndApply($browser)->waitForTextIn('@status-pengajuan', 'Diverifikasi')
-                ->assertSeeIn('@riwayat-tindak-lanjut', 'Catatan privat uji')->assertMissing('@ringkasan-draf');
-            $draft = DB::table('tindak_lanjut_pengajuan')->sole();
-            $this->assertNotNull($draft->diterapkan_pada);
-            $this->assertEquals($this->fixture['staff']->id, $draft->diterapkan_oleh_id);
-            $this->assertEquals(DB::table('riwayat_status_pengajuan')->sole()->id, $draft->riwayat_status_id);
-            $this->assertDatabaseHas('notifikasi', ['riwayat_status_id' => $draft->riwayat_status_id]);
-            $url = '/draf/'.$draft->id;
+                ->assertSeeIn('@riwayat-tindak-lanjut', 'Catatan penerapan')
+                ->assertMissing('@ringkasan-draf')->assertDontSeeLink('Ubah draf')->assertDontSee('Hapus draf');
+            $draft = (array) DB::table('tindak_lanjut_pengajuan')->sole();
+            $this->assertNotNull($draft['diterapkan_pada']);
+            $history = (array) DB::table('riwayat_status_pengajuan')->sole();
+            $this->assertEquals($history['id'], $draft['riwayat_status_id']);
+
+            $url = '/draf/'.$draft['id'];
+            $message = 'Draf sudah diterapkan dan terkunci.';
             $this->postFromBrowser($browser, $id, [422], [
                 '_method' => 'PUT', 'versi' => 1, 'tindakan' => 'diverifikasi', 'status_awal' => 'diajukan',
                 'alasan' => 'Perubahan terlarang',
-            ], $url);
-            $this->postFromBrowser($browser, $id, [422], ['_method' => 'DELETE', 'versi' => 1], $url);
-            $browser->loginAs($this->fixture['society'])->visit('/pengajuan/riwayat')
-                ->assertSeeIn('[data-history-status="diverifikasi"]', 'Diverifikasi')->assertDontSee('Catatan privat uji')
-                ->visit('/pengajuan/lokasi/terkirim/'.$id)
-                ->assertSee('Diverifikasi')->assertDontSee('Catatan privat uji');
+            ], $url, error: $message);
+            $this->postFromBrowser($browser, $id, [422], ['_method' => 'DELETE', 'versi' => 1], $url, error: $message);
+            $this->assertDatabaseHas('tindak_lanjut_pengajuan', $draft);
+            $this->assertDatabaseHas('riwayat_status_pengajuan', $history);
         });
-        $this->assertDatabaseHas('tindak_lanjut_pengajuan', ['catatan' => 'Catatan privat uji']);
+
         $this->assertState($id, 'diverifikasi', 1);
+        $this->assertDatabaseCount('notifikasi', 1);
     }
 }
