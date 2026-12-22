@@ -7,6 +7,7 @@ use Laravel\Dusk\Browser;
 
 final class TC1804Test extends PBI18TestCase
 {
+    /** TC-18-04 · Hapus notifikasi dengan konfirmasi */
     public function test_tc_18_04_cancel_and_confirm_delete(): void
     {
         $id = $this->submission();

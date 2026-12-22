@@ -38,11 +38,12 @@ class StatusNotificationTest extends TestCase
             $table->string('status_sebelumnya');
             $table->text('catatan')->nullable();
         });
-        $this->migrateNotifications();
     }
 
     public function test_tc_18_feature_read_action_keeps_first_read_time(): void
     {
+        $this->migrateNotifications();
+
         $submissionId = $this->submission('PLTS-A');
         event($this->transitionEvent($submissionId));
         event($this->transitionEvent($submissionId, 'diverifikasi', 'diproses'));
@@ -60,6 +61,8 @@ class StatusNotificationTest extends TestCase
 
     public function test_tc_18_feature_other_resident_cannot_view_read_or_delete(): void
     {
+        $this->migrateNotifications();
+
         $other = $this->accounts['society']->replicate();
         $other->email = 'other@pbi18.example.test';
         $other->save();
@@ -77,6 +80,8 @@ class StatusNotificationTest extends TestCase
 
     public function test_tc_18_feature_rollback_never_dispatches_notification(): void
     {
+        $this->migrateNotifications();
+
         $submissionId = $this->submission('PLTS-A');
         try {
             DB::transaction(function () use ($submissionId) {
@@ -97,6 +102,8 @@ class StatusNotificationTest extends TestCase
 
     public function test_tc_18_feature_database_rejects_duplicate_history_even_for_another_recipient(): void
     {
+        $this->migrateNotifications();
+
         $submissionId = $this->submission('PLTS-A');
         $event = $this->transitionEvent($submissionId);
         event($event);
@@ -124,6 +131,8 @@ class StatusNotificationTest extends TestCase
 
     public function test_tc_18_feature_processing_failure_is_logged_and_retry_is_idempotent(): void
     {
+        $this->migrateNotifications();
+
         Log::spy();
         $submissionId = $this->submission('PLTS-A');
         DB::transaction(function () use ($submissionId, &$historyId) {
@@ -143,6 +152,39 @@ class StatusNotificationTest extends TestCase
         $this->artisan('notifikasi-status:retry', ['riwayat' => $historyId])->assertSuccessful();
         $this->assertDatabaseCount('notifikasi', 1);
         $this->assertDatabaseHas('notifikasi', ['riwayat_status_id' => $historyId, 'user_id' => $this->accounts['society']->id]);
+    }
+
+    public function test_legacy_notifications_remain_accessible_after_migration(): void
+    {
+        $owner = $this->accounts['society'];
+        $submission = $this->submission('PLTS-LAMA');
+        $other = $owner->replicate();
+        $other->email = 'legacy-other@pbi18.example.test';
+        $other->save();
+
+        $legacyId = null;
+        $this->migrateNotifications(function () use ($owner, $submission, &$legacyId) {
+            $legacy = [
+                'user_id' => $owner->id,
+                'pengajuan_id' => $submission,
+                'jenis' => 'pemberitahuan',
+                'pesan' => 'Pesan lama untuk pengusul.',
+            ];
+            $legacyId = DB::table('notifikasi')->insertGetId($legacy);
+            DB::table('notifikasi')->insert(array_replace($legacy, [
+                'pesan' => 'Pesan lama kedua.',
+                'dibaca_pada' => '2026-12-01 08:00:00',
+            ]));
+        });
+
+        $this->assertSame(2, DB::table('notifikasi')->whereNull('riwayat_status_id')->count());
+        $detail = route('notifikasi.show', $legacyId);
+        $this->actingAs($other)->get($detail)->assertNotFound()->assertDontSee('Pesan lama untuk pengusul.');
+        $this->actingAs($owner)->get(route('notifikasi.index'))->assertOk()
+            ->assertSee('PLTS-LAMA')->assertSee('1 belum dibaca');
+        $this->get($detail)->assertOk()->assertSee('Pesan lama untuk pengusul.');
+        $this->patch(route('notifikasi.read', $legacyId))->assertRedirect($detail);
+        $this->get($detail)->assertOk()->assertSee('Sudah dibaca')->assertSee('0 belum dibaca');
     }
 
     private function submission(string $ticket, ?int $owner = null): int

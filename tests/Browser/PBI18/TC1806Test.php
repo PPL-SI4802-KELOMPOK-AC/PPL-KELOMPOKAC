@@ -7,6 +7,7 @@ use Laravel\Dusk\Browser;
 
 final class TC1806Test extends PBI18TestCase
 {
+    /** TC-18-06 · Deduplikasi saat kejadian diproses ulang */
     public function test_tc_18_06_replayed_event_creates_one_notification(): void
     {
         $event = $this->transitionEvent($this->submission());

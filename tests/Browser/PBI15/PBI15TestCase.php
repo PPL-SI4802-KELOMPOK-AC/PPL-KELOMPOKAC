@@ -80,7 +80,7 @@ abstract class PBI15TestCase extends PBI24TestCase
         (require database_path('migrations/2026_12_01_000001_create_inspection_assignments.php'))->up();
         (require database_path('migrations/2026_12_01_000002_create_verification_results.php'))->up();
         (require database_path('migrations/2026_12_01_000002_register_follow_up_permission.php'))->up();
-        $this->migrateNotifications(fn () => $this->beforeNotificationMigration($fixture));
+        $this->migrateNotifications();
         (require database_path('migrations/2026_12_22_000001_create_tindak_lanjut_pengajuan.php'))->up();
 
         $other = new User(['name' => 'Warga Lain', 'email' => 'other@pbi15.example.test', 'password' => 'password-khusus-uji']);
@@ -90,8 +90,6 @@ abstract class PBI15TestCase extends PBI24TestCase
 
         return $fixture + ['other' => $other];
     }
-
-    protected function beforeNotificationMigration(array $fixture): void {}
 
     protected function submission(
         ?string $outcome = null,

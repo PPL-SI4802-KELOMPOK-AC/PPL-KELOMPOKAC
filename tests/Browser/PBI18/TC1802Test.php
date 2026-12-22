@@ -6,6 +6,7 @@ use Laravel\Dusk\Browser;
 
 final class TC1802Test extends PBI18TestCase
 {
+    /** TC-18-02 · Lihat daftar, detail, dan tautan pengajuan */
     public function test_tc_18_02_lists_newest_and_links_correct_submission(): void
     {
         $older = $this->submission();

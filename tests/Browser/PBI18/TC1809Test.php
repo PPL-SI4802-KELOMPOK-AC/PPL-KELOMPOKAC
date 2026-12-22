@@ -7,6 +7,7 @@ use Laravel\Dusk\Browser;
 
 final class TC1809Test extends PBI18TestCase
 {
+    /** TC-18-09 · Dua perubahan berbeda untuk tiket yang sama */
     public function test_tc_18_09_two_changes_for_one_submission_stay_distinct(): void
     {
         $id = $this->submission(self::CONTINUE);

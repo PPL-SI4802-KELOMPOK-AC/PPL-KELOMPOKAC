@@ -6,6 +6,7 @@ use Laravel\Dusk\Browser;
 
 final class TC1812Test extends PBI18TestCase
 {
+    /** TC-18-12 · Jaga privasi isi dan tujuan tautan */
     public function test_tc_18_12_private_notes_stay_hidden_and_link_is_protected(): void
     {
         $id = $this->submission();

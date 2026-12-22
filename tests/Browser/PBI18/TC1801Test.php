@@ -7,6 +7,7 @@ use Laravel\Dusk\Browser;
 
 final class TC1801Test extends PBI18TestCase
 {
+    /** TC-18-01 · Buat notifikasi dari perubahan status sah */
     public function test_tc_18_01_valid_change_creates_notification(): void
     {
         $id = $this->submission(self::CONTINUE);

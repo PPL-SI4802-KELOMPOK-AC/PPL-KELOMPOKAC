@@ -7,6 +7,7 @@ use Laravel\Dusk\Browser;
 
 final class TC1808Test extends PBI18TestCase
 {
+    /** TC-18-08 · Tidak membuat notifikasi jika status gagal berubah */
     public function test_tc_18_08_denied_transition_creates_no_notification(): void
     {
         $id = $this->submission(self::REJECT, status: 'diperiksa');

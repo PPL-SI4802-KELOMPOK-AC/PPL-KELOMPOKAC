@@ -1,10 +1,10 @@
 # SCRUM-23 · PBI-18 · Notifikasi status pengajuan
 
-Jalankan setiap perintah dari root Laravel. Setiap kelas Dusk di `tests/Browser/PBI18` menyiapkan akun dan datanya sendiri di SQLite sementara. TC-18-01, TC-18-08, dan TC-18-09 memakai halaman PBI-15 dengan hasil verifikasi fixture. Kasus lain memakai kejadian atau kondisi uji yang disebutkan masing-masing.
+Daftar ini mengikuti 12 ID dan judul pada bagian 7 PDF ekspor Jira SCRUM-23. Jalankan setiap perintah dari root Laravel. Setiap kelas Dusk di `tests/Browser/PBI18` menyiapkan akun dan datanya sendiri di SQLite sementara. TC-18-01, TC-18-08, dan TC-18-09 memakai halaman PBI-15 dengan hasil verifikasi fixture. Kasus lain memakai kejadian atau kondisi uji yang disebutkan masing-masing.
 
 Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aksi berikutnya menunggu 3 detik, dan layar terakhir terlihat selama 5 detik. Cara mengatur durasi tersedia di [panduan demo Dusk](test-cases-pbi15.md#menjalankan-tes-untuk-demo).
 
-## TC-18-01 · Notifikasi dari perubahan status sah
+## TC-18-01 · Buat notifikasi dari perubahan status sah
 
 **Tujuan** — Warga menerima notifikasi setelah PBI-15 menyimpan perubahan.
 
@@ -18,7 +18,7 @@ Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aks
 
 `php artisan dusk --filter=test_tc_18_01_valid_change_creates_notification`
 
-## TC-18-02 · Urutan, detail, dan tautan
+## TC-18-02 · Lihat daftar, detail, dan tautan pengajuan
 
 **Tujuan** — Memastikan urutan terbaru dan tautan ke pengajuan yang tepat.
 
@@ -33,7 +33,7 @@ Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aks
 
 `php artisan dusk --filter=test_tc_18_02_lists_newest_and_links_correct_submission`
 
-## TC-18-03 · Tandai dibaca
+## TC-18-03 · Tandai sudah dibaca
 
 **Tujuan** — Memastikan waktu baca dan penghitung konsisten.
 
@@ -48,7 +48,7 @@ Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aks
 
 `php artisan dusk --filter=test_tc_18_03_read_persists_and_updates_count`
 
-## TC-18-04 · Batalkan dan konfirmasi hapus
+## TC-18-04 · Hapus notifikasi dengan konfirmasi
 
 **Tujuan** — Memastikan konfirmasi diperlukan dan riwayat pengajuan tetap tersedia.
 
@@ -63,7 +63,7 @@ Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aks
 
 `php artisan dusk --filter=test_tc_18_04_cancel_and_confirm_delete`
 
-## TC-18-05 · Lindungi dari akun lain
+## TC-18-05 · Cegah akses ke notifikasi pengguna lain
 
 **Tujuan** — Warga B tidak dapat melihat atau mengubah notifikasi milik A.
 
@@ -77,7 +77,7 @@ Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aks
 
 `php artisan dusk --filter=test_tc_18_05_other_resident_cannot_view_notification`
 
-## TC-18-06 · Event yang sama dikirim dua kali
+## TC-18-06 · Deduplikasi saat kejadian diproses ulang
 
 **Tujuan** — Memastikan satu ID riwayat menghasilkan satu notifikasi.
 
@@ -90,7 +90,7 @@ Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aks
 
 `php artisan dusk --filter=test_tc_18_06_replayed_event_creates_one_notification`
 
-## TC-18-07 · Event diproses ulang setelah hapus
+## TC-18-07 · Kejadian ulang setelah notifikasi dihapus
 
 **Tujuan** — Notifikasi yang dihapus tetap tersembunyi setelah pemrosesan ulang.
 
@@ -104,7 +104,7 @@ Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aks
 
 `php artisan dusk --filter=test_tc_18_07_replay_after_delete_keeps_notification_hidden`
 
-## TC-18-08 · Transisi ditolak dan transaksi batal
+## TC-18-08 · Tidak membuat notifikasi jika status gagal berubah
 
 **Tujuan** — Memastikan tindakan yang tidak tersimpan tidak menghasilkan notifikasi.
 
@@ -119,7 +119,7 @@ Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aks
 
 `php artisan dusk --filter=test_tc_18_08_denied_transition_creates_no_notification`
 
-## TC-18-09 · Dua status baru untuk tiket yang sama
+## TC-18-09 · Dua perubahan berbeda untuk tiket yang sama
 
 **Tujuan** — Memastikan dua ID riwayat berbeda menghasilkan dua notifikasi tersendiri.
 
@@ -133,7 +133,7 @@ Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aks
 
 `php artisan dusk --filter=test_tc_18_09_two_changes_for_one_submission_stay_distinct`
 
-## TC-18-10 · Kotak masuk kosong dan autentikasi
+## TC-18-10 · Kosong dan autentikasi
 
 **Tujuan** — Warga baru melihat keadaan kosong dan pengunjung anonim dialihkan ke login.
 
@@ -147,7 +147,7 @@ Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aks
 
 `php artisan dusk --filter=test_tc_18_10_empty_inbox_requires_login`
 
-## TC-18-11 · Pulih setelah kegagalan sementara
+## TC-18-11 · Pulih setelah pemrosesan sementara gagal
 
 **Tujuan** — Membuktikan retry memulihkan notifikasi tanpa mengubah status pengajuan atau membuat duplikat.
 
@@ -161,7 +161,7 @@ Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aks
 
 `php artisan dusk --filter=test_tc_18_11_retry_recovers_notification_after_failure`
 
-## TC-18-12 · Catatan internal dan tujuan tautan
+## TC-18-12 · Jaga privasi isi dan tujuan tautan
 
 **Tujuan** — Menjaga catatan internal dan memastikan pengajuan tetap terlindungi.
 
@@ -175,26 +175,32 @@ Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aks
 
 `php artisan dusk --filter=test_tc_18_12_private_notes_stay_hidden_and_link_is_protected`
 
-## TC-18-13 · Notifikasi lama tetap bisa dibuka setelah migration
+## Hasil pengujian aktual
 
-**Tujuan** — Memastikan baris lama bertahan, bisa dibuka pemilik, dan hanya bisa diakses oleh pemilik.
+Ke-12 filter di atas lulus saat dijalankan satu per satu dengan Chrome terlihat dan SQLite sementara.
 
-**Akun dan data awal** — Warga A memiliki pengajuan PLTS-LAMA. Di tabel sebelum migration terdapat dua notifikasi milik A untuk tiket itu, satu belum dibaca dan satu sudah dibaca. B adalah warga lain.
-
-1. Tes menjalankan migration pada SQLite sementara setelah kedua baris lama tersimpan. Periksa kedua baris masih ada dengan `riwayat_status_id = NULL`.
-2. Sebagai B, coba buka URL **Detail Notifikasi** dari pemberitahuan lama milik A.
-3. Sebagai A, buka **Kotak Masuk**. Periksa **PLTS-LAMA · Pemberitahuan** dan indikator **1 belum dibaca**. Buka pemberitahuan lama yang belum dibaca.
-4. Periksa pesan asli tampil pada **Detail Notifikasi**. Klik **Tandai Dibaca** lalu muat ulang.
-
-**Hasil yang diharapkan** — B mendapat 404. A dapat membuka pesan lama, mengubah statusnya menjadi **Sudah dibaca**, dan melihat **0 belum dibaca** setelah muat ulang.
-
-`php artisan dusk --filter=test_tc_18_13_legacy_notification_is_accessible_after_migration`
+| ID | Hasil | Jumlah pemeriksaan |
+|---|---|---:|
+| TC-18-01 | Lulus | 9 |
+| TC-18-02 | Lulus | 10 |
+| TC-18-03 | Lulus | 7 |
+| TC-18-04 | Lulus | 12 |
+| TC-18-05 | Lulus | 7 |
+| TC-18-06 | Lulus | 7 |
+| TC-18-07 | Lulus | 7 |
+| TC-18-08 | Lulus | 10 |
+| TC-18-09 | Lulus | 10 |
+| TC-18-10 | Lulus | 8 |
+| TC-18-11 | Lulus | 11 |
+| TC-18-12 | Lulus | 9 |
 
 ## Feature test tambahan
 
 `php artisan test --filter=StatusNotificationTest`
 
-Tes mencakup pengulangan aksi baca, akses langsung GET/PATCH/DELETE oleh warga lain, rollback setelah event dijadwalkan, penolakan ID riwayat ganda oleh database meski penerimanya berbeda, serta kegagalan insert yang dicatat di log dan pulih dengan retry.
+Hasil aktual di SQLite sementara: 6 tes lulus dengan 42 pemeriksaan.
+
+Tes mencakup pengulangan aksi baca, akses langsung GET/PATCH/DELETE oleh warga lain, rollback setelah event dijadwalkan, penolakan ID riwayat ganda oleh database meski penerimanya berbeda, kegagalan insert yang dicatat di log dan pulih dengan retry, serta kompatibilitas notifikasi lama sesudah migrasi. Pemeriksaan notifikasi lama memverifikasi dua baris dengan ID riwayat kosong, akses pemilik, penolakan akun lain dan perubahan status baca.
 
 ## Demo sprint review
 

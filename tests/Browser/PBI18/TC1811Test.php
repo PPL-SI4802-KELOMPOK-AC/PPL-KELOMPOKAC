@@ -8,6 +8,7 @@ use Laravel\Dusk\Browser;
 
 final class TC1811Test extends PBI18TestCase
 {
+    /** TC-18-11 · Pulih setelah pemrosesan sementara gagal */
     public function test_tc_18_11_retry_recovers_notification_after_failure(): void
     {
         $id = $this->submission();
