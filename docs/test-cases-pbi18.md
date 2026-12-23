@@ -26,13 +26,13 @@ php artisan dusk --filter=test_tindak_lanjut_dan_notifikasi_tersimpan_di_tidb te
 
 ## TC-18-02 · Lihat daftar, detail, dan tautan pengajuan
 
-**Sebelum mulai** — Warga punya dua notifikasi, **PLTS-UJI-1 · Diverifikasi** pukul 09.00 dan **PLTS-UJI-2 · Ditolak** pukul 10.00.
+**Sebelum mulai** — Warga punya dua notifikasi, **PLTS-UJI-1 · Diverifikasi** pukul 16.00 WIB dan **PLTS-UJI-2 · Ditolak** pukul 17.00 WIB (data fixture masing-masing 09.00 dan 10.00 UTC).
 
-1. Buka **Kotak Masuk** dan cek notifikasi pukul 10.00 ada di atas.
+1. Buka **Kotak Masuk** dan cek notifikasi pukul 17.00 WIB ada di atas dan pukul 16.00 WIB tampil di bawahnya.
 2. Buka **PLTS-UJI-2 · Ditolak** dan cek waktunya.
 3. Klik **Lihat Pengajuan**.
 
-**Yang harus terlihat** — Detail notifikasi menampilkan **Ditolak** dan waktu 10.00. Tautannya membuka **PLTS-UJI-2**.
+**Yang harus terlihat** — Detail notifikasi menampilkan **Ditolak** dan waktu 17.00 WIB. Tautannya membuka **PLTS-UJI-2**.
 
 `php artisan dusk --filter=test_tc_18_02_lists_newest_and_links_correct_submission`
 
@@ -155,6 +155,8 @@ php artisan dusk --filter=test_tindak_lanjut_dan_notifikasi_tersimpan_di_tidb te
 `php artisan dusk --filter=test_tc_18_12_private_notes_stay_hidden_and_link_is_protected`
 
 ## Hasil pengujian aktual
+
+Catatan: hasil berikut berasal dari pengujian sebelum penyeragaman tampilan waktu WIB. TC-18-02 kini juga memeriksa konversi waktu daftar dan detail; jalankan ulang untuk memvalidasi hasil versi terbaru. Penyimpanan waktu database tetap UTC.
 
 Semua filter di panduan ini lulus satu per satu dengan jendela Chrome terlihat dan hasil disimpan di `terangdesa_uji_tim`. Jeda dipersingkat khusus saat verifikasi. Tabel berikut mencatat percobaan yang lulus.
 

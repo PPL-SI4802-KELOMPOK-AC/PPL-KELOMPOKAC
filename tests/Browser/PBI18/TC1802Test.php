@@ -16,8 +16,10 @@ final class TC1802Test extends PBI18TestCase
 
         $this->browse(function (Browser $browser) use ($newer) {
             $this->inbox($browser)->assertSeeIn('@entri-notifikasi', $this->ticketNumber(2).' · Ditolak')
+                ->assertSeeIn('@entri-notifikasi', '01 Des 2026, 17:00 WIB')
+                ->assertSee('01 Des 2026, 16:00 WIB')
                 ->assertSeeLink($this->ticketNumber().' · Diverifikasi')->clickLink($this->ticketNumber(2).' · Ditolak')
-                ->assertSee('Detail Notifikasi')->assertSee('01/12/2026 10:00')
+                ->assertSee('Detail Notifikasi')->assertSee('01 Des 2026, 17:00 WIB')
                 ->assertSee('Ditolak')->clickLink('Lihat Pengajuan')
                 ->assertPathIs('/pengajuan/riwayat/'.$newer)->assertSee($this->ticketNumber(2));
         });

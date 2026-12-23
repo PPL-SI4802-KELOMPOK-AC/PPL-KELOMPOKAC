@@ -1,2 +1,1 @@
-@php($localTime = \Illuminate\Support\Carbon::parse($timestamp)->timezone('Asia/Jakarta')->locale('id'))
-<time datetime="{{ $localTime->toIso8601String() }}">{{ $localTime->translatedFormat(($seconds ?? false) ? 'd M Y, H:i:s' : 'd M Y, H:i') }} WIB</time>
+@include('partials.wib-time', ['timestamp' => $timestamp, 'seconds' => $seconds ?? false])

@@ -22,7 +22,7 @@
                             <div>
                                 <a href="{{ route('notifikasi.show', $item) }}">{{ $item->nomor_tiket }} · {{ $item->status_baru ? ucfirst($item->status_baru) : 'Pemberitahuan' }}</a>
                                 @if ($item->waktu_perubahan)
-                                    <time datetime="{{ \Illuminate\Support\Carbon::parse($item->waktu_perubahan)->toAtomString() }}">{{ \Illuminate\Support\Carbon::parse($item->waktu_perubahan)->format('d/m/Y H:i') }}</time>
+                                    @include('partials.wib-time', ['timestamp' => $item->waktu_perubahan, 'seconds' => false])
                                 @endif
                             </div>
                             <span class="notification-pill{{ $item->dibaca_pada ? '' : ' notification-pill--unread' }}">{{ $item->dibaca_pada ? 'Sudah dibaca' : 'Belum dibaca' }}</span>

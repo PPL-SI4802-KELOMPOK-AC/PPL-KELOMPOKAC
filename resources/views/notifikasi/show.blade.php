@@ -24,7 +24,7 @@
                         <dt>Status baru</dt><dd><span class="notification-pill notification-pill--status {{ match ($notification->status_baru) { 'ditolak' => 'notification-pill--rejected', 'diproses' => 'notification-pill--processing', default => '' } }}">{{ ucfirst($notification->status_baru) }}</span></dd>
                     </div>
                     <div class="notification-field">
-                        <dt>Waktu perubahan</dt><dd>{{ \Illuminate\Support\Carbon::parse($notification->waktu_perubahan)->format('d/m/Y H:i') }}</dd>
+                        <dt>Waktu perubahan</dt><dd>@include('partials.wib-time', ['timestamp' => $notification->waktu_perubahan, 'seconds' => false])</dd>
                     </div>
                 @endif
                 <div class="notification-field">
