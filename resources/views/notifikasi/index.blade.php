@@ -2,29 +2,35 @@
 
 @section('title', 'Kotak Masuk | TerangDesa')
 @section('content')
-    <header class="page-heading">
-        <h1>Kotak Masuk</h1>
-        <p dusk="jumlah-belum-dibaca">{{ $unread }} belum dibaca</p>
-    </header>
-    @if (session('status')) <p role="status">{{ session('status') }}</p> @endif
-    <section class="panel" style="padding: 1.5rem">
-        @if ($notifications->isEmpty())
-            <p>Kotak masuk kosong.</p>
-        @else
-            <ul dusk="daftar-notifikasi">
-                @foreach ($notifications as $item)
-                    <li dusk="entri-notifikasi">
-                        <a href="{{ route('notifikasi.show', $item) }}">{{ $item->nomor_tiket }} · {{ $item->status_baru ? ucfirst($item->status_baru) : 'Pemberitahuan' }}</a>
-                        <span>{{ $item->dibaca_pada ? 'Sudah dibaca' : 'Belum dibaca' }}</span>
-                        @if ($item->waktu_perubahan)
-                            <time datetime="{{ \Illuminate\Support\Carbon::parse($item->waktu_perubahan)->toAtomString() }}">
-                                {{ \Illuminate\Support\Carbon::parse($item->waktu_perubahan)->format('d/m/Y H:i') }}
-                            </time>
-                        @endif
-                    </li>
-                @endforeach
-            </ul>
-            {{ $notifications->links() }}
+    @include('notifikasi.styles')
+    <div class="notification-page">
+        <header class="notification-heading">
+            <h1>Kotak Masuk</h1>
+            <p class="notification-count" dusk="jumlah-belum-dibaca">{{ $unread }} belum dibaca</p>
+        </header>
+        @if (session('status'))
+            <p class="notification-feedback" role="status">{{ session('status') }}</p>
         @endif
-    </section>
+        <section class="panel notification-panel" aria-label="Daftar notifikasi">
+            @if ($notifications->isEmpty())
+                <p class="notification-empty">Kotak masuk kosong.</p>
+            @else
+                <ul class="notification-list" dusk="daftar-notifikasi">
+                    @foreach ($notifications as $item)
+                        <li class="notification-item{{ $item->dibaca_pada ? '' : ' notification-item--unread' }}" dusk="entri-notifikasi">
+                            <span class="notification-icon" aria-hidden="true">✉</span>
+                            <div>
+                                <a href="{{ route('notifikasi.show', $item) }}">{{ $item->nomor_tiket }} · {{ $item->status_baru ? ucfirst($item->status_baru) : 'Pemberitahuan' }}</a>
+                                @if ($item->waktu_perubahan)
+                                    <time datetime="{{ \Illuminate\Support\Carbon::parse($item->waktu_perubahan)->toAtomString() }}">{{ \Illuminate\Support\Carbon::parse($item->waktu_perubahan)->format('d/m/Y H:i') }}</time>
+                                @endif
+                            </div>
+                            <span class="notification-pill{{ $item->dibaca_pada ? '' : ' notification-pill--unread' }}">{{ $item->dibaca_pada ? 'Sudah dibaca' : 'Belum dibaca' }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+                <div class="notification-pagination">{{ $notifications->links() }}</div>
+            @endif
+        </section>
+    </div>
 @endsection
