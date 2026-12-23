@@ -24,18 +24,17 @@ trait ReportEnvironment
     public static function prepare(): void
     {
         $root = dirname(__DIR__, 3);
-        if (getenv('PBI22_TIDB_INTEGRATION') !== '1') {
-            throw new RuntimeException('PBI-22 memakai TiDB bersama. Set PBI22_TIDB_INTEGRATION=1 dan PBI22_TIDB_EXPECTED_DATABASE sebelum menjalankan suite.');
-        }
         if (is_file($root.'/public/hot') || ! is_file($root.'/public/build/manifest.json')) {
             throw new RuntimeException('Hentikan Vite dev server, hapus public/hot yang usang, lalu jalankan npm.cmd run build.');
         }
 
-        $driver = self::environmentValue('DB_CONNECTION');
-        $database = self::environmentValue('DB_DATABASE');
-        $expectedDatabase = self::environmentValue('PBI22_TIDB_EXPECTED_DATABASE');
-        if ($driver !== 'mysql' || $database === false || $expectedDatabase === false || $database !== $expectedDatabase) {
-            throw new RuntimeException('Mode TiDB PBI-22 dibatalkan: pastikan DB_CONNECTION=mysql dan DB_DATABASE sama dengan PBI22_TIDB_EXPECTED_DATABASE.');
+        $settings = \Dotenv\Dotenv::createArrayBacked($root)->safeLoad();
+        $database = self::environmentValue('DB_DUSK_DATABASE');
+        if ($database === false) {
+            $database = $settings['DB_DUSK_DATABASE'] ?? null;
+        }
+        if ($database !== 'terangdesa_uji_tim') {
+            throw new RuntimeException('Dusk dihentikan. DB_DUSK_DATABASE harus terangdesa_uji_tim.');
         }
 
         $directory = $root.'/storage/framework/testing';
@@ -50,15 +49,18 @@ trait ReportEnvironment
             'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
             'APP_CONFIG_CACHE' => $directory.'/pbi22-tidb-config-'.$token.'.php',
             'APP_ROUTES_CACHE' => $directory.'/pbi22-tidb-routes-'.$token.'.php',
-            'PBI22_TIDB_INTEGRATION' => '1', 'PBI22_TIDB_EXPECTED_DATABASE' => $expectedDatabase,
+            'DB_CONNECTION' => 'mysql', 'DB_DATABASE' => $database, 'DB_URL' => '', 'DATABASE_URL' => '',
             'SESSION_DRIVER' => 'cookie', 'SESSION_COOKIE' => 'pbi22_tidb_dusk_'.$token,
             'SESSION_SECURE_COOKIE' => 'false', 'SESSION_DOMAIN' => 'null',
             'CACHE_STORE' => 'array', 'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array',
             'BCRYPT_ROUNDS' => '4', 'MAP_SNAPSHOT_CACHE_STORE' => 'array',
             'MAP_ATTRIBUTION' => 'Tile dummy lokal untuk pengujian otomatis PBI-22',
         ];
-        foreach (['DB_CONNECTION', 'DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD', 'DB_SOCKET', 'DB_URL', 'DATABASE_URL', 'DB_CHARSET', 'DB_COLLATION', 'DB_CONNECT_TIMEOUT', 'MYSQL_ATTR_SSL_CA'] as $key) {
+        foreach (['DB_HOST', 'DB_PORT', 'DB_USERNAME', 'DB_PASSWORD', 'DB_SOCKET', 'DB_CHARSET', 'DB_COLLATION', 'DB_CONNECT_TIMEOUT', 'MYSQL_ATTR_SSL_CA'] as $key) {
             $value = self::environmentValue($key);
+            if ($value === false) {
+                $value = $settings[$key] ?? false;
+            }
             if ($value !== false) {
                 $environment[$key] = $value;
             }

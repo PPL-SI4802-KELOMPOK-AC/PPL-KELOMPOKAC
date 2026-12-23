@@ -10,7 +10,8 @@ class TC2208Test extends PBI22TestCase
     public function test_petugas_memperbarui_cakupan_dan_periode_draf_miliknya(): void
     {
         $draft = $this->seedDraft(['kabupaten' => null]);
-        $newDistrict = $this->fixtureRegion()['district'];
+        $newDistrict = $this->fixtureRegion(forWrite: false)['district'];
+        $this->fixtureRegion($newDistrict, forWrite: false);
         $codes = array_column(app(\App\Services\Pengajuan\LocationCatalog::class)->villages($newDistrict), 'code');
         $expected = DB::table('wilayah')->whereIn('kode_referensi', $codes)->count();
         $updated = $this->validFilters(['judul' => $draft->judul, 'kabupaten' => $newDistrict, 'periode_awal' => '2026-06-01', 'periode_akhir' => '2026-12-31']);

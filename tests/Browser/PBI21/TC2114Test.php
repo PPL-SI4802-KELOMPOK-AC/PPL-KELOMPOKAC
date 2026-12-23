@@ -9,12 +9,12 @@ class TC2114Test extends PBI21TestCase
 {
     public function test_petugas_membuat_dan_memfinalkan_koreksi(): void
     {
-        $original = $this->finalRecord(['catatan_progres' => 'Catatan final lama', 'capaian_kk' => 5]);
+        $original = $this->finalRecord(['catatan_progres' => $this->testNote('Catatan final lama'), 'capaian_kk' => 5]);
         $this->browse(function (Browser $browser) use ($original) {
             $this->openProgressEditor($browser, 'correct', $original)
-                ->select('tahap', 'Pemasangan')->pause($this->stepPauseMs())
-                ->typeSlowly('tanggal_progres', '2026-12-02', 120)->pause($this->stepPauseMs())
-                ->typeSlowly('capaian_kk', '4', 120)->pause($this->stepPauseMs())
+                ->select('tahap', 'Pemasangan')->pause($this->stepPauseMs());
+            $this->fillProgressDate($browser);
+            $browser->typeSlowly('capaian_kk', '4', 120)->pause($this->stepPauseMs())
                 ->typeSlowly('alasan_koreksi', $this->testNote('Perbaikan hasil pencatatan'), 80)->pause($this->stepPauseMs())
                 ->press('Simpan draf')->waitForText('Draf koreksi disimpan. Finalkan setelah diperiksa.')
                 ->waitForText('Perbaikan hasil pencatatan', 20);

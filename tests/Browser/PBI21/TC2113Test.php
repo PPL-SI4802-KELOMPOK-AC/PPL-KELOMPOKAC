@@ -10,7 +10,7 @@ class TC2113Test extends PBI21TestCase
     public function test_draf_hanya_dapat_dilihat_dan_dikelola_pembuatnya(): void
     {
         $id = $this->draft(['tahap_progres' => 'Survei']);
-        $other = $this->createGovernmentUser('petugas-kedua@pbi21.example.test');
+        $other = $this->createTemporaryGovernmentUser('Petugas Uji Kedua', $this->pbi21Profile);
         $this->browse(function (Browser $browser) use ($id, $other) {
             $this->signInAndOpen($browser, $other);
             $this->selectRegion($browser);

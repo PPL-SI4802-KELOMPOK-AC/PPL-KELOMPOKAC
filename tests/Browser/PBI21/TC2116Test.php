@@ -13,7 +13,7 @@ class TC2116Test extends PBI21TestCase
     {
         $progressId = $this->draft(['tahap_progres' => 'Survei']);
         $before = DB::table('progres_elektrifikasi')->whereIn('wilayah_id', [$this->regionA, $this->regionB])->count();
-        $noPermission = $this->createGovernmentUser('tanpa-izin@pbi21.example.test');
+        $noPermission = $this->createTemporaryGovernmentUser('Petugas Uji Kedua', $this->pbi21Profile);
         $profile = new StaffAccessProfile;
         $limitedProfileName = 'Profil tanpa izin progres '.strtolower(substr($this->runMarker, -8));
         $profile->forceFill(['name' => $limitedProfileName, 'name_key' => StaffPermissionCatalog::key($limitedProfileName),

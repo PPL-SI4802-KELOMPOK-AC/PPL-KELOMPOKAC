@@ -15,6 +15,9 @@ class TC2102Test extends PBI21TestCase
                 ->waitForText('Uji PBI-21 tanpa pengajuan', 20);
             $this->trackMarkedProgress();
         });
-        $this->assertDatabaseHas('progres_elektrifikasi', ['wilayah_id' => $this->regionA, 'status' => 'draft', 'pengajuan_id' => null]);
+        $this->assertDatabaseHas('progres_elektrifikasi', [
+            'wilayah_id' => $this->regionA, 'dicatat_oleh' => $this->fixture['staff']->id,
+            'status' => 'draft', 'pengajuan_id' => null, 'tanggal_progres' => '2026-12-02',
+        ]);
     }
 }

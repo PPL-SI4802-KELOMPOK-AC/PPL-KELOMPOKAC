@@ -5,21 +5,21 @@ namespace Tests\Browser\PBI22;
 use App\Models\LaporanElektrifikasi;
 use App\Models\User;
 use App\Services\Pengajuan\LocationCatalog;
-use App\Services\StaffAccess;
+use App\Models\StaffAccessProfile;
+use App\Services\StaffPermissionCatalog;
 use Illuminate\Support\Facades\DB;
 use Laravel\Dusk\Browser;
-use RuntimeException;
 use Tests\DuskTestCase;
 
 // This router belongs only to the PBI-22 TiDB Dusk server.
 if (PHP_SAPI === 'cli-server') {
+    if (getenv('DB_DATABASE') !== 'terangdesa_uji_tim' || getenv('DB_CONNECTION') !== 'mysql') {
+        http_response_code(503);
+        return;
+    }
     return require dirname(__DIR__, 3).'/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php';
 }
 
-/**
- * PBI-22 menguji TiDB hanya bila diaktifkan secara eksplisit.
- * Fixture sumber diberi penanda acak dan cleanup hanya menyentuh baris yang dibuat fixture.
- */
 abstract class PBI22TestCase extends DuskTestCase
 {
     use ManagesReportFixture;
@@ -30,7 +30,10 @@ abstract class PBI22TestCase extends DuskTestCase
 
     protected User $owner;
 
-    protected User $otherGovernment;
+    protected const PERMISSIONS = ['laporan.view', 'laporan.create', 'laporan.update', 'laporan.delete'];
+
+    private StaffAccessProfile $profile;
+    private array $userIds = [];
 
     protected User $society;
 
@@ -51,49 +54,74 @@ abstract class PBI22TestCase extends DuskTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        if (getenv('PBI22_TIDB_INTEGRATION') !== '1') {
-            throw new RuntimeException('PBI-22 hanya berjalan dengan PBI22_TIDB_INTEGRATION=1 dan target TiDB yang dikonfirmasi.');
-        }
         $this->assertSame('mysql', DB::connection()->getDriverName());
-        $this->assertSame(getenv('PBI22_TIDB_EXPECTED_DATABASE'), DB::connection()->getDatabaseName());
-        $this->assertStringContainsString('TiDB', (string) DB::selectOne('SELECT VERSION() AS version')->version);
+        $this->assertSame('terangdesa_uji_tim', DB::connection()->getDatabaseName());
+        $server = DB::selectOne('SELECT DATABASE() AS db, VERSION() AS version');
+        $this->assertSame('terangdesa_uji_tim', $server->db);
+        $this->assertStringContainsString('TiDB', (string) $server->version);
 
-        $this->runMarker = 'PBI22-TEST-'.strtoupper(bin2hex(random_bytes(6)));
-        $this->draftIds = [];
-        $this->progressFixtureIds = [];
-        $this->submissionFixtureIds = [];
-        $this->historyFixtureIds = [];
-        $staff = User::query()->where('role', 'pemerintah')->where('is_active', true)->orderBy('id')->get();
-        $access = app(StaffAccess::class);
-        $permissions = ['laporan.view', 'laporan.create', 'laporan.update', 'laporan.delete'];
-        $owner = $staff->first(fn (User $user) => collect($permissions)->every(fn (string $permission) => $access->allows($user, $permission)));
-        if (! $owner) {
-            throw new RuntimeException('Tidak ditemukan akun Petugas Pemerintah aktif yang memiliki seluruh izin laporan PBI-22.');
+        $this->runMarker = 'PBI22-TEST-'.substr(class_basename(static::class), 0, 6).'-'.strtoupper(bin2hex(random_bytes(6)));
+        $missing = array_diff(static::PERMISSIONS, DB::table('staff_permissions')->pluck('code')->all());
+        if ($missing) {
+            throw new \RuntimeException('Izin belum tersedia di database uji: '.implode(', ', $missing));
         }
-        $otherGovernment = $staff->first(fn (User $user) => (int) $user->id !== (int) $owner->id);
-        $society = User::query()->where('role', 'masyarakat')->where('is_active', true)->orderBy('id')->first();
-        if (! $otherGovernment || ! $society) {
-            throw new RuntimeException('Tes PBI-22 memerlukan akun Petugas Pemerintah kedua dan akun Masyarakat aktif yang sudah ada.');
-        }
-        $this->owner = $owner;
-        $this->otherGovernment = $otherGovernment;
-        $this->society = $society;
+        $this->society = User::where('role', 'masyarakat')->where('is_active', true)->firstOrFail();
+        $this->owner = DB::transaction(function () {
+            $this->profile = new StaffAccessProfile();
+            $this->profile->forceFill([
+                'name' => $this->runMarker, 'name_key' => StaffPermissionCatalog::key($this->runMarker),
+                'description' => 'Uji laporan PBI-22', 'is_active' => true,
+                'ever_assigned' => true, 'version' => 1,
+            ])->save();
+            foreach (static::PERMISSIONS as $code) {
+                DB::table('staff_profile_permissions')->insert([
+                    'profile_id' => $this->profile->id, 'permission_code' => $code,
+                ]);
+            }
+
+            return $this->createOfficer();
+        });
+    }
+
+    protected function createOfficer(): User
+    {
+        $user = new User([
+            'name' => $this->runMarker, 'email' => strtolower($this->runMarker).'-'.count($this->userIds).'@example.test',
+            'password' => bin2hex(random_bytes(24)),
+        ]);
+        $user->role = 'pemerintah';
+        $user->is_active = true;
+        $user->save();
+        $this->userIds[] = (int) $user->id;
+        DB::table('staff_profile_assignments')->insert([
+            'user_id' => $user->id, 'profile_id' => $this->profile->id,
+            'assigned_by' => null, 'assigned_at' => now(),
+        ]);
+
+        return $user;
     }
 
     protected function tearDown(): void
     {
         try {
-            if (isset($this->owner, $this->runMarker)) {
-                DB::purge();
-                DB::reconnect();
+            if (isset($this->owner)) {
+                DB::transaction(function () {
+                    if ($this->status()->isSuccess()) {
+                        DB::table('users')->whereIn('id', $this->userIds)->update(['is_active' => false]);
+                        $this->profile->forceFill(['description' => 'PASS '.$this->runMarker, 'is_active' => false])->save();
 
-                $this->removeProgressFixtures();
+                        return;
+                    }
 
-                $this->removeSubmissionFixtures();
-
-                // Report drafts are the only rows removed from the report-draft table.
-                LaporanElektrifikasi::query()->where('user_id', $this->owner->id)
-                    ->where('judul', 'like', $this->runMarker.'%')->delete();
+                    $this->removeProgressFixtures();
+                    $this->removeSubmissionFixtures();
+                    LaporanElektrifikasi::whereIn('user_id', $this->userIds)->where('judul', 'like', $this->runMarker.'%')->delete();
+                    $this->removeUnusedCatalogRegions();
+                    DB::table('staff_profile_assignments')->whereIn('user_id', $this->userIds)->where('profile_id', $this->profile->id)->delete();
+                    DB::table('staff_profile_permissions')->where('profile_id', $this->profile->id)->delete();
+                    $this->profile->delete();
+                    DB::table('users')->whereIn('id', $this->userIds)->delete();
+                });
             }
         } finally {
             parent::tearDown();
@@ -107,13 +135,15 @@ abstract class PBI22TestCase extends DuskTestCase
 
     protected function validFilters(array $overrides = []): array
     {
-        $districts = app(LocationCatalog::class)->districts();
+        if (! array_key_exists('kabupaten', $overrides)) {
+            $this->defaultDistrict ??= $this->fixtureRegion(forWrite: false)['district'];
+        }
 
         return $overrides + [
             'judul' => $this->title('laporan'),
             'periode_awal' => '2026-01-01',
             'periode_akhir' => '2026-12-31',
-            'kabupaten' => (string) array_key_first($districts),
+            'kabupaten' => $this->defaultDistrict,
             'status_filter' => '',
         ];
     }
@@ -166,7 +196,8 @@ abstract class PBI22TestCase extends DuskTestCase
 
     protected function assertPreviewTotal(array $filters, $effective): void
     {
-        $regionIds = DB::table('wilayah')->where('kode_referensi', 'like', substr($filters['kabupaten'], 0, 2).'.'.substr($filters['kabupaten'], 2, 2).'.%')->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $codes = array_column(app(LocationCatalog::class)->villages($filters['kabupaten']), 'code');
+        $regionIds = DB::table('wilayah')->whereIn('kode_referensi', $codes)->pluck('id')->all();
         $expectedKk = $effective->whereIn('wilayah_id', $regionIds)->sum(fn ($row) => (int) ($row->capaian_kk ?? 0));
 
         $this->browse(function (Browser $browser) use ($filters, $expectedKk) {

@@ -6,7 +6,6 @@ use App\Models\StaffAccessProfile;
 use App\Models\User;
 use App\Services\StaffPermissionCatalog;
 use Illuminate\Support\Facades\DB;
-use Laravel\Dusk\Browser;
 use RuntimeException;
 
 trait ManagesLiveProgressFixture
@@ -19,44 +18,34 @@ trait ManagesLiveProgressFixture
             throw new RuntimeException('Katalog izin PBI-21 belum tersedia di TiDB: '.implode(', ', $missing));
         }
 
-        $regions = DB::table('wilayah as w')->select(['w.id', 'w.nama_wilayah', 'w.alamat_deskriptif'])
-            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('progres_elektrifikasi as e')->whereColumn('e.wilayah_id', 'w.id'));
-
-        // Pilih sumber pengajuan lebih dulu agar satu-satunya kandidat tidak terpakai sebagai tujuan.
-        if (static::NEEDS_LOCAL_SUBMISSION || static::NEEDS_OTHER_REGION_SUBMISSION) {
-            $source = (clone $regions)->join('pengajuan_plts as p', 'p.wilayah_id', '=', 'w.id')
-                ->where('p.status_terkini', '!=', 'draft')->addSelect('p.id as submission_id')
-                ->inRandomOrder()->first();
-            if (! $source) {
-                throw new RuntimeException('Skenario ini memerlukan satu wilayah tanpa progres dengan pengajuan terkirim di TiDB.');
-            }
-            if (static::NEEDS_OTHER_REGION_SUBMISSION) {
-                $this->regionB = (int) $source->id;
-                $this->submissionB = (int) $source->submission_id;
-                $regions->where('w.id', '!=', $this->regionB);
-            } else {
-                $this->submissionA = (int) $source->submission_id;
-            }
-        }
-
-        $target = static::NEEDS_LOCAL_SUBMISSION ? $source : $regions->inRandomOrder()->first();
-        if (! $target) {
-            throw new RuntimeException(static::NEEDS_OTHER_REGION_SUBMISSION
-                ? 'Uji beda wilayah memerlukan wilayah tujuan tanpa progres yang berbeda dari wilayah pengajuan.'
-                : 'Tidak ada wilayah tanpa progres untuk pengujian TiDB.');
-        }
-        $this->regionA = (int) $target->id;
-        // Full addresses narrow searches when multiple districts share a village name.
-        $this->regionASearch = trim((string) ($target->alamat_deskriptif ?: $target->nama_wilayah));
-
-        $this->pbi21Profile = $this->createTemporaryProfile('Profil otomatis PBI-21', $permissions);
-        $staff = $this->createTemporaryGovernmentUser('Petugas Uji PBI-21', $this->pbi21Profile);
         $society = User::query()->where('role', 'masyarakat')->where('is_active', true)->inRandomOrder()->first();
         $admin = User::query()->where('role', 'admin')->where('is_active', true)->inRandomOrder()->first();
         if (! $society || ! $admin) {
             throw new RuntimeException('Test TiDB memerlukan minimal satu akun Masyarakat aktif dan satu akun Admin aktif untuk skenario penolakan akses.');
         }
 
+        // Only reuse empty PBI-21 regions. Never attach a test to another team's submission.
+        $regions = DB::table('wilayah as w')->where('w.sumber_data', 'like', 'PBI21-AUTO-TC%')
+            ->where('w.kode_referensi', 'like', '32.%')
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('progres_elektrifikasi as e')->whereColumn('e.wilayah_id', 'w.id'))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('pengajuan_plts as p')->whereColumn('p.wilayah_id', 'w.id'));
+
+        $target = (clone $regions)->inRandomOrder()->first() ?? $this->createCatalogRegion();
+        if (static::NEEDS_LOCAL_SUBMISSION) {
+            $this->submissionA = $this->newSubmission($target, $society->id);
+        }
+        if (static::NEEDS_OTHER_REGION_SUBMISSION) {
+            $source = $regions->where('w.id', '!=', $target->id)->inRandomOrder()->first() ?? $this->createCatalogRegion();
+            $this->regionB = (int) $source->id;
+            $this->submissionB = $this->newSubmission($source, $society->id);
+        }
+
+        $this->regionA = (int) $target->id;
+        // Full addresses narrow searches when multiple districts share a village name.
+        $this->regionASearch = trim((string) ($target->alamat_deskriptif ?: $target->nama_wilayah));
+
+        $this->pbi21Profile = $this->createTemporaryProfile('Profil otomatis PBI-21', $permissions);
+        $staff = $this->createTemporaryGovernmentUser('Petugas Uji PBI-21', $this->pbi21Profile);
         $this->fixture = ['staff' => $staff, 'society' => $society, 'admin' => $admin, 'region' => $this->regionA];
     }
 
@@ -77,7 +66,7 @@ trait ManagesLiveProgressFixture
         return $profile;
     }
 
-    private function createTemporaryGovernmentUser(string $name, StaffAccessProfile $profile): User
+    protected function createTemporaryGovernmentUser(string $name, StaffAccessProfile $profile): User
     {
         $user = new User(['name' => $name.' '.strtolower(substr($this->runMarker, -8)),
             'email' => strtolower($this->runMarker).'-'.count($this->temporaryUserIds).'@example.test',
@@ -98,21 +87,20 @@ trait ManagesLiveProgressFixture
         if (! isset($this->regionA)) {
             return;
         }
-        $regionIds = array_filter([$this->regionA, $this->regionB]);
-        $markedIds = DB::table('progres_elektrifikasi')->whereIn('wilayah_id', $regionIds)
-            ->where(fn ($query) => $query->where('catatan_progres', 'like', '%'.$this->runMarker.'%')
-                ->orWhere('alasan_koreksi', 'like', '%'.$this->runMarker.'%'))
-            ->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $pending = array_values(array_unique(array_merge($this->createdProgressIds, $markedIds)));
+        $ownIds = DB::table('progres_elektrifikasi')->whereIn('dicatat_oleh', $this->temporaryUserIds)
+            ->pluck('id')->all();
+        $pending = array_unique(array_merge($this->createdProgressIds, $ownIds));
         $pending = DB::table('progres_elektrifikasi')->whereIn('id', $pending)
+            ->where(fn ($query) => $query->whereIn('dicatat_oleh', $this->temporaryUserIds)
+                ->orWhere('catatan_progres', 'like', '%'.$this->runMarker.'%'))
             ->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         // Delete only IDs created/tracked by this run, leaf corrections first.
         while ($pending !== []) {
             $leaves = DB::table('progres_elektrifikasi as progress')->whereIn('progress.id', $pending)
-                ->whereNotExists(function ($query) use ($pending) {
+                ->whereNotExists(function ($query) {
                     $query->selectRaw('1')->from('progres_elektrifikasi as child')
-                        ->whereColumn('child.dikoreksi_dari_id', 'progress.id')->whereIn('child.id', $pending);
+                        ->whereColumn('child.dikoreksi_dari_id', 'progress.id');
                 })->pluck('progress.id')->map(fn ($id) => (int) $id)->all();
             if ($leaves === []) {
                 throw new RuntimeException('Cleanup TiDB berhenti: relasi koreksi pada data uji tidak dapat dihapus aman. IDs: '.implode(',', $pending));
@@ -121,6 +109,7 @@ trait ManagesLiveProgressFixture
             $pending = array_values(array_diff($pending, $leaves));
         }
 
+        $this->removeNewSources();
         foreach ($this->temporaryUserIds as $userId) {
             DB::table('staff_profile_assignments')->where('user_id', $userId)->delete();
         }

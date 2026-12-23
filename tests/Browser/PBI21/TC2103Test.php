@@ -10,7 +10,7 @@ class TC2103Test extends PBI21TestCase
 
     public function test_draf_dapat_memilih_pengajuan_dari_wilayah_yang_sama(): void
     {
-        $submission = $this->submissionForRegion($this->regionA, 'PBI21-UJI-LOKAL');
+        $submission = $this->submissionA;
         $this->browse(function (Browser $browser) use ($submission) {
             $this->openNewProgress($browser)
                 ->waitFor("option[value=\"$submission\"]")->pause($this->stepPauseMs())

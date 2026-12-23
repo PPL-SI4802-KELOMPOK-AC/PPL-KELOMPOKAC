@@ -14,8 +14,6 @@ trait ProgressEnvironment
 {
     private static ?Process $testServer = null;
 
-    private static ?string $testDatabase = null;
-
     private static int $driverPort;
 
     private static array $originalEnvironment = [];
@@ -30,13 +28,7 @@ trait ProgressEnvironment
             throw new RuntimeException('Hentikan Vite dev server, hapus public/hot yang usang, lalu jalankan npm.cmd run build.');
         }
 
-        if (getenv('PBI21_TIDB_INTEGRATION') === '1') {
-            self::prepareTiDBEnvironment($root);
-
-            return;
-        }
-
-        self::prepareSQLiteEnvironment($root);
+        self::prepareTiDBEnvironment($root);
     }
 
     protected function driver(): RemoteWebDriver
@@ -83,12 +75,6 @@ trait ProgressEnvironment
     {
         self::$testServer?->stop();
         self::$testServer = null;
-        if (self::$testDatabase !== null) {
-            foreach ([self::$testDatabase, self::$testDatabase.'-wal', self::$testDatabase.'-shm'] as $file) {
-                if (is_file($file)) unlink($file);
-            }
-            self::$testDatabase = null;
-        }
         foreach (self::$temporaryCacheFiles as $file) {
             if (is_file($file)) unlink($file);
         }
@@ -143,43 +129,15 @@ trait ProgressEnvironment
         }
     }
 
-    private static function prepareSQLiteEnvironment(string $root): void
-    {
-        $directory = $root.'/storage/framework/testing';
-        if (! is_dir($directory) && ! mkdir($directory, 0777, true) && ! is_dir($directory)) {
-            throw new RuntimeException('Folder database uji PBI-21 tidak dapat dibuat.');
-        }
-        $token = bin2hex(random_bytes(8));
-        self::$testDatabase = $directory.'/pbi21-dusk-'.$token.'.sqlite';
-        $file = fopen(self::$testDatabase, 'x');
-        if ($file === false) throw new RuntimeException('Database SQLite uji PBI-21 tidak dapat dibuat.');
-        fclose($file);
-
-        $port = self::freePort();
-        self::$driverPort = self::freePort();
-        $environment = [
-            'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'APP_URL' => 'http://127.0.0.1:'.$port,
-            'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
-            'APP_CONFIG_CACHE' => $directory.'/pbi21-config-'.$token.'.php',
-            'APP_ROUTES_CACHE' => $directory.'/pbi21-routes-'.$token.'.php',
-            'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => self::$testDatabase, 'DB_URL' => '', 'DATABASE_URL' => '',
-            'DB_FOREIGN_KEYS' => 'true', 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'cookie',
-            'SESSION_COOKIE' => 'pbi21_dusk_'.$token, 'SESSION_SECURE_COOKIE' => 'false', 'SESSION_DOMAIN' => 'null',
-            'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array', 'BCRYPT_ROUNDS' => '4',
-            'MAP_SNAPSHOT_CACHE_STORE' => 'array',
-            'MAP_TILE_URL' => 'http://127.0.0.1:'.$port.'/_pbi21-tiles/{z}/{x}/{y}.png',
-            'MAP_ATTRIBUTION' => 'Tile dummy lokal untuk pengujian otomatis PBI-21',
-        ];
-        self::startTestEnvironment($environment, $port, $directory.'/pbi21-chrome-'.$token.'.log', 'SQLite PBI-21');
-    }
-
     private static function prepareTiDBEnvironment(string $root): void
     {
-        $driver = self::environmentValue('DB_CONNECTION');
-        $database = self::environmentValue('DB_DATABASE');
-        $expectedDatabase = self::environmentValue('PBI21_TIDB_EXPECTED_DATABASE');
-        if ($driver !== 'mysql' || $database === false || $expectedDatabase === false || $database !== $expectedDatabase) {
-            throw new RuntimeException('Mode TiDB dibatalkan: pastikan DB_CONNECTION=mysql dan DB_DATABASE sama dengan PBI21_TIDB_EXPECTED_DATABASE.');
+        $settings = \Dotenv\Dotenv::createArrayBacked($root)->safeLoad();
+        $database = self::environmentValue('DB_DUSK_DATABASE');
+        if ($database === false) {
+            $database = $settings['DB_DUSK_DATABASE'] ?? null;
+        }
+        if ($database !== 'terangdesa_uji_tim') {
+            throw new RuntimeException('Dusk dihentikan. DB_DUSK_DATABASE harus terangdesa_uji_tim.');
         }
 
         $directory = $root.'/storage/framework/testing';
@@ -194,7 +152,7 @@ trait ProgressEnvironment
             'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
             'APP_CONFIG_CACHE' => $directory.'/pbi21-tidb-config-'.$token.'.php',
             'APP_ROUTES_CACHE' => $directory.'/pbi21-tidb-routes-'.$token.'.php',
-            'PBI21_TIDB_INTEGRATION' => '1', 'PBI21_TIDB_EXPECTED_DATABASE' => $expectedDatabase,
+            'DB_CONNECTION' => 'mysql', 'DB_DATABASE' => $database, 'DB_URL' => '', 'DATABASE_URL' => '',
             'SESSION_DRIVER' => 'cookie', 'SESSION_COOKIE' => 'pbi21_tidb_dusk_'.$token,
             'SESSION_SECURE_COOKIE' => 'false', 'SESSION_DOMAIN' => 'null',
             'CACHE_STORE' => 'array', 'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array',
@@ -202,8 +160,11 @@ trait ProgressEnvironment
             'MAP_TILE_URL' => 'http://127.0.0.1:'.$port.'/_pbi21-tiles/{z}/{x}/{y}.png',
             'MAP_ATTRIBUTION' => 'Tile dummy lokal untuk pengujian otomatis PBI-21',
         ];
-        foreach (['DB_CONNECTION', 'DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD', 'DB_SOCKET', 'DB_URL', 'DATABASE_URL', 'DB_CHARSET', 'DB_COLLATION', 'DB_CONNECT_TIMEOUT', 'MYSQL_ATTR_SSL_CA'] as $key) {
+        foreach (['DB_HOST', 'DB_PORT', 'DB_USERNAME', 'DB_PASSWORD', 'DB_SOCKET', 'DB_CHARSET', 'DB_COLLATION', 'DB_CONNECT_TIMEOUT', 'MYSQL_ATTR_SSL_CA'] as $key) {
             $value = self::environmentValue($key);
+            if ($value === false) {
+                $value = $settings[$key] ?? false;
+            }
             if ($value !== false) $environment[$key] = $value;
         }
         self::startTestEnvironment($environment, $port, $directory.'/pbi21-chrome-'.$token.'.log', 'TiDB PBI-21');

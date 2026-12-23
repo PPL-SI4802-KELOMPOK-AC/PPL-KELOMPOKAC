@@ -4,16 +4,16 @@ namespace Tests\Browser\PBI21;
 
 use App\Models\StaffAccessProfile;
 use App\Models\User;
-use App\Services\StaffPermissionCatalog;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
-use Tests\Support\StaffAccessFixture;
 
 // This router and its synthetic tiles are used only by the PBI-21 Dusk server.
 if (PHP_SAPI === 'cli-server') {
+    if (getenv('DB_DATABASE') !== 'terangdesa_uji_tim' || getenv('DB_CONNECTION') !== 'mysql') {
+        http_response_code(503);
+        return;
+    }
     $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?? '';
     if (preg_match('~^/_pbi21-tiles/\d+/\d+/\d+\.png$~', $uri)) {
         $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
@@ -29,10 +29,6 @@ if (PHP_SAPI === 'cli-server') {
     return require dirname(__DIR__, 3).'/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php';
 }
 
-/**
- * Fixture khusus PBI-21. Default-nya memakai SQLite sementara; mode TiDB hanya
- * aktif secara eksplisit dan memilih wilayah acak yang belum memiliki progres.
- */
 abstract class PBI21TestCase extends DuskTestCase
 {
     use ManagesLiveProgressFixture;
@@ -40,8 +36,6 @@ abstract class PBI21TestCase extends DuskTestCase
     use ProgressFixture;
 
     use ProgressEnvironment;
-
-    use StaffAccessFixture;
 
     protected const SERVER_ROUTER = __FILE__;
 
@@ -72,44 +66,33 @@ abstract class PBI21TestCase extends DuskTestCase
 
     protected string $regionASearch = '';
 
-    protected bool $liveTiDB = false;
-
     protected function setUp(): void
     {
         parent::setUp();
+        $this->assertSame('mysql', DB::connection()->getDriverName());
+        $this->assertSame('terangdesa_uji_tim', DB::connection()->getDatabaseName());
+        $server = DB::selectOne('SELECT DATABASE() AS db, VERSION() AS version');
+        $this->assertSame('terangdesa_uji_tim', $server->db);
+        $this->assertStringContainsString('TiDB', (string) $server->version);
 
-        $this->liveTiDB = getenv('PBI21_TIDB_INTEGRATION') === '1';
-        if ($this->liveTiDB) {
-            $connection = DB::connection();
-            $this->assertSame('mysql', $connection->getDriverName());
-            $this->assertSame(getenv('PBI21_TIDB_EXPECTED_DATABASE'), $connection->getDatabaseName());
-            $this->assertStringContainsString('TiDB', (string) DB::selectOne('SELECT VERSION() AS version')->version);
-        } else {
-            $this->assertSame('sqlite', DB::connection()->getDriverName());
-            $this->assertSame(self::$testDatabase, DB::connection()->getDatabaseName());
-            $this->fixture = $this->buildPBI21AccessFixture();
-        }
-        $this->runMarker = 'PBI21-AUTO-'.strtoupper(bin2hex(random_bytes(6)));
-        $this->createdProgressIds = [];
-        $this->temporaryUserIds = [];
-        $this->temporaryProfileIds = [];
-
-        if ($this->liveTiDB) {
-            $this->setUpTiDBFixture();
-
-            return;
-        }
-
-        $this->setUpLocalProgressFixture();
+        $this->runMarker = 'PBI21-AUTO-'.substr(class_basename(static::class), 0, 6).'-'.strtoupper(bin2hex(random_bytes(6)));
+        DB::transaction(fn () => $this->setUpTiDBFixture());
     }
 
     protected function tearDown(): void
     {
         try {
-            if ($this->liveTiDB) {
-                $this->cleanUpTiDBFixture();
-            } else {
-                DB::disconnect('sqlite');
+            if (isset($this->fixture)) {
+                if ($this->status()->isSuccess()) {
+                    DB::transaction(function () {
+                        DB::table('users')->whereIn('id', $this->temporaryUserIds)->update(['is_active' => false]);
+                        DB::table('staff_access_profiles')->whereIn('id', $this->temporaryProfileIds)
+                            ->where('id', '!=', $this->pbi21Profile->id)->update(['is_active' => false]);
+                        $this->pbi21Profile->forceFill(['description' => 'PASS '.$this->runMarker, 'is_active' => false])->save();
+                    });
+                } else {
+                    DB::transaction(fn () => $this->cleanUpTiDBFixture());
+                }
             }
         } finally {
             parent::tearDown();
@@ -121,12 +104,10 @@ abstract class PBI21TestCase extends DuskTestCase
         $browser->loginAs($user ?? $this->fixture['staff'])->pause($this->stepPauseMs());
         $browser->visit('/pemerintah/progres-elektrifikasi')->pause($this->stepPauseMs());
         $browser->waitFor('[data-progress-page]')->pause($this->stepPauseMs());
-        if ($this->liveTiDB) {
-            // Wait for the page's initial asynchronous list request before
-            // applying the fixture search, so its response cannot overwrite it.
-            $browser->waitFor('[data-region-list] [data-region-id]', 30);
-            $browser->type('[data-search]', $this->regionASearch)->pause($this->stepPauseMs());
-        }
+        // Wait for the page's initial asynchronous list request before
+        // applying the fixture search, so its response cannot overwrite it.
+        $browser->waitFor('[data-region-list] [data-region-id]', 30);
+        $browser->type('[data-search]', $this->regionASearch)->pause($this->stepPauseMs());
         $browser->waitFor('[data-region-id="'.($regionId ?? $this->regionA).'"]', 30);
     }
 
@@ -165,7 +146,7 @@ abstract class PBI21TestCase extends DuskTestCase
             'pengajuan_id' => null,
             'dicatat_oleh' => $creatorId ?? $this->fixture['staff']->id,
             'tahap_progres' => null,
-            'catatan_progres' => null,
+            'catatan_progres' => $this->testNote(''),
             'tanggal_progres' => null,
             'status' => 'draft',
             'capaian_kk' => null,
@@ -195,10 +176,6 @@ abstract class PBI21TestCase extends DuskTestCase
 
     protected function testNote(string $note): string
     {
-        if (! $this->liveTiDB) {
-            return $note;
-        }
-
         return $note === '' ? '['.$this->runMarker.']' : $note.' ['.$this->runMarker.']';
     }
 
@@ -216,9 +193,6 @@ abstract class PBI21TestCase extends DuskTestCase
 
     protected function trackMarkedProgress(): void
     {
-        if (! $this->liveTiDB) {
-            return;
-        }
         $ids = DB::table('progres_elektrifikasi')->whereIn('wilayah_id', [$this->regionA, $this->regionB])
             ->where('catatan_progres', 'like', '%'.$this->runMarker.'%')->pluck('id');
         foreach ($ids as $id) {
@@ -249,39 +223,22 @@ abstract class PBI21TestCase extends DuskTestCase
         $this->assertSame(403, $delete['status']);
     }
 
-    private function setUpLocalProgressFixture(): void
+    protected function fillProgressDate(Browser $browser): void
     {
-        if (! Schema::hasColumn('pengajuan_plts', 'nomor_tiket')) {
-            Schema::table('pengajuan_plts', fn (Blueprint $table) => $table->string('nomor_tiket')->nullable());
-        }
-
-        Schema::dropIfExists('progres_elektrifikasi');
-        $this->createProgressTable();
-        $this->regionA = (int) $this->fixture['region'];
-        $this->regionB = (int) DB::table('wilayah')->insertGetId([
-            'nama_wilayah' => 'Bojongsoang Uji', 'tingkat_wilayah' => 'desa_kelurahan',
-            'alamat_deskriptif' => 'Bojongsoang, Kabupaten Bandung, Jawa Barat',
-            'latitude' => -6.98, 'longitude' => 107.63,
-        ]);
-
-        // Jangan mewarisi semua izin fixture PBI-24: layout dapat menautkan ke
-        // route fitur lain yang tidak ada pada checkout ini.
-        $this->pbi21Profile = new StaffAccessProfile;
-        $this->pbi21Profile->forceFill([
-            'name' => 'Profil Uji PBI21', 'name_key' => StaffPermissionCatalog::key('Profil Uji PBI21'),
-            'description' => 'Izin minimum untuk automated test PBI-21', 'is_active' => true,
-            'ever_assigned' => true, 'version' => 1,
-        ])->save();
-        foreach (['wilayah.view', 'progres.view', 'progres.create', 'progres.update', 'progres.delete', 'progres.finalize', 'progres.correct'] as $code) {
-            DB::table('staff_profile_permissions')->insert(['profile_id' => $this->pbi21Profile->id, 'permission_code' => $code]);
-        }
-        $this->assignPbi21Profile($this->fixture['staff']);
+        // Native date inputs interpret keystrokes according to the browser locale.
+        $browser->waitFor('#progress-date')->script(<<<'JS'
+            const field = document.querySelector('#progress-date');
+            field.value = '2026-12-02';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            field.dispatchEvent(new Event('change', { bubbles: true }));
+            JS);
+        $browser->assertInputValue('tanggal_progres', '2026-12-02')->pause($this->stepPauseMs());
     }
 
     protected function fillSurvey(Browser $browser, string $note): Browser
     {
         $browser->select('tahap', 'Survei')->pause($this->stepPauseMs());
-        $browser->typeSlowly('tanggal_progres', '2026-12-02', 120)->pause($this->stepPauseMs());
+        $this->fillProgressDate($browser);
         $browser->typeSlowly('capaian_kk', '0', 120)->pause($this->stepPauseMs());
         return $browser->typeSlowly('keterangan', $this->testNote($note), 80)->pause($this->stepPauseMs());
     }

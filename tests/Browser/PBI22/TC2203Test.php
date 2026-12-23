@@ -26,6 +26,8 @@ class TC2203Test extends PBI22TestCase
 
         return (int) DB::table('pengajuan_plts as p')->joinSub($first, 'first_submission', 'first_submission.pengajuan_id', '=', 'p.id')
             ->join('wilayah as w', 'w.id', '=', 'p.wilayah_id')
+            ->whereIn(DB::raw("REPLACE(SUBSTRING(w.kode_referensi, 1, 5), '.', '')"),
+                array_map('strval', array_keys(app(\App\Services\Pengajuan\LocationCatalog::class)->districts())))
             ->where('first_submission.submitted_at', '>=', $filters['periode_awal'].' 00:00:00')
             ->where('first_submission.submitted_at', '<', date('Y-m-d 00:00:00', strtotime($filters['periode_akhir'].' +1 day')))
             ->where(fn ($query) => $query->whereNull('p.status_terkini')->orWhere('p.status_terkini', '!=', 'draft'))

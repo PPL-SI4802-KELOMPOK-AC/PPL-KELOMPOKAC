@@ -11,7 +11,7 @@ class TC2104Test extends PBI21TestCase
 
     public function test_menolak_pengajuan_dari_wilayah_berbeda(): void
     {
-        $submission = $this->submissionForRegion($this->regionB, 'PBI21-UJI-BEDA');
+        $submission = $this->submissionB;
         $this->browse(function (Browser $browser) use ($submission) {
             $this->signInAndOpen($browser);
             $result = $this->api($browser, 'POST', '/pemerintah/progres-elektrifikasi', $this->payload(['pengajuan_id' => $submission]));

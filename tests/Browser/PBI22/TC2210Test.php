@@ -12,7 +12,7 @@ class TC2210Test extends PBI22TestCase
         $draft = $this->seedDraft();
         $before = DB::table('laporan_elektrifikasi')->where('id', $draft->id)->first();
         $this->browse(function (Browser $browser) use ($draft) {
-            $this->signIn($browser, $this->otherGovernment, '/');
+            $this->signIn($browser, $this->createOfficer(), '/');
             foreach ([
                 ['GET', '/pemerintah/laporan/'.$draft->id],
                 ['GET', '/pemerintah/laporan/'.$draft->id.'/edit'],

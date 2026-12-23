@@ -6,10 +6,14 @@ use App\Models\LaporanElektrifikasi;
 use App\Services\Pengajuan\LocationCatalog;
 use Illuminate\Support\Facades\DB;
 use Laravel\Dusk\Browser;
-use RuntimeException;
+use Tests\Browser\PBI21\CatalogRegionFixture;
 
 trait ManagesReportFixture
 {
+    use CatalogRegionFixture;
+
+    private ?string $defaultDistrict = null;
+
     protected function seedDraft(array $overrides = []): LaporanElektrifikasi
     {
         $draft = new LaporanElektrifikasi($this->validFilters($overrides));
@@ -29,28 +33,35 @@ trait ManagesReportFixture
         }
     }
 
-    /**
-     * Pick an existing reportable village; fixtures never create or edit a region.
-     *
-     * @return array{id:int,code:string,district:string}
-     */
-    protected function fixtureRegion(): array
+    /** @return array{id:int,code:string,district:string} */
+    protected function fixtureRegion(?string $excludeDistrict = null, bool $forWrite = true): array
     {
-        $districts = array_keys(app(LocationCatalog::class)->districts());
-        shuffle($districts);
+        $catalog = app(LocationCatalog::class);
+        // Reports may read PBI-21 results, but new source rows belong to PBI-22 only.
+        $regions = DB::table('wilayah')->where('kode_referensi', 'like', '32.%')
+            ->where(function ($query) use ($forWrite) {
+                $query->where('sumber_data', 'like', 'PBI22-TEST-TC%');
+                if (! $forWrite) {
+                    $query->orWhere('sumber_data', 'like', 'PBI21-AUTO-TC%');
+                }
+            })->inRandomOrder()->get(['id', 'kode_referensi']);
 
-        foreach ($districts as $district) {
-            $codes = array_column(app(LocationCatalog::class)->villages((string) $district), 'code');
-            if ($codes === []) continue;
-
-            $region = DB::table('wilayah')->whereIn('kode_referensi', $codes)->inRandomOrder()
-                ->first(['id', 'kode_referensi']);
-            if ($region) {
-                return ['id' => (int) $region->id, 'code' => (string) $region->kode_referensi, 'district' => (string) $district];
+        // Grow a small pool for source writes so later runs can vary the village.
+        if ($forWrite && $regions->count() < 3) {
+            $regions = collect();
+        }
+        foreach ($regions as $region) {
+            $code = $region->kode_referensi;
+            $district = substr(str_replace('.', '', $code), 0, 4);
+            if ($district === $excludeDistrict) continue;
+            if (in_array($code, array_column($catalog->villages($district), 'code'), true)) {
+                return ['id' => (int) $region->id, 'code' => $code, 'district' => $district];
             }
         }
 
-        throw new RuntimeException('Tidak ditemukan wilayah yang cocok dengan cakupan laporan untuk fixture PBI-22.');
+        $region = $this->createCatalogRegion($excludeDistrict);
+
+        return ['id' => (int) $region->id, 'code' => $region->kode_referensi, 'district' => $region->district];
     }
 
     /** Create a draft progress source row for TC-22-04. */
@@ -99,7 +110,7 @@ trait ManagesReportFixture
     protected function seedMultiHistorySubmissionFixture(?array $region = null): int
     {
         $region ??= $this->fixtureRegion();
-        $ticket = $this->runMarker.'-HIST';
+        $ticket = $this->runMarker;
 
         return DB::transaction(function () use ($region, $ticket) {
             $submissionId = DB::table('pengajuan_plts')->insertGetId([

@@ -13,7 +13,7 @@ class TC2105Test extends PBI21TestCase
             $this->openProgressEditor($browser, 'edit', $id)
                 ->select('tahap', 'Pemasangan')->pause($this->stepPauseMs())
                 ->typeSlowly('capaian_kk', '5', 120)->pause($this->stepPauseMs())
-                ->typeSlowly('keterangan', 'Draf diperbarui', 100)->pause($this->stepPauseMs())
+                ->typeSlowly('keterangan', $this->testNote('Draf diperbarui'), 100)->pause($this->stepPauseMs())
                 ->click('[data-save-draft]')
                 ->waitForTextIn('[data-toast]', 'Draf progres diperbarui.', 30)
                 ->waitForTextIn('.progress-timeline', 'Draf diperbarui', 30);

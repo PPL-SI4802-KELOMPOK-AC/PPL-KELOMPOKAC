@@ -9,7 +9,7 @@ class TC2115Test extends PBI21TestCase
 {
     public function test_koreksi_tanpa_alasan_ditolak(): void
     {
-        $original = $this->finalRecord(['catatan_progres' => 'Catatan final lama']);
+        $original = $this->finalRecord(['catatan_progres' => $this->testNote('Catatan final lama')]);
         $this->browse(function (Browser $browser) use ($original) {
             $this->signInAndOpen($browser);
             $result = $this->api($browser, 'POST', '/pemerintah/progres-elektrifikasi/'.$original.'/koreksi', $this->payload(['alasan_koreksi' => '']));
