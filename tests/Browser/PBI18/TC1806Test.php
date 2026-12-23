@@ -15,7 +15,7 @@ final class TC1806Test extends PBI18TestCase
         event($event);
         $this->browse(function (Browser $browser) {
             $this->inbox($browser)->assertSeeIn('@jumlah-belum-dibaca', '1 belum dibaca')
-                ->assertSeeLink('PLTS-UJI-1 · Diverifikasi')
+                ->assertSeeLink($this->ticketNumber().' · Diverifikasi')
                 ->assertScript('document.querySelectorAll(\'[dusk="entri-notifikasi"]\').length', 1);
         });
         $this->assertSame(1, DB::table('notifikasi')->where('riwayat_status_id', $event->historyId)->count());

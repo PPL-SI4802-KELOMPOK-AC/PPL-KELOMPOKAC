@@ -1,198 +1,178 @@
 # SCRUM-23 · PBI-18 · Notifikasi status pengajuan
 
-Daftar ini mengikuti 12 ID dan judul pada bagian 7 PDF ekspor Jira SCRUM-23. Jalankan setiap perintah dari root Laravel. Setiap kelas Dusk di `tests/Browser/PBI18` menyiapkan akun dan datanya sendiri di SQLite sementara. TC-18-01, TC-18-08, dan TC-18-09 memakai halaman PBI-15 dengan hasil verifikasi fixture. Kasus lain memakai kejadian atau kondisi uji yang disebutkan masing-masing.
+Daftar ini mengikuti 12 ID dan judul dari Jira SCRUM-23. Jalankan perintah dari folder proyek. Setiap tes dalam daftar membuat akun dan data sendiri di `terangdesa_uji_tim`. Hasilnya tetap tersedia di TiDB. TC-18-01, TC-18-08, dan TC-18-09 juga membuka halaman **Tindak lanjut pengajuan** untuk mencoba perubahan status.
 
 Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aksi berikutnya menunggu 3 detik, dan layar terakhir terlihat selama 5 detik. Cara mengatur durasi tersedia di [panduan demo Dusk](test-cases-pbi15.md#menjalankan-tes-untuk-demo).
 
+## Setup TiDB untuk PBI-18
+
+Contoh integrasi [FollowUpNotificationDuskTest](../tests/Integration/Tidb/FollowUpNotificationDuskTest.php) memakai [setup bersama PBI-15 dan PBI-18](test-cases-pbi15.md#memakai-setup-tidb-pada-skenario-lain). Contoh ini membuat pengajuan baru, menerapkan perubahan, membuka notifikasi sebagai warga, dan menyimpan hasilnya di TiDB. Contoh integrasi berada di luar daftar 12 skenario Jira berikut.
+
+```powershell
+php artisan dusk --filter=test_tindak_lanjut_dan_notifikasi_tersimpan_di_tidb tests/Integration/Tidb/FollowUpNotificationDuskTest.php
+```
+
 ## TC-18-01 · Buat notifikasi dari perubahan status sah
 
-**Tujuan** — Warga menerima notifikasi setelah PBI-15 menyimpan perubahan.
+**Sebelum mulai** — Warga punya pengajuan **Diajukan** dengan hasil akhir **Layak**. Kotak masuknya kosong.
 
-**Akun dan data awal** — Warga A memiliki PLTS-UJI-1 berstatus Diajukan. Petugas Pemerintah aktif ditugaskan dan berizin tindak lanjut. Hasil final fixture mendukung kelanjutan. Kotak masuk A kosong.
+1. Sebagai petugas, buka **Tindak lanjut pengajuan**.
+2. Pilih **Diverifikasi**, klik **Simpan draf**, lalu **Terapkan perubahan** dan konfirmasi.
+3. Masuk sebagai warga, buka **Riwayat**, lalu klik **Kotak Masuk**.
 
-1. Sebagai petugas, buka **Tindak lanjut pengajuan** untuk PLTS-UJI-1.
-2. Periksa tujuan **Diverifikasi**, klik **Simpan draf**, lalu **Terapkan perubahan**, konfirmasi dan tunggu pesan berhasil.
-3. Masuk sebagai A, buka **Riwayat**, lalu klik **Kotak Masuk**.
-
-**Hasil yang diharapkan** — Status pengajuan Diverifikasi. Tepat satu entri riwayat dan satu notifikasi belum dibaca untuk A. Daftar menampilkan **PLTS-UJI-1 · Diverifikasi**.
+**Yang harus terlihat** — Pengajuan menjadi **Diverifikasi**. Ada satu riwayat dan satu notifikasi **Belum dibaca** dengan nomor pengajuan dan status yang benar.
 
 `php artisan dusk --filter=test_tc_18_01_valid_change_creates_notification`
 
 ## TC-18-02 · Lihat daftar, detail, dan tautan pengajuan
 
-**Tujuan** — Memastikan urutan terbaru dan tautan ke pengajuan yang tepat.
+**Sebelum mulai** — Warga punya dua notifikasi, **PLTS-UJI-1 · Diverifikasi** pukul 09.00 dan **PLTS-UJI-2 · Ditolak** pukul 10.00.
 
-**Akun dan data awal** — Warga A memiliki dua tiket. Tes mencatat PLTS-UJI-1 menjadi Diverifikasi pukul 09.00 dan PLTS-UJI-2 menjadi Ditolak pukul 10.00, lalu memproses kedua kejadian.
+1. Buka **Kotak Masuk** dan cek notifikasi pukul 10.00 ada di atas.
+2. Buka **PLTS-UJI-2 · Ditolak** dan cek waktunya.
+3. Klik **Lihat Pengajuan**.
 
-1. Buka **Kotak Masuk** sebagai A.
-2. Periksa **PLTS-UJI-2 · Ditolak** berada di atas **PLTS-UJI-1 · Diverifikasi**.
-3. Klik **PLTS-UJI-2 · Ditolak**, lalu periksa waktu dan status di **Detail Notifikasi**.
-4. Klik **Lihat Pengajuan**.
-
-**Hasil yang diharapkan** — Detail menunjukkan status Ditolak dan perubahan tanggal 01/12/2026 pukul 10.00. Tautan membuka detail PLTS-UJI-2.
+**Yang harus terlihat** — Detail notifikasi menampilkan **Ditolak** dan waktu 10.00. Tautannya membuka **PLTS-UJI-2**.
 
 `php artisan dusk --filter=test_tc_18_02_lists_newest_and_links_correct_submission`
 
 ## TC-18-03 · Tandai sudah dibaca
 
-**Tujuan** — Memastikan waktu baca dan penghitung konsisten.
+**Sebelum mulai** — Warga punya dua notifikasi yang belum dibaca.
 
-**Akun dan data awal** — Warga A memiliki dua notifikasi Diverifikasi yang belum dibaca.
+1. Buka **Kotak Masuk** dan cek tulisan **2 belum dibaca**.
+2. Buka notifikasi pertama lalu klik **Tandai Dibaca**. Muat ulang halaman.
+3. Kembali ke kotak masuk dan periksa notifikasi kedua. Tes server terpisah mengulang aksi baca pada notifikasi pertama.
 
-1. Buka **Kotak Masuk** dan periksa angka **2 belum dibaca**.
-2. Klik **PLTS-UJI-1 · Diverifikasi** lalu **Tandai Dibaca**.
-3. Muat ulang detail. Klik **Kembali ke Kotak Masuk**, lalu buka **PLTS-UJI-2 · Diverifikasi**.
-4. Feature test mengirim ulang aksi baca pada notifikasi pertama setelah waktu uji maju satu menit.
-
-**Hasil yang diharapkan** — Notifikasi pertama tetap **Sudah dibaca**, penghitung **1 belum dibaca**, dan notifikasi kedua masih belum dibaca. Aksi ulang mempertahankan waktu baca awal.
+**Yang harus terlihat** — Notifikasi pertama tetap **Sudah dibaca**. Notifikasi kedua masih **Belum dibaca** dan penghitung menjadi 1. Mengulang klik tidak mengubah waktu baca pertama.
 
 `php artisan dusk --filter=test_tc_18_03_read_persists_and_updates_count`
 
 ## TC-18-04 · Hapus notifikasi dengan konfirmasi
 
-**Tujuan** — Memastikan konfirmasi diperlukan dan riwayat pengajuan tetap tersedia.
+**Sebelum mulai** — Warga punya satu notifikasi belum dibaca untuk pengajuan **Diverifikasi**.
 
-**Akun dan data awal** — Warga A punya satu notifikasi belum dibaca untuk PLTS-UJI-1 berstatus Diverifikasi.
+1. Buka notifikasi, klik **Hapus**, lalu batalkan. Kembali ke kotak masuk dan cek notifikasi masih ada.
+2. Buka lagi, klik **Hapus**, lalu konfirmasi.
+3. Coba buka tautan notifikasi lama, lalu cek pengajuan dari **Riwayat pengajuan**.
 
-1. Buka **Kotak Masuk**, pilih **PLTS-UJI-1 · Diverifikasi**, klik **Hapus**, lalu batalkan dialog **Hapus notifikasi ini?**.
-2. Klik **Kembali ke Kotak Masuk** dan periksa notifikasi masih tampil.
-3. Buka notifikasi yang sama, klik **Hapus**, lalu konfirmasi.
-4. Periksa kotak masuk, buka URL detail notifikasi lama, lalu buka detail pengajuan melalui riwayat.
-
-**Hasil yang diharapkan** — Kotak masuk kosong, penghitung nol, tautan lama mendapat 404, dan status Diverifikasi bersama entri riwayat masih tersimpan.
+**Yang harus terlihat** — Kotak masuk kosong dan penghitung nol. Tautan lama ditolak. Status dan riwayat pengajuan masih ada.
 
 `php artisan dusk --filter=test_tc_18_04_cancel_and_confirm_delete`
 
 ## TC-18-05 · Cegah akses ke notifikasi pengguna lain
 
-**Tujuan** — Warga B tidak dapat melihat atau mengubah notifikasi milik A.
+**Sebelum mulai** — Warga A punya satu notifikasi belum dibaca. Warga B memakai akun lain.
 
-**Akun dan data awal** — Akun A memiliki satu notifikasi belum dibaca. Akun B tidak memiliki notifikasi. Feature test juga menyiapkan tiket terpisah milik B.
+1. Masuk sebagai B, buka **Kotak Masuk**, lalu coba buka tautan notifikasi milik A.
+2. Tes server terpisah juga mencoba **Tandai Dibaca** dan **Hapus** sebagai B.
+3. Masuk kembali sebagai A dan buka notifikasinya.
 
-1. Masuk sebagai B dan buka **Kotak Masuk**, lalu coba buka URL detail notifikasi A.
-2. Feature test mengirim langsung aksi **Tandai Dibaca** dan **Hapus** dari sesi B.
-3. Masuk kembali sebagai A dan buka **PLTS-UJI-1 · Diverifikasi**.
-
-**Hasil yang diharapkan** — Kotak masuk B kosong. Ketiga akses langsung mendapat 404 tanpa menampilkan data. A masih melihat notifikasi sebagai **Belum dibaca**.
+**Yang harus terlihat** — B tidak melihat notifikasi A dan semua percobaan akses ditolak. A masih melihat notifikasi **Belum dibaca**.
 
 `php artisan dusk --filter=test_tc_18_05_other_resident_cannot_view_notification`
 
 ## TC-18-06 · Deduplikasi saat kejadian diproses ulang
 
-**Tujuan** — Memastikan satu ID riwayat menghasilkan satu notifikasi.
+**Sebelum mulai** — Pengajuan warga sudah berubah menjadi **Diverifikasi** dan riwayatnya tersimpan. Notifikasi belum dibuat.
 
-**Akun dan data awal** — Warga A memiliki satu perubahan committed menjadi Diverifikasi. Belum ada notifikasi.
+1. Tes meminta aplikasi membuat notifikasi dari riwayat itu dua kali.
+2. Masuk sebagai warga dan buka **Kotak Masuk**.
 
-1. Tes memproses event untuk ID riwayat tersebut dua kali.
-2. Masuk sebagai A dan buka **Kotak Masuk**.
-
-**Hasil yang diharapkan** — Tepat satu **PLTS-UJI-1 · Diverifikasi**, satu baris di tabel notifikasi untuk ID riwayat itu, dan **1 belum dibaca**.
+**Yang harus terlihat** — Hanya ada satu notifikasi **Diverifikasi** untuk riwayat itu. Angka belum dibaca bertambah satu.
 
 `php artisan dusk --filter=test_tc_18_06_replayed_event_creates_one_notification`
 
 ## TC-18-07 · Kejadian ulang setelah notifikasi dihapus
 
-**Tujuan** — Notifikasi yang dihapus tetap tersembunyi setelah pemrosesan ulang.
+**Sebelum mulai** — Warga punya satu notifikasi **Diverifikasi**.
 
-**Akun dan data awal** — Warga A punya satu notifikasi dari satu riwayat committed.
+1. Buka notifikasi, klik **Hapus**, lalu konfirmasi.
+2. Tes mencoba membuat ulang notifikasi dari riwayat yang sama. Muat ulang **Kotak Masuk**.
 
-1. Buka **Kotak Masuk** dan **PLTS-UJI-1 · Diverifikasi**.
-2. Klik **Hapus** lalu konfirmasi. Periksa kotak masuk kosong.
-3. Tes menjalankan `php artisan notifikasi-status:retry <ID riwayat>` untuk ID yang sama melalui Artisan. Muat ulang kotak masuk.
-
-**Hasil yang diharapkan** — Daftar kosong, penghitung nol, dan tabel memiliki satu entri yang masih bertanda dihapus.
+**Yang harus terlihat** — Notifikasi yang sudah dihapus tidak muncul lagi. Angka belum dibaca tetap nol. Di database, notifikasi lama tetap bertanda dihapus.
 
 `php artisan dusk --filter=test_tc_18_07_replay_after_delete_keeps_notification_hidden`
 
 ## TC-18-08 · Tidak membuat notifikasi jika status gagal berubah
 
-**Tujuan** — Memastikan tindakan yang tidak tersimpan tidak menghasilkan notifikasi.
+**Sebelum mulai** — Pengajuan **Diperiksa** punya hasil akhir **Tidak layak**. Kotak masuk warga kosong.
 
-**Akun dan data awal** — PLTS-UJI-1 berstatus Diperiksa, hasil final fixture mendukung penolakan, petugas aktif berizin dan ditugaskan. Warga A belum punya notifikasi.
+1. Sebagai petugas, biarkan alasan penolakan kosong. Klik **Simpan draf**, lalu **Terapkan perubahan** dan konfirmasi.
+2. Periksa pesan bahwa alasan harus diisi. Masuk sebagai warga dan buka **Kotak Masuk**.
+3. Tes server terpisah juga mencoba perubahan yang dibatalkan saat penyimpanan.
 
-1. Sebagai petugas buka **Tindak lanjut pengajuan**, kosongkan alasan, klik **Simpan draf**, lalu **Terapkan perubahan** dan konfirmasi.
-2. Periksa pesan **Isi alasan penolakan sebelum menerapkan draf.**
-3. Masuk sebagai A dan buka **Kotak Masuk**.
-4. Feature test terpisah menjadwalkan event dalam transaksi yang kemudian sengaja dibatalkan.
-
-**Hasil yang diharapkan** — Pengajuan Dusk tetap Diperiksa tanpa riwayat baru. Dalam kedua tes jumlah notifikasi tetap nol. Feature test juga memeriksa status dan riwayat ikut kembali ke kondisi awal.
+**Yang harus terlihat** — Status tetap **Diperiksa** dan riwayat tidak bertambah. Kotak masuk tetap kosong.
 
 `php artisan dusk --filter=test_tc_18_08_denied_transition_creates_no_notification`
 
-## TC-18-09 · Dua perubahan berbeda untuk tiket yang sama
+## TC-18-09 · Dua perubahan berbeda untuk pengajuan yang sama
 
-**Tujuan** — Memastikan dua ID riwayat berbeda menghasilkan dua notifikasi tersendiri.
+**Sebelum mulai** — Warga punya satu pengajuan **Diajukan** dengan hasil akhir **Layak**.
 
-**Akun dan data awal** — Warga A punya PLTS-UJI-1 berstatus Diajukan dengan hasil final fixture yang mendukung kelanjutan. Petugas aktif berizin dan ditugaskan.
+1. Sebagai petugas, simpan dan terapkan draf sampai pengajuan **Diverifikasi**.
+2. Ulangi hingga pengajuan menjadi **Diproses**.
+3. Masuk sebagai warga dan buka **Kotak Masuk**. Buka notifikasi perubahan pertama.
 
-1. Buka **Tindak lanjut pengajuan**. Untuk tujuan **Diverifikasi** lalu **Diproses**, masing-masing klik **Simpan draf**, **Terapkan perubahan** dan konfirmasi.
-2. Masuk sebagai A dan buka **Kotak Masuk**.
-3. Buka **PLTS-UJI-1 · Diverifikasi** dan periksa status yang ditampilkan.
-
-**Hasil yang diharapkan** — **PLTS-UJI-1 · Diproses** berada di atas **PLTS-UJI-1 · Diverifikasi**. Penghitung dua. Detail notifikasi lama masih menampilkan Diverifikasi.
+**Yang harus terlihat** — Ada dua notifikasi untuk pengajuan yang sama. **Diproses** muncul paling atas. Detail yang lebih lama masih menunjukkan **Diverifikasi**.
 
 `php artisan dusk --filter=test_tc_18_09_two_changes_for_one_submission_stay_distinct`
 
 ## TC-18-10 · Kosong dan autentikasi
 
-**Tujuan** — Warga baru melihat keadaan kosong dan pengunjung anonim dialihkan ke login.
+**Sebelum mulai** — Warga belum punya notifikasi.
 
-**Akun dan data awal** — Warga A belum memiliki notifikasi.
+1. Masuk dan buka **Kotak Masuk**.
+2. Klik **Keluar**, lalu buka `/notifikasi` dari bilah alamat.
+3. Masuk lagi dan buka **Kotak Masuk**.
 
-1. Masuk sebagai A dan buka **Kotak Masuk**.
-2. Klik **Keluar** lalu buka `/notifikasi` secara langsung.
-3. Masuk kembali sebagai A dan muat ulang kotak masuk.
-
-**Hasil yang diharapkan** — A melihat **Kotak masuk kosong.** dan **0 belum dibaca**. Pengunjung anonim diarahkan ke `/login`.
+**Yang harus terlihat** — Warga melihat **Kotak masuk kosong** dan **0 belum dibaca**. Saat belum masuk, alamat kotak masuk mengarah ke halaman login.
 
 `php artisan dusk --filter=test_tc_18_10_empty_inbox_requires_login`
 
 ## TC-18-11 · Pulih setelah pemrosesan sementara gagal
 
-**Tujuan** — Membuktikan retry memulihkan notifikasi tanpa mengubah status pengajuan atau membuat duplikat.
+**Sebelum mulai** — Status pengajuan sudah **Diverifikasi** dan riwayatnya sudah tersimpan.
 
-**Akun dan data awal** — Warga A memiliki tiket yang sudah committed menjadi Diverifikasi. Trigger SQLite uji menolak insert notifikasi pertama.
+1. Tes sengaja membuat penyimpanan notifikasi pertama gagal. Periksa status dan riwayat tetap ada.
+2. Tes melepas pengaturan yang membuat penyimpanan gagal, lalu menjalankan `php artisan notifikasi-status:retry <ID riwayat>` dua kali.
+3. Masuk sebagai warga dan buka **Kotak Masuk**.
 
-1. Tes memproses event dan memeriksa bahwa status dan riwayat sudah tersimpan. Feature test juga memastikan log merekam ID riwayat.
-2. Tes melepas trigger uji, lalu menjalankan `php artisan notifikasi-status:retry <ID riwayat>` dua kali melalui Artisan.
-3. Masuk sebagai A dan buka **Kotak Masuk**.
-
-**Hasil yang diharapkan** — Tepat satu notifikasi muncul dengan **1 belum dibaca**.
+**Yang harus terlihat** — Satu notifikasi berhasil dibuat dan tampil sebagai **Belum dibaca**. Percobaan ulang kedua tidak membuat notifikasi tambahan.
 
 `php artisan dusk --filter=test_tc_18_11_retry_recovers_notification_after_failure`
 
 ## TC-18-12 · Jaga privasi isi dan tujuan tautan
 
-**Tujuan** — Menjaga catatan internal dan memastikan pengajuan tetap terlindungi.
+**Sebelum mulai** — Warga A punya pengajuan dan notifikasi. Riwayat tiketnya berisi catatan khusus petugas.
 
-**Akun dan data awal** — A punya PLTS-UJI-1 dengan satu riwayat berisi catatan internal fixture. B adalah warga lain.
+1. Sebagai A, buka **Kotak Masuk** dan detail notifikasi. Cek catatan petugas tidak terlihat.
+2. Klik **Lihat Pengajuan** dan cek nomor tiketnya.
+3. Masuk sebagai warga B dan coba buka alamat pengajuan milik A.
 
-1. Masuk sebagai A, buka **Kotak Masuk** lalu **PLTS-UJI-1 · Diverifikasi**.
-2. Periksa catatan internal tidak tampil, lalu klik **Lihat Pengajuan**.
-3. Masuk sebagai B dan coba buka URL pengajuan yang sama.
-
-**Hasil yang diharapkan** — Catatan internal tidak tampil di daftar, detail notifikasi, maupun detail pengajuan yang dibuka dari tautan. URL menuju PLTS-UJI-1 dan B mendapat 404.
+**Yang harus terlihat** — Tautan membuka pengajuan yang benar untuk A. Catatan petugas tidak tampil pada notifikasi atau detail pengajuan. B ditolak.
 
 `php artisan dusk --filter=test_tc_18_12_private_notes_stay_hidden_and_link_is_protected`
 
 ## Hasil pengujian aktual
 
-Ke-12 filter di atas lulus saat dijalankan satu per satu dengan Chrome terlihat dan SQLite sementara.
+Semua filter di panduan ini lulus satu per satu dengan jendela Chrome terlihat dan hasil disimpan di `terangdesa_uji_tim`. Jeda dipersingkat khusus saat verifikasi. Tabel berikut mencatat percobaan yang lulus.
 
-| ID | Hasil | Jumlah pemeriksaan |
-|---|---|---:|
-| TC-18-01 | Lulus | 9 |
-| TC-18-02 | Lulus | 10 |
-| TC-18-03 | Lulus | 7 |
-| TC-18-04 | Lulus | 12 |
-| TC-18-05 | Lulus | 7 |
-| TC-18-06 | Lulus | 7 |
-| TC-18-07 | Lulus | 7 |
-| TC-18-08 | Lulus | 10 |
-| TC-18-09 | Lulus | 10 |
-| TC-18-10 | Lulus | 8 |
-| TC-18-11 | Lulus | 11 |
-| TC-18-12 | Lulus | 9 |
+| ID | Hasil | Pemeriksaan | Bukti di TiDB |
+|---|---|---:|---|
+| TC-18-01 | Lulus | 8 | Pengajuan 150014 |
+| TC-18-02 | Lulus | 9 | Pengajuan 150015, 150016 |
+| TC-18-03 | Lulus | 9 | Pengajuan 150040, 150041 |
+| TC-18-04 | Lulus | 12 | Pengajuan 150019 |
+| TC-18-05 | Lulus | 9 | Pengajuan 150020, 150021 |
+| TC-18-06 | Lulus | 6 | Pengajuan 150022 |
+| TC-18-07 | Lulus | 6 | Pengajuan 150023 |
+| TC-18-08 | Lulus | 9 | Pengajuan 150024 |
+| TC-18-09 | Lulus | 9 | Pengajuan 150025 |
+| TC-18-10 | Lulus | 7 | Akun warga 1451457 tanpa notifikasi |
+| TC-18-11 | Lulus | 11 | Pengajuan 150026 |
+| TC-18-12 | Lulus | 8 | Pengajuan 150027 |
+
 
 ## Feature test tambahan
 
@@ -205,7 +185,7 @@ Tes mencakup pengulangan aksi baca, akses langsung GET/PATCH/DELETE oleh warga l
 ## Demo sprint review
 
 1. Di lingkungan uji, siapkan warga A dan pengajuan dengan hasil verifikasi final. Sebagai petugas yang ditugaskan, pilih **Diverifikasi · Konfirmasi verifikasi** di **Tindak lanjut pengajuan**. Klik **Simpan draf**, **Terapkan perubahan** dan konfirmasi.
-2. Masuk sebagai A, pilih **Kotak Masuk**, dan tunjukkan tiket, status baru, waktu, serta penghitung belum dibaca.
+2. Masuk sebagai A, pilih **Kotak Masuk**, dan tunjukkan pengajuan, status baru, waktu, serta penghitung belum dibaca.
 3. Buka notifikasi, klik **Lihat Pengajuan**, lalu kembali dan klik **Tandai Dibaca**. Muat ulang dan tunjukkan status baca bertahan.
 4. Klik **Hapus**, batalkan sekali, lalu konfirmasi percobaan kedua. Tunjukkan kotak masuk berubah dan pengajuan tetap ada di **Riwayat**.
 
@@ -213,4 +193,4 @@ Tes mencakup pengulangan aksi baca, akses langsung GET/PATCH/DELETE oleh warga l
 
 TiDB sudah memiliki tabel `notifikasi` dengan `user_id`, `pengajuan_id`, `jenis`, `pesan`, dan `dibaca_pada`. Migration menambah `riwayat_status_id` yang boleh `NULL`, penanda `dihapus_pada`, dan indeks unik pada `riwayat_status_id`. Dengan demikian setiap ID riwayat hanya bisa dipakai sekali. Entri lama dengan nilai `NULL` tetap tampil dan detailnya memakai pesan asli. Skema lama tidak mencatat waktu kejadian sehingga tampilan tidak mengisi waktu buatan untuk entri tersebut.
 
-Listener berjalan setelah commit PBI-15. Saat penyimpanan notifikasi gagal sementara, log mencatat ID riwayat. Setelah penyebabnya pulih, jalankan `php artisan notifikasi-status:retry <ID riwayat>`. Pemrosesan ulang aman untuk entri yang sudah dibaca atau dihapus. Migration dan alur lengkap di TiDB masih perlu diuji bersama hasil final PBI-14.
+Listener berjalan setelah commit PBI-15. Saat penyimpanan notifikasi gagal sementara, log mencatat ID riwayat. Setelah penyebabnya pulih, jalankan `php artisan notifikasi-status:retry <ID riwayat>`. Pemrosesan ulang aman untuk entri yang sudah dibaca atau dihapus. Dusk memakai hasil verifikasi final dari data uji. Database uji sudah memiliki kolom dan indeks notifikasi.

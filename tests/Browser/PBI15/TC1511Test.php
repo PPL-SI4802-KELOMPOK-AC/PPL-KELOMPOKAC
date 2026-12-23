@@ -11,14 +11,12 @@ final class TC1511Test extends PBI15TestCase
     public function test_tc_15_11_tolak_akses_langsung_tanpa_izin(): void
     {
         $id = $this->submission(self::CONTINUE);
-        $withoutPermission = $this->fixture['staff']->replicate();
-        $withoutPermission->email = 'tanpa-izin@pbi15.example.test';
-        $withoutPermission->save();
+        $withoutPermission = $this->createAccount('Petugas Tanpa Izin', 'pemerintah');
 
         $this->browse(function (Browser $browser) use ($id, $withoutPermission) {
             $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
                 ->press('Simpan draf')->waitFor('@ringkasan-draf')->assertPresent('@terapkan-draf');
-            $draft = (array) DB::table('tindak_lanjut_pengajuan')->sole();
+            $draft = (array) $this->runRows('tindak_lanjut_pengajuan')->sole();
             $url = '/draf/'.$draft['id'].'/terapkan';
             $browser->loginAs($withoutPermission)->visit(self::PAGE.$id)
                 ->assertSee('403')->assertMissing('@ringkasan-draf')
@@ -39,6 +37,6 @@ final class TC1511Test extends PBI15TestCase
             $this->assertDatabaseHas('tindak_lanjut_pengajuan', $draft);
         });
 
-        $this->assertDatabaseCount('notifikasi', 0);
+        $this->assertSame(0, $this->runRows('notifikasi')->count());
     }
 }

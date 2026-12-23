@@ -2,9 +2,11 @@
 
 namespace Tests\Browser\PBI18;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Laravel\Dusk\Browser;
+use RuntimeException;
 
 final class TC1811Test extends PBI18TestCase
 {
@@ -13,17 +15,28 @@ final class TC1811Test extends PBI18TestCase
     {
         $id = $this->submission();
         $event = $this->transitionEvent($id);
-        DB::unprepared("CREATE TRIGGER fail_notification BEFORE INSERT ON notifikasi BEGIN SELECT RAISE(ABORT, 'uji retry'); END");
-        event($event);
+        $fail = true;
+        $failedInsert = false;
+        DB::connection()->beforeExecuting(function ($sql, $bindings, $connection) use (&$fail, &$failedInsert) {
+            if ($fail && preg_match('/^insert(?: ignore)? into .notifikasi./i', $sql)) {
+                $failedInsert = true;
+                throw new QueryException($connection->getName(), $sql, $bindings, new RuntimeException('uji retry'));
+            }
+        });
+        try {
+            event($event);
+        } finally {
+            $fail = false;
+        }
+        $this->assertTrue($failedInsert, 'Percobaan insert notifikasi pertama harus gagal.');
         $this->assertState($id, 'diverifikasi', 1);
-        $this->assertSame(0, DB::table('notifikasi')->count());
-        DB::unprepared('DROP TRIGGER fail_notification');
+        $this->assertSame(0, $this->runRows('notifikasi')->count());
         $this->assertSame(0, Artisan::call('notifikasi-status:retry', ['riwayat' => $event->historyId]));
         $this->assertSame(0, Artisan::call('notifikasi-status:retry', ['riwayat' => $event->historyId]));
-        $this->assertSame(1, DB::table('notifikasi')->count());
+        $this->assertSame(1, $this->runRows('notifikasi')->count());
         $this->browse(function (Browser $browser) {
             $this->inbox($browser)->assertSeeIn('@jumlah-belum-dibaca', '1 belum dibaca')
-                ->assertSeeLink('PLTS-UJI-1 · Diverifikasi');
+                ->assertSeeLink($this->ticketNumber().' · Diverifikasi');
         });
     }
 }

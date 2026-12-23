@@ -13,11 +13,11 @@ final class TC1812Test extends PBI18TestCase
         $note = 'Catatan internal petugas - fixture';
         event($this->transitionEvent($id, note: $note));
         $this->browse(function (Browser $browser) use ($id, $note) {
-            $this->inbox($browser)->assertDontSee($note)->clickLink('PLTS-UJI-1 · Diverifikasi')
+            $this->inbox($browser)->assertDontSee($note)->clickLink($this->ticketNumber().' · Diverifikasi')
                 ->assertDontSee($note)->clickLink('Lihat Pengajuan')
                 ->assertPathIs('/pengajuan/riwayat/'.$id)->assertDontSee($note)
                 ->loginAs($this->fixture['other'])->visit('/pengajuan/riwayat/'.$id)
-                ->assertSee('404')->assertDontSee('PLTS-UJI-1');
+                ->assertSee('404')->assertDontSee($this->ticketNumber());
         });
     }
 }

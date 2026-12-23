@@ -14,7 +14,7 @@ final class TC1807Test extends PBI18TestCase
         $event = $this->transitionEvent($this->submission());
         event($event);
         $this->browse(function (Browser $browser) use ($event) {
-            $this->inbox($browser)->clickLink('PLTS-UJI-1 · Diverifikasi')->press('Hapus')->acceptDialog()
+            $this->inbox($browser)->clickLink($this->ticketNumber().' · Diverifikasi')->press('Hapus')->acceptDialog()
                 ->waitForText('Kotak masuk kosong.');
             $this->assertSame(0, Artisan::call('notifikasi-status:retry', ['riwayat' => $event->historyId]));
             $browser->refresh()->assertSee('Kotak masuk kosong.')->assertSeeIn('@jumlah-belum-dibaca', '0 belum dibaca');

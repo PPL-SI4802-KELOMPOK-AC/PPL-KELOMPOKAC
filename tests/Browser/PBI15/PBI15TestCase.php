@@ -2,51 +2,21 @@
 
 namespace Tests\Browser\PBI15;
 
+use App\Events\PengajuanStatusChanged;
 use App\Models\User;
 use App\Services\StaffPermissionCatalog;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Laravel\Dusk\Browser;
-use Tests\Browser\PBI24\PBI24TestCase;
 use Tests\Support\ReviewBrowser;
 use Tests\Support\StatusNotificationFixture;
+use Tests\Support\TidbTeamDuskTestCase;
 
-abstract class PBI15TestCase extends PBI24TestCase
+abstract class PBI15TestCase extends TidbTeamDuskTestCase
 {
-    use StatusNotificationFixture;
-
-    protected const SERVER_ROUTER = __DIR__.'/../../Support/pbi15-browser-router.php';
-
-    protected const CHROME_ARGUMENTS = ['--remote-debugging-pipe'];
-
-    private ?ReviewBrowser $reviewBrowser = null;
-
-    protected function driver(): \Facebook\WebDriver\Remote\RemoteWebDriver
-    {
-        if (getenv('PPL_DUSK_HEADLESS') !== '1') {
-            return parent::driver();
-        }
-
-        return $this->chromeDriver(['--headless=new', '--disable-gpu']);
-    }
-
-    protected function newBrowser($driver)
-    {
-        if (getenv('PPL_DUSK_HEADLESS') === '1') {
-            return parent::newBrowser($driver);
-        }
-
-        return $this->reviewBrowser = new ReviewBrowser($driver, $this->stepPause(), $this->typingPause());
-    }
-
-    protected function tearDown(): void
-    {
-        try {
-            $this->reviewBrowser?->explain('Perhatikan tampilan terakhir sebelum Chrome ditutup.', $this->resultPause());
-        } finally {
-            parent::tearDown();
-        }
+    use StatusNotificationFixture {
+        transitionEvent as private prepareTransition;
     }
 
     protected const PAGE = '/pemerintah/tindak-lanjut/';
@@ -55,40 +25,72 @@ abstract class PBI15TestCase extends PBI24TestCase
 
     protected const REJECT = 'tidak_layak';
 
-    protected function buildAccessFixture(): array
+    protected array $fixture;
+
+    private string $run;
+
+    private array $submissions = [];
+
+    private ?ReviewBrowser $reviewBrowser = null;
+
+    protected function setUp(): void
     {
-        foreach (['tindak_lanjut_pengajuan', 'notifikasi', 'inspection_assignments', 'verification_results', 'lokasi_pengajuan', 'bukti_pengajuan'] as $table) {
-            Schema::dropIfExists($table);
-        }
-        $fixture = parent::buildAccessFixture();
-        Schema::table('pengajuan_plts', function (Blueprint $table) {
-            $table->unsignedBigInteger('user_id')->nullable();
-            $table->string('nomor_tiket')->nullable();
-        });
-        Schema::table('riwayat_status_pengajuan', function (Blueprint $table) {
-            $table->unsignedBigInteger('diubah_oleh')->nullable();
-            $table->string('status_sebelumnya')->nullable();
-            $table->string('hasil_verifikasi')->nullable();
-            $table->text('catatan')->nullable();
-        });
-        foreach (['lokasi_pengajuan', 'bukti_pengajuan'] as $name) {
-            Schema::create($name, function (Blueprint $table) {
-                $table->id();
-                $table->unsignedBigInteger('pengajuan_id');
-            });
-        }
-        (require database_path('migrations/2026_12_01_000001_create_inspection_assignments.php'))->up();
-        (require database_path('migrations/2026_12_01_000002_create_verification_results.php'))->up();
-        (require database_path('migrations/2026_12_01_000002_register_follow_up_permission.php'))->up();
-        $this->migrateNotifications();
-        (require database_path('migrations/2026_12_22_000001_create_tindak_lanjut_pengajuan.php'))->up();
+        parent::setUp();
+        $this->assertTeamDatabase();
+        $this->run = Str::before(class_basename(static::class), 'Test').'-'.Str::upper(Str::random(10));
+        $this->fixture = DB::transaction(function () {
+            $staff = $this->createAccount('Petugas', 'pemerintah');
+            $owner = $this->createAccount('Warga', 'masyarakat');
+            $other = $this->createAccount('Warga Lain', 'masyarakat');
+            $profileId = DB::table('staff_access_profiles')->insertGetId([
+                'name' => $this->run, 'name_key' => StaffPermissionCatalog::key($this->run),
+                'description' => 'Profil khusus satu percobaan Dusk', 'is_active' => true, 'ever_assigned' => true,
+            ]);
+            DB::table('staff_profile_assignments')->insert([
+                'profile_id' => $profileId, 'user_id' => $staff->id, 'assigned_by' => $staff->id, 'assigned_at' => now(),
+            ]);
 
-        $other = new User(['name' => 'Warga Lain', 'email' => 'other@pbi15.example.test', 'password' => 'password-khusus-uji']);
-        $other->role = 'masyarakat';
-        $other->is_active = true;
-        $other->save();
+            return ['staff' => $staff, 'society' => $owner, 'other' => $other, 'profile' => $profileId];
+        });
+        fwrite(STDERR, "\nTiDB terangdesa_uji_tim · {$this->run} · ID warga {$this->fixture['society']->id} · ID petugas {$this->fixture['staff']->id}\n");
+    }
 
-        return $fixture + ['other' => $other];
+    protected function createAccount(string $name, string $role): User
+    {
+        $user = new User;
+        $user->forceFill([
+            'name' => $name.' Dusk '.$this->run,
+            'email' => 'dusk-'.Str::lower($this->run).'-'.Str::lower(Str::random(8)).'@tim-uji.example.test',
+            'password' => Hash::make(Str::random(32)),
+            'role' => $role, 'is_active' => true,
+        ])->save();
+
+        return $user;
+    }
+
+    protected function newBrowser($driver): ReviewBrowser
+    {
+        return $this->reviewBrowser = parent::newBrowser($driver);
+    }
+
+    protected function tearDown(): void
+    {
+        try {
+            if ($this->reviewBrowser !== null) {
+                foreach ($this->submissions as $id) {
+                    $status = DB::table('pengajuan_plts')->where('id', $id)->value('status_terkini');
+                    $history = DB::table('riwayat_status_pengajuan')->where('pengajuan_id', $id)->orderBy('id')->pluck('id');
+                    $notifications = DB::table('notifikasi')->where('pengajuan_id', $id)->orderBy('id')->pluck('id');
+                    $drafts = DB::table('tindak_lanjut_pengajuan')->where('pengajuan_id', $id)->orderBy('id')->pluck('id');
+                    fwrite(STDERR, "\nTiDB · pengajuan {$id} · status {$status} · draf ".($drafts->implode(', ') ?: 'kosong')
+                        .' · riwayat '.($history->implode(', ') ?: 'kosong').' · notifikasi '.($notifications->implode(', ') ?: 'kosong')."\n");
+                }
+                $delay = getenv('DUSK_RESULT_PAUSE');
+                $this->reviewBrowser->explain('Cek hasil percobaan di TiDB dengan ID di terminal.', $delay === false ? 5000 : max(0, (int) $delay));
+            }
+        } finally {
+            parent::tearDown();
+        }
     }
 
     protected function submission(
@@ -96,28 +98,65 @@ abstract class PBI15TestCase extends PBI24TestCase
         bool $final = true,
         array $access = [],
         string $status = 'diajukan',
+        ?User $owner = null,
     ): int {
-        $staffId = $this->fixture['staff']->id;
-        $this->configureFollowUpPermission($staffId, $access);
-        $id = DB::table('pengajuan_plts')->insertGetId([
-            'user_id' => $this->fixture['society']->id,
-            'nomor_tiket' => 'PLTS-UJI-'.(DB::table('pengajuan_plts')->count() + 1),
-            'status_terkini' => $status,
-            'status_diperbarui_pada' => now(),
-        ]);
-        if ($access['assigned'] ?? true) {
-            DB::table('inspection_assignments')->insert([
-                'pengajuan_id' => $id, 'staff_id' => $staffId, 'assigned_by' => $staffId, 'assigned_at' => now(),
+        $staff = $this->fixture['staff']->id;
+        $ownerId = $owner?->id ?? $this->fixture['society']->id;
+        if ($access['hasPermission'] ?? true) {
+            DB::table('staff_profile_permissions')->insertOrIgnore([
+                'profile_id' => $this->fixture['profile'], 'permission_code' => StaffPermissionCatalog::FOLLOW_UP,
             ]);
         }
-        if ($outcome !== null) {
-            DB::table('verification_results')->insert([
-                'pengajuan_id' => $id, 'outcome' => $outcome, 'is_final' => $final,
-                'finalized_by' => $final ? $staffId : null, 'finalized_at' => $final ? now() : null,
+        $ticket = $this->ticketNumber(count($this->submissions) + 1);
+        $id = DB::transaction(function () use ($outcome, $final, $access, $status, $staff, $ticket, $ownerId) {
+            $id = DB::table('pengajuan_plts')->insertGetId([
+                'user_id' => $ownerId,
+                'nomor_tiket' => $ticket,
+                'ringkasan_pengajuan' => 'Pengajuan Dusk '.$this->run,
+                'status_terkini' => $status,
+                'status_diperbarui_pada' => now(),
             ]);
-        }
+
+            if ($access['assigned'] ?? true) {
+                DB::table('inspection_assignments')->insert([
+                    'pengajuan_id' => $id, 'staff_id' => $staff, 'assigned_by' => $staff, 'assigned_at' => now(),
+                ]);
+            }
+            if ($outcome !== null) {
+                DB::table('verification_results')->insert([
+                    'pengajuan_id' => $id, 'outcome' => $outcome, 'is_final' => $final,
+                    'finalized_by' => $final ? $staff : null, 'finalized_at' => $final ? now() : null,
+                ]);
+            }
+
+            return $id;
+        });
+
+        $this->submissions[] = $id;
+        fwrite(STDERR, "\nTiDB · {$ticket} · ID pengajuan {$id}\n");
 
         return $id;
+    }
+
+    protected function ticketNumber(int $sequence = 1): string
+    {
+        return 'PLTS-DUSK-'.$this->run.'-'.$sequence;
+    }
+
+    protected function runRows(string $table): \Illuminate\Database\Query\Builder
+    {
+        return DB::table($table)->whereIn('pengajuan_id', $this->submissions);
+    }
+
+    protected function transitionEvent(
+        int $submissionId,
+        string $previous = 'diajukan',
+        string $next = 'diverifikasi',
+        string $at = '2026-12-01 09:00:00',
+        ?string $note = null,
+        ?int $actor = null,
+    ): PengajuanStatusChanged {
+        return $this->prepareTransition($submissionId, $previous, $next, $at, $note, $actor ?? $this->fixture['staff']->id);
     }
 
     protected function saveAndApply(Browser $browser): Browser
@@ -177,16 +216,5 @@ abstract class PBI15TestCase extends PBI24TestCase
     {
         $this->assertSame($status, DB::table('pengajuan_plts')->where('id', $id)->value('status_terkini'));
         $this->assertSame($historyCount, DB::table('riwayat_status_pengajuan')->where('pengajuan_id', $id)->count());
-    }
-
-    private function configureFollowUpPermission(int|string $staffId, array $access): void
-    {
-        $profileId = DB::table('staff_profile_assignments')->where('user_id', $staffId)->value('profile_id');
-        if ($access['hasPermission'] ?? true) {
-            DB::table('staff_profile_permissions')->insertOrIgnore([
-                'profile_id' => $profileId,
-                'permission_code' => StaffPermissionCatalog::FOLLOW_UP,
-            ]);
-        }
     }
 }

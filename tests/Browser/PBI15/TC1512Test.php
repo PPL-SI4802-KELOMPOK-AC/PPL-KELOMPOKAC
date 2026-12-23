@@ -18,9 +18,9 @@ final class TC1512Test extends PBI15TestCase
             $this->saveAndApply($browser)->waitForTextIn('@status-pengajuan', 'Diverifikasi')
                 ->assertSeeIn('@riwayat-tindak-lanjut', 'Catatan penerapan')
                 ->assertMissing('@ringkasan-draf')->assertDontSeeLink('Ubah draf')->assertDontSee('Hapus draf');
-            $draft = (array) DB::table('tindak_lanjut_pengajuan')->sole();
+            $draft = (array) $this->runRows('tindak_lanjut_pengajuan')->sole();
             $this->assertNotNull($draft['diterapkan_pada']);
-            $history = (array) DB::table('riwayat_status_pengajuan')->sole();
+            $history = (array) $this->runRows('riwayat_status_pengajuan')->sole();
             $this->assertEquals($history['id'], $draft['riwayat_status_id']);
 
             $url = '/draf/'.$draft['id'];
@@ -35,6 +35,6 @@ final class TC1512Test extends PBI15TestCase
         });
 
         $this->assertState($id, 'diverifikasi', 1);
-        $this->assertDatabaseCount('notifikasi', 1);
+        $this->assertSame(1, $this->runRows('notifikasi')->count());
     }
 }

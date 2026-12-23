@@ -16,7 +16,7 @@ final class TC1801Test extends PBI18TestCase
             $this->saveAndApply($browser)->waitForText('Tindak lanjut berhasil disimpan.');
             $browser->loginAs($this->fixture['society'])->visit('/pengajuan/riwayat')
                 ->clickLink('Kotak Masuk')->assertSeeIn('@jumlah-belum-dibaca', '1 belum dibaca')
-                ->assertSeeLink('PLTS-UJI-1 · Diverifikasi')->assertSee('Belum dibaca');
+                ->assertSeeLink($this->ticketNumber().' · Diverifikasi')->assertSee('Belum dibaca');
         });
         $this->assertState($id, 'diverifikasi', 1);
         $historyId = DB::table('riwayat_status_pengajuan')->where('pengajuan_id', $id)->value('id');

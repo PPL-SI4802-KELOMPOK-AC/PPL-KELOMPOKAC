@@ -16,7 +16,7 @@ final class TC1503Test extends PBI15TestCase
         $this->browse(function (Browser $browser) use ($id, $note) {
             $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
                 ->type('alasan', 'Jadwal awal')->press('Simpan draf')->waitForLink('Ubah draf');
-            $draft = DB::table('tindak_lanjut_pengajuan')->sole();
+            $draft = $this->runRows('tindak_lanjut_pengajuan')->sole();
             $browser->clickLink('Ubah draf')->waitFor('#alasan')
                 ->type('alasan', $note)->assertInputValue('alasan', $note)
                 ->press('Simpan perubahan')->waitForText($note)
@@ -29,8 +29,8 @@ final class TC1503Test extends PBI15TestCase
             ]);
         });
 
-        $this->assertDatabaseCount('tindak_lanjut_pengajuan', 1);
+        $this->assertSame(1, $this->runRows('tindak_lanjut_pengajuan')->count());
         $this->assertState($id, 'diverifikasi', 0);
-        $this->assertDatabaseCount('notifikasi', 0);
+        $this->assertSame(0, $this->runRows('notifikasi')->count());
     }
 }

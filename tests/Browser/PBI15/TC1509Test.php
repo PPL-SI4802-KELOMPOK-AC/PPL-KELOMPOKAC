@@ -15,10 +15,10 @@ final class TC1509Test extends PBI15TestCase
         $this->browse(function (Browser $browser) use ($id) {
             $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
                 ->press('Simpan draf')->waitFor('@ringkasan-draf');
-            $draft = DB::table('tindak_lanjut_pengajuan')->sole();
+            $draft = $this->runRows('tindak_lanjut_pengajuan')->sole();
             $url = '/draf/'.$draft->id.'/terapkan';
             $this->postFromBrowser($browser, $id, [200], ['versi' => 1], $url);
-            $historyId = DB::table('riwayat_status_pengajuan')->sole()->id;
+            $historyId = $this->runRows('riwayat_status_pengajuan')->sole()->id;
             $this->postFromBrowser($browser, $id, [200], ['versi' => 1], $url);
             $browser->refresh()->assertSeeIn('@status-pengajuan', 'Diverifikasi')
                 ->assertScript('document.querySelectorAll(\'[dusk="entri-tindak-lanjut"]\').length', 1);
@@ -27,7 +27,7 @@ final class TC1509Test extends PBI15TestCase
         });
 
         $this->assertState($id, 'diverifikasi', 1);
-        $this->assertDatabaseCount('tindak_lanjut_pengajuan', 1);
-        $this->assertDatabaseCount('notifikasi', 1);
+        $this->assertSame(1, $this->runRows('tindak_lanjut_pengajuan')->count());
+        $this->assertSame(1, $this->runRows('notifikasi')->count());
     }
 }

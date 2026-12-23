@@ -28,7 +28,7 @@ final class TC1507Test extends PBI15TestCase
 
         $this->assertState($rejected, 'diperiksa', 0);
         $this->assertState($pending, 'diajukan', 0);
-        $this->assertSame(2, DB::table('tindak_lanjut_pengajuan')->whereNull('diterapkan_pada')->count());
-        $this->assertDatabaseCount('notifikasi', 0);
+        $this->assertSame(2, $this->runRows('tindak_lanjut_pengajuan')->whereNull('diterapkan_pada')->count());
+        $this->assertSame(0, $this->runRows('notifikasi')->count());
     }
 }

@@ -32,13 +32,15 @@ trait StatusNotificationFixture
         string $next = 'diverifikasi',
         string $at = '2026-12-01 09:00:00',
         ?string $note = null,
+        ?int $actor = null,
     ): PengajuanStatusChanged {
-        return DB::transaction(function () use ($submissionId, $previous, $next, $at, $note) {
+        return DB::transaction(function () use ($submissionId, $previous, $next, $at, $note, $actor) {
             DB::table('pengajuan_plts')->where('id', $submissionId)->update([
                 'status_terkini' => $next, 'status_diperbarui_pada' => $at,
             ]);
             $id = DB::table('riwayat_status_pengajuan')->insertGetId([
                 'pengajuan_id' => $submissionId,
+                ...($actor === null ? [] : ['diubah_oleh' => $actor]),
                 'status_sebelumnya' => $previous,
                 'status_baru' => $next,
                 'jenis_tindakan' => 'tindak_lanjut',

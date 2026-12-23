@@ -21,7 +21,7 @@ final class TC1506Test extends PBI15TestCase
         });
 
         $this->assertState($id, 'diajukan', 0);
-        $this->assertDatabaseCount('tindak_lanjut_pengajuan', 0);
-        $this->assertDatabaseCount('notifikasi', 0);
+        $this->assertSame(0, $this->runRows('tindak_lanjut_pengajuan')->count());
+        $this->assertSame(0, $this->runRows('notifikasi')->count());
     }
 }

@@ -15,7 +15,7 @@ final class TC1508Test extends PBI15TestCase
         $this->browse(function (Browser $browser) use ($id) {
             $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
                 ->press('Simpan draf')->waitFor('@ringkasan-draf');
-            $draft = DB::table('tindak_lanjut_pengajuan')->sole();
+            $draft = $this->runRows('tindak_lanjut_pengajuan')->sole();
             event($this->transitionEvent($id, 'diverifikasi', 'diproses'));
             $browser->refresh()->waitForText('Status atau hasil verifikasi sudah berubah.')
                 ->assertMissing('@terapkan-draf');
@@ -26,6 +26,6 @@ final class TC1508Test extends PBI15TestCase
 
         $this->assertState($id, 'diproses', 1);
         $this->assertDatabaseHas('tindak_lanjut_pengajuan', ['pengajuan_id' => $id, 'diterapkan_pada' => null]);
-        $this->assertDatabaseCount('notifikasi', 1);
+        $this->assertSame(1, $this->runRows('notifikasi')->count());
     }
 }

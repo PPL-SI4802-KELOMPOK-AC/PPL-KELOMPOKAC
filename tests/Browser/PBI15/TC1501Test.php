@@ -26,6 +26,6 @@ final class TC1501Test extends PBI15TestCase
             'catatan' => 'Survei dijadwalkan', 'aktif' => true, 'diterapkan_pada' => null,
         ]);
         $this->assertState($id, 'diverifikasi', 0);
-        $this->assertDatabaseCount('notifikasi', 0);
+        $this->assertSame(0, $this->runRows('notifikasi')->count());
     }
 }

@@ -17,19 +17,19 @@ final class TC1502Test extends PBI15TestCase
         $this->browse(function (Browser $browser) use ($id, $note) {
             $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id)
                 ->type('alasan', $note)->press('Simpan draf')->waitFor('@ringkasan-draf')
-                ->clickLink('Kembali ke daftar tindak lanjut')->waitForLink('PLTS-UJI-1')
-                ->assertSee('Draf tersimpan')->clickLink('PLTS-UJI-1')->waitFor('@ringkasan-draf')
-                ->assertSee('PLTS-UJI-1')->assertSeeIn('@status-pengajuan', 'Diverifikasi')
+                ->clickLink('Kembali ke daftar tindak lanjut')->waitForLink($this->ticketNumber())
+                ->assertSee('Draf tersimpan')->clickLink($this->ticketNumber())->waitFor('@ringkasan-draf')
+                ->assertSee($this->ticketNumber())->assertSeeIn('@status-pengajuan', 'Diverifikasi')
                 ->assertSeeIn('@ringkasan-draf', 'Diverifikasi → Diproses')->assertSeeIn('@ringkasan-draf', $note)
                 ->assertSeeIn('@riwayat-tindak-lanjut', 'Diajukan → Diperiksa')
                 ->assertSeeIn('@riwayat-tindak-lanjut', 'Diperiksa → Diverifikasi')
                 ->assertDontSeeIn('@riwayat-tindak-lanjut', $note)
                 ->loginAs($this->fixture['society'])->visit('/pengajuan/riwayat/'.$id)
-                ->assertSee('PLTS-UJI-1')->assertSee('Diperiksa')->assertSee('Diverifikasi')
+                ->assertSee($this->ticketNumber())->assertSee('Diperiksa')->assertSee('Diverifikasi')
                 ->assertDontSee('Dalam Proses')->assertDontSee('Diproses')->assertDontSee($note);
         });
 
         $this->assertState($id, 'diverifikasi', 2);
-        $this->assertDatabaseCount('notifikasi', 0);
+        $this->assertSame(0, $this->runRows('notifikasi')->count());
     }
 }
