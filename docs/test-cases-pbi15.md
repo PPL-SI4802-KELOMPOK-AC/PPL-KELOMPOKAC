@@ -29,6 +29,27 @@ Atur `DB_DUSK_DATABASE=terangdesa_uji_tim` di `.env`. Setiap filter membuka Chro
 
 Pilih `terangdesa_uji_tim` dan cari nomor atau ID pengajuan dari terminal. Lihat status di `pengajuan_plts`, draf di `tindak_lanjut_pengajuan`, riwayat di `riwayat_status_pengajuan`, dan pesan warga di `notifikasi`. Untuk pengujian yang menghapus draf, baris draf memang hilang sesudah konfirmasi. Data lain dari percobaan tersebut tetap bisa dicek.
 
+### Membuka kembali hasil Dusk di website
+
+Setelah Dusk selesai, ID pengajuan dan ID akun tercetak di terminal. Web utama tetap menggunakan `DB_DATABASE=terangdesa`, sedangkan server review khusus memakai `terangdesa_uji_tim` pada port 8001. Pastikan `APP_ENV=local` serta `DB_DUSK_DATABASE=terangdesa_uji_tim` di .env dan jalankan `php artisan config:clear`.
+
+Di terminal pertama jalankan:
+
+```powershell
+php artisan dusk:review-serve
+```
+
+Di terminal kedua, ganti 390006 dengan ID pengajuan hasil pengujian yang ingin dibuka:
+
+```powershell
+php artisan dusk:review-account 390006 --role=petugas
+php artisan dusk:review-account 390006 --role=warga
+```
+
+Jalankan satu perintah sesuai peran, konfirmasi reset password akun sintetis, lalu login menggunakan email dan password baru dari terminal di http://127.0.0.1:8001/login. Buka link Tindak lanjut, Riwayat, atau Kotak Masuk yang tercetak setelah login. Untuk skenario tanpa pengajuan atau tanpa penugasan, gunakan `php artisan dusk:review-account --user=ID_AKUN` dengan ID akun yang tercetak dari Dusk.
+
+Perintah akun hanya menerima fixture TC-15-01 sampai TC-15-12 dan TC-18-01 sampai TC-18-12 pada schema TiDB uji tim. Password akun sintetis tersebut diganti, tanpa mengubah peran, izin, penugasan, atau hasil pengujian; jangan jalankan saat tes masih berjalan. Password ditampilkan di terminal lokal saja, jangan bagikan atau commit. Server review menggunakan cookie sesi tersendiri dan router yang sama dengan Dusk. Buka jendela privat terpisah jika ingin melihat dua peran sekaligus. Tekan Ctrl+C untuk menutup server review; website utama di port 8000 tetap terpisah. Akses ini tidak membuat data yang telah dihapus muncul kembali.
+
 ## Demo sprint review
 
 Jika tabel draf belum tersedia di database tujuan, jalankan migrasi ini satu kali setelah memastikan lingkungan yang dipilih. Database uji tim sudah memiliki tabel draf.

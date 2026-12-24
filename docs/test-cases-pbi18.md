@@ -4,6 +4,10 @@ Daftar ini mengikuti 12 ID dan judul dari Jira SCRUM-23. Jalankan perintah dari 
 
 Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aksi berikutnya menunggu 3 detik, dan layar terakhir terlihat selama 5 detik. Cara mengatur durasi tersedia di [panduan demo Dusk](test-cases-pbi15.md#menjalankan-tes-untuk-demo).
 
+## Membuka kembali hasil Dusk
+
+Gunakan [server review dan akun sintetis khusus](test-cases-pbi15.md#membuka-kembali-hasil-dusk-di-website). Untuk membuka Kotak Masuk warga setelah tes, jalankan `php artisan dusk:review-account ID_PENGAJUAN --role=warga`, atau `php artisan dusk:review-account --user=ID_WARGA` untuk TC-18-10 yang tidak membuat pengajuan. Login ke server review port 8001, bukan server utama.
+
 ## Setup TiDB untuk PBI-18
 
 Contoh integrasi [FollowUpNotificationDuskTest](../tests/Integration/Tidb/FollowUpNotificationDuskTest.php) memakai [setup bersama PBI-15 dan PBI-18](test-cases-pbi15.md#memakai-setup-tidb-pada-skenario-lain). Contoh ini membuat pengajuan baru, menerapkan perubahan, membuka notifikasi sebagai warga, dan menyimpan hasilnya di TiDB. Contoh integrasi berada di luar daftar 12 skenario Jira berikut.
