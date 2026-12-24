@@ -4,11 +4,13 @@ namespace Tests\Browser\PBI15;
 
 use App\Events\PengajuanStatusChanged;
 use App\Models\User;
+use App\Services\DuskReviewDatabase;
 use App\Services\StaffPermissionCatalog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Laravel\Dusk\Browser;
+use Tests\Support\DuskReviewCredentials;
 use Tests\Support\ReviewBrowser;
 use Tests\Support\StatusNotificationFixture;
 use Tests\Support\TidbTeamDuskTestCase;
@@ -30,6 +32,9 @@ abstract class PBI15TestCase extends TidbTeamDuskTestCase
     private string $run;
 
     private array $submissions = [];
+
+    /** Plaintext only for accounts generated during this opted-in local run. */
+    private array $reviewPasswords = [];
 
     private ?ReviewBrowser $reviewBrowser = null;
 
@@ -57,13 +62,18 @@ abstract class PBI15TestCase extends TidbTeamDuskTestCase
 
     protected function createAccount(string $name, string $role): User
     {
+        $password = Str::random(32);
         $user = new User;
         $user->forceFill([
             'name' => $name.' Dusk '.$this->run,
             'email' => 'dusk-'.Str::lower($this->run).'-'.Str::lower(Str::random(8)).'@tim-uji.example.test',
-            'password' => Hash::make(Str::random(32)),
+            'password' => Hash::make($password),
             'role' => $role, 'is_active' => true,
         ])->save();
+
+        if (DuskReviewCredentials::enabled(getenv('DUSK_REVIEW_CREDENTIALS'), getenv('CI'), app()->environment())) {
+            $this->reviewPasswords[$user->id] = $password;
+        }
 
         return $user;
     }
@@ -88,9 +98,42 @@ abstract class PBI15TestCase extends TidbTeamDuskTestCase
                 $delay = getenv('DUSK_RESULT_PAUSE');
                 $this->reviewBrowser->explain('Cek hasil percobaan di TiDB dengan ID di terminal.', $delay === false ? 5000 : max(0, (int) $delay));
             }
+            if ($this->status()->isSuccess() && $this->reviewPasswords !== []) {
+                $this->printReviewAccounts();
+            }
         } finally {
+            $this->reviewPasswords = [];
             parent::tearDown();
         }
+    }
+
+    private function printReviewAccounts(): void
+    {
+        // Never print credentials if this process has switched away from the test schema.
+        $server = DB::selectOne('SELECT DATABASE() AS nama, VERSION() AS versi');
+        if ($server->nama !== DuskReviewDatabase::NAME || ! str_contains($server->versi, 'TiDB')
+            || ! DuskReviewCredentials::enabled(getenv('DUSK_REVIEW_CREDENTIALS'), getenv('CI'), app()->environment())) {
+            return;
+        }
+
+        fwrite(STDERR, "\n=== AKUN REVIEW {$this->run} · TiDB terangdesa_uji_tim ===\n");
+        fwrite(STDERR, "Login: http://127.0.0.1:8001/login (dusk:review-serve)\n");
+        foreach ($this->reviewPasswords as $id => $password) {
+            $account = DB::table('users')->where('id', $id)->first();
+            if (! $account || ! DuskReviewDatabase::isFixture($account, $this->run)
+                || ! Hash::check($password, $account->password)) {
+                fwrite(STDERR, "Akun {$id} tidak lagi cocok dengan fixture; gunakan dusk:review-account jika diperlukan.\n");
+                continue;
+            }
+            fwrite(STDERR, "\n{$account->name} ({$account->role}, ID {$id})\nEmail: {$account->email}\nPassword: {$password}\n");
+        }
+        fwrite(STDERR, "\nKotak Masuk warga: http://127.0.0.1:8001/notifikasi\n");
+        fwrite(STDERR, "Daftar tindak lanjut petugas: http://127.0.0.1:8001/pemerintah/tindak-lanjut\n");
+        foreach ($this->submissions as $id) {
+            fwrite(STDERR, "Pengajuan {$id}: http://127.0.0.1:8001/pemerintah/tindak-lanjut/{$id}\n");
+            fwrite(STDERR, "Riwayat {$id}: http://127.0.0.1:8001/pengajuan/riwayat/{$id}\n");
+        }
+        fwrite(STDERR, "Hak akses tetap mengikuti skenario. Jangan bagikan password atau rekaman terminal ini.\n");
     }
 
     protected function submission(

@@ -6,7 +6,7 @@ Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aks
 
 ## Membuka kembali hasil Dusk
 
-Gunakan [server review dan akun sintetis khusus](test-cases-pbi15.md#membuka-kembali-hasil-dusk-di-website). Untuk membuka Kotak Masuk warga setelah tes, jalankan `php artisan dusk:review-account ID_PENGAJUAN --role=warga`, atau `php artisan dusk:review-account --user=ID_WARGA` untuk TC-18-10 yang tidak membuat pengajuan. Login ke server review port 8001, bukan server utama.
+Gunakan [server review dan mode kredensial otomatis](test-cases-pbi15.md#membuka-kembali-hasil-dusk-di-website). Aktifkan `$env:DUSK_REVIEW_CREDENTIALS = '1'` sekali di PowerShell sebelum menjalankan Dusk. Setelah tes berhasil, login memakai email dan password warga dari terminal ke http://127.0.0.1:8001/login, lalu buka `/notifikasi`. Akun warga lain juga ditampilkan untuk TC-18-05 dan TC-18-12; TC-18-10 tetap mendapat akun meskipun tidak membuat pengajuan. Untuk hasil lama yang password-nya hilang, gunakan `dusk:review-account` sebagai cadangan.
 
 ## Setup TiDB untuk PBI-18
 
