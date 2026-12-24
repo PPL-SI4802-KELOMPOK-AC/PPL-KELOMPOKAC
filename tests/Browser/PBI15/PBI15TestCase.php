@@ -175,10 +175,17 @@ abstract class PBI15TestCase extends TidbTeamDuskTestCase
             return $id;
         });
 
-        $this->submissions[] = $id;
-        fwrite(STDERR, "\nTiDB · {$ticket} · ID pengajuan {$id}\n");
+        $this->trackSubmission($id, $ticket);
 
         return $id;
+    }
+
+    // Also track pengajuan created by the actual web form, not just fixtures.
+    protected function trackSubmission(int $id, ?string $ticket = null): void
+    {
+        $ticket ??= DB::table('pengajuan_plts')->where('id', $id)->value('nomor_tiket');
+        $this->submissions[] = $id;
+        fwrite(STDERR, "\nTiDB · {$ticket} · ID pengajuan {$id}\n");
     }
 
     protected function ticketNumber(int $sequence = 1): string

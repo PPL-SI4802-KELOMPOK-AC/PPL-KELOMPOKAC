@@ -39,18 +39,18 @@ Di terminal pertama jalankan:
 php artisan dusk:review-serve
 ```
 
-Di terminal kedua, aktifkan mode review sekali per sesi PowerShell, lalu jalankan salah satu dari 24 TC PBI-15/18:
+Di terminal kedua, aktifkan mode review sekali per sesi PowerShell, lalu jalankan salah satu dari 25 TC PBI-15/18:
 
 ```powershell
 $env:DUSK_REVIEW_CREDENTIALS = '1'
 php artisan dusk --filter=TC1501Test
 ```
 
-Setelah seluruh assertion skenario berhasil, terminal menampilkan ID data, email dan password acak akun sintetis yang dibuat pada percobaan tersebut, termasuk warga lain serta petugas tanpa izin jika ada. Login di http://127.0.0.1:8001/login dengan akun sesuai skenario, lalu buka tautan tindak lanjut, riwayat, atau Kotak Masuk yang tercetak. Tidak perlu reset password setiap TC. TC-18-10 juga menghasilkan akun meskipun tidak membuat pengajuan.
+Setelah seluruh assertion skenario berhasil, terminal menampilkan ID data, email dan password acak akun sintetis yang dibuat pada percobaan tersebut, termasuk warga lain serta petugas tanpa izin jika ada. Login di http://127.0.0.1:8001/login dengan akun sesuai skenario, lalu buka tautan tindak lanjut, riwayat, atau Kotak Masuk yang tercetak. Tidak perlu reset password setiap TC. TC-18-10 juga menghasilkan akun meskipun tidak membuat pengajuan. TC-18-13 mencetak dua pengajuan asli milik satu warga.
 
 Mode ini hanya untuk lingkungan local/testing, tidak aktif tanpa opt-in atau saat CI terdeteksi. Password hanya disimpan sebagai hash di database dan plaintext sementara di memori/terminal; jangan bagikan rekaman terminal atau commit password. Matikan mode dengan `Remove-Item Env:DUSK_REVIEW_CREDENTIALS` jika selesai. Server review menggunakan cookie tersendiri; gunakan jendela privat terpisah untuk dua peran. Tekan Ctrl+C untuk menutup server review. Web utama tetap terpisah.
 
-Jika ingin membuka hasil tes lama (atau password terlanjur hilang), reset akun sintetis menggunakan `php artisan dusk:review-account ID_PENGAJUAN --role=petugas`, `--role=warga`, atau `--user=ID_AKUN` jika tidak ada penugasan/pengajuan. Perintah ini memerlukan konfirmasi; password lama tidak berlaku lagi.
+Jika ingin membuka hasil tes lama (atau password terlanjur hilang), reset akun sintetis menggunakan `php artisan dusk:review-account ID_PENGAJUAN --role=petugas`, `--role=warga`, atau `--user=ID_AKUN` jika tidak ada penugasan/pengajuan atau untuk TC-18-13 karena nomor tiketnya asli, bukan PLTS-DUSK. Perintah ini memerlukan konfirmasi; password lama tidak berlaku lagi.
 
 Akses review tidak mengubah izin, penugasan, status maupun hasil tes. Data yang telah dihapus tidak muncul lagi; pada skenario penolakan akses, respons 403/404 memang diharapkan. Server review menampilkan kondisi akhir, bukan mengulang simulasi kegagalan sementara (misalnya TC-15-10).
 

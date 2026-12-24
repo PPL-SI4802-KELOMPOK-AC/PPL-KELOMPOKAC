@@ -1,6 +1,6 @@
 # SCRUM-23 · PBI-18 · Notifikasi status pengajuan
 
-Daftar ini mengikuti 12 ID dan judul dari Jira SCRUM-23. Jalankan perintah dari folder proyek. Setiap tes dalam daftar membuat akun dan data sendiri di `terangdesa_uji_tim`. Hasilnya tetap tersedia di TiDB. TC-18-01, TC-18-08, dan TC-18-09 juga membuka halaman **Tindak lanjut pengajuan** untuk mencoba perubahan status.
+Daftar ini mengikuti 12 ID dan judul dari Jira SCRUM-23, ditambah TC-18-13 untuk membuat dua pengajuan dari satu akun warga. Jalankan perintah dari folder proyek. Setiap tes dalam daftar membuat akun dan data sendiri di `terangdesa_uji_tim`. Hasilnya tetap tersedia di TiDB. TC-18-01, TC-18-08, dan TC-18-09 juga membuka halaman **Tindak lanjut pengajuan** untuk mencoba perubahan status.
 
 Setiap filter membuka Chrome dan menampilkan penjelasan langkah di terminal. Aksi berikutnya menunggu 3 detik, dan layar terakhir terlihat selama 5 detik. Cara mengatur durasi tersedia di [panduan demo Dusk](test-cases-pbi15.md#menjalankan-tes-untuk-demo).
 
@@ -158,11 +158,33 @@ php artisan dusk --filter=test_tindak_lanjut_dan_notifikasi_tersimpan_di_tidb te
 
 `php artisan dusk --filter=test_tc_18_12_private_notes_stay_hidden_and_link_is_protected`
 
+## TC-18-13 · Satu akun warga membuat dua pengajuan
+
+**Sebelum mulai** — Dusk membuat satu akun warga baru, memilih dua desa yang memenuhi aturan pengajuan, dan memakai PNG sintetis untuk bukti. Pastikan konfigurasi Cloudflare R2 dapat mengunggah foto. Seluruh pengajuan dibuat lewat formulir aplikasi, bukan INSERT fixture.
+
+1. Masuk sebagai warga, isi lokasi, unggah foto, buka ringkasan, centang pernyataan, lalu klik **Kirim pengajuan**.
+2. Catat tiket pertama. Kembali ke **Riwayat**, klik **Pengajuan Baru**, lalu kirim pengajuan kedua tanpa mengganti akun.
+3. Pastikan dua nomor tiket tampil di Riwayat. Buka **Kotak Masuk**; belum ada notifikasi perubahan status.
+4. Cek TiDB `terangdesa_uji_tim`: dua ID berbeda dengan `user_id` yang sama di `pengajuan_plts`, keduanya `diajukan`; masing-masing mempunyai lokasi, satu foto bukti, dan satu riwayat `pengajuan_baru`. Tidak ada notifikasi baru.
+5. Setelah pemeriksaan, Dusk menyiapkan penugasan dan hasil verifikasi final Layak sebagai data pendukung review petugas, tanpa mengubah status pengajuan. Kedua pengajuan tetap tersimpan, termasuk foto uji di R2. Petugas dapat melanjutkan status saat demo manual agar notifikasi muncul.
+
+`php artisan dusk --filter=TC1813Test`
+
+**Review database** — Salin ID warga dari terminal dan ganti angka contoh berikut:
+
+```sql
+SELECT id, user_id, nomor_tiket, status_terkini
+FROM terangdesa_uji_tim.pengajuan_plts
+WHERE user_id = 12345;
+```
+
+Periksa juga `lokasi_pengajuan`, `bukti_pengajuan`, `riwayat_status_pengajuan`, dan `notifikasi` menggunakan dua ID pengajuan yang tercetak. Untuk membuka hasil di web, pakai akun review dari terminal dan http://127.0.0.1:8001/pengajuan/riwayat. Apabila lupa password, gunakan `php artisan dusk:review-account --user=ID_AKUN` (nomor tiket TC ini asli, bukan pola PLTS-DUSK).
+
 ## Hasil pengujian aktual
 
 Catatan: hasil berikut berasal dari pengujian sebelum penyeragaman tampilan waktu WIB. TC-18-02 kini juga memeriksa konversi waktu daftar dan detail; jalankan ulang untuk memvalidasi hasil versi terbaru. Penyimpanan waktu database tetap UTC.
 
-Semua filter di panduan ini lulus satu per satu dengan jendela Chrome terlihat dan hasil disimpan di `terangdesa_uji_tim`. Jeda dipersingkat khusus saat verifikasi. Tabel berikut mencatat percobaan yang lulus.
+Dua belas filter awal dalam panduan ini lulus satu per satu dengan jendela Chrome terlihat dan hasil disimpan di `terangdesa_uji_tim`. Jeda dipersingkat khusus saat verifikasi. Tabel berikut mencatat percobaan yang lulus.
 
 | ID | Hasil | Pemeriksaan | Bukti di TiDB |
 |---|---|---:|---|
@@ -178,6 +200,7 @@ Semua filter di panduan ini lulus satu per satu dengan jendela Chrome terlihat d
 | TC-18-10 | Lulus | 7 | Akun warga 1451457 tanpa notifikasi |
 | TC-18-11 | Lulus | 11 | Pengajuan 150026 |
 | TC-18-12 | Lulus | 8 | Pengajuan 150027 |
+| TC-18-13 | Belum dijalankan | — | ID warga dan dua ID pengajuan tercetak saat tes |
 
 
 ## Feature test tambahan

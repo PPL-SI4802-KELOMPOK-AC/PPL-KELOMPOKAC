@@ -11,6 +11,9 @@ final class DuskReviewScopeTest extends TestCase
     {
         self::assertSame('TC1501-ABCDEFGHIJ', DuskReviewDatabase::runFromTicket('PLTS-DUSK-TC1501-ABCDEFGHIJ-1'));
         self::assertSame('TC1812-ABCDEFGHIJ', DuskReviewDatabase::runFromEmail('dusk-tc1812-abcdefghij-12345678@tim-uji.example.test'));
+        self::assertSame('TC1813-ABCDEFGHIJ', DuskReviewDatabase::runFromEmail('dusk-tc1813-abcdefghij-12345678@tim-uji.example.test'));
+        self::assertNull(DuskReviewDatabase::runFromEmail('dusk-tc1814-abcdefghij-12345678@tim-uji.example.test'));
+        self::assertNull(DuskReviewDatabase::runFromEmail('dusk-tc1513-abcdefghij-12345678@tim-uji.example.test'));
         self::assertNull(DuskReviewDatabase::runFromTicket('PLTS-UJI-TIM-LAYAK'));
         self::assertNull(DuskReviewDatabase::runFromTicket('PLTS-DUSK-TC1901-ABCDEFGHIJ-1'));
         self::assertNull(DuskReviewDatabase::runFromEmail('admin@tim-uji.example.test'));

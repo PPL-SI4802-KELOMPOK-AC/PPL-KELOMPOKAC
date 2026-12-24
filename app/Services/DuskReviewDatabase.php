@@ -43,7 +43,7 @@ final class DuskReviewDatabase
 
     public static function runFromEmail(string $email): ?string
     {
-        return preg_match('/^dusk-(tc(?:15|18)(?:0[1-9]|1[0-2])-[a-z0-9]{10})-[a-z0-9]{8}@tim-uji\.example\.test$/D', $email, $match)
+        return preg_match('/^dusk-((?:tc15(?:0[1-9]|1[0-2])|tc18(?:0[1-9]|1[0-3]))-[a-z0-9]{10})-[a-z0-9]{8}@tim-uji\.example\.test$/D', $email, $match)
             ? strtoupper($match[1]) : null;
     }
 
