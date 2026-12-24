@@ -17,6 +17,13 @@ final class DuskReviewScopeTest extends TestCase
         self::assertNull(DuskReviewDatabase::runFromEmail('dusk-tc1501-abcdefghij-12345678@example.com'));
     }
 
+    public function test_password_update_supports_schema_with_or_without_remember_token(): void
+    {
+        self::assertSame(['password' => 'hash'], DuskReviewDatabase::passwordColumns((object) ['id' => 1], 'hash'));
+        self::assertSame(['password' => 'hash', 'remember_token' => null],
+            DuskReviewDatabase::passwordColumns((object) ['id' => 1, 'remember_token' => 'old'], 'hash'));
+    }
+
     public function test_fixture_must_be_active_and_match_the_requested_run(): void
     {
         $user = (object) [

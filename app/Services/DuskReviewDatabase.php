@@ -47,6 +47,17 @@ final class DuskReviewDatabase
             ? strtoupper($match[1]) : null;
     }
 
+    public static function passwordColumns(object $user, string $hash): array
+    {
+        // Schema TiDB tim yang diimpor tidak selalu mempunyai remember_token.
+        $columns = ['password' => $hash];
+        if (property_exists($user, 'remember_token')) {
+            $columns['remember_token'] = null;
+        }
+
+        return $columns;
+    }
+
     public static function isFixture(object $user, ?string $run = null): bool
     {
         $accountRun = self::runFromEmail($user->email);
