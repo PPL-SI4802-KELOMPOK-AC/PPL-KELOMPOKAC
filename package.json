@@ -5,9 +5,9 @@
         "dev": "vite",
         "build": "vite build",
         "test:e2e": "playwright test",
-        "smell": "python code-smell-explorer/analyzer/build.py",
-        "smell:open": "start \"\" \"code-smell-explorer\\index.html\"",
-        "trivy": "python trivy/run.py fs --timeout 30m .",
+        "smell": "node code-smell-explorer/audit.mjs smell",
+        "smell:open": "node code-smell-explorer/audit.mjs open",
+        "trivy": "node code-smell-explorer/audit.mjs trivy",
         "audit:all": "npm run smell && npm run trivy"
     },
     "devDependencies": {

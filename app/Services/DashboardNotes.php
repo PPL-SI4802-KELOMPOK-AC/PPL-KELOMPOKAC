@@ -12,7 +12,7 @@ final class DashboardNotes
         $unlinked = $submissions['unlinked'];
         $notes = [
             'KK terlayani belum tersedia: realisasi pelayanan KK belum dicatat secara terstruktur.',
-            'PLTS selesai dan wilayah PLTS terpasang belum tersedia: data identitas serta penyelesaian pemasangan belum tersedia.',
+            'PLTS selesai menghitung pengajuan dengan status terkini Selesai. Jumlah unit dan wilayah PLTS terpasang masih memerlukan data pemasangan.',
             'Antrean pemeriksaan menggunakan status Diajukan. Status grafik adalah status terkini, bukan snapshot historis.',
         ];
         if ($unknownTarget) {

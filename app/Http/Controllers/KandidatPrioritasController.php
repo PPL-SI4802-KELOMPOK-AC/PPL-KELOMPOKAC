@@ -38,6 +38,16 @@ class KandidatPrioritasController extends Controller implements HasMiddleware
 
     public function index(Request $request): JsonResponse
     {
+        if ($request->boolean('catalog')) {
+            return $this->respond(fn () => response()->json($this->service->catalog()))
+                ->header('Cache-Control', 'private, no-store');
+        }
+        if ($request->boolean('indikator')) {
+            return $this->respond(fn () => response()->json($this->indicators->forList(
+                $this->service->candidatePage($this->page($request)),
+            )))->header('Cache-Control', 'private, no-store');
+        }
+
         return $this->respond(fn () => response()->json($this->service->daftar($this->page($request)))
             ->header('Cache-Control', 'private, no-store'));
     }

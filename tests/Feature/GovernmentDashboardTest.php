@@ -483,7 +483,7 @@ class GovernmentDashboardTest extends TestCase
         $dashboardResponse->assertOk();
         $dashboardResponse->assertJsonPath('metrics.submitted', 1);
         $dashboardResponse->assertJsonPath('metrics.target_kk', null);
-        $dashboardResponse->assertJsonPath('metrics.completed_plts', null);
+        $dashboardResponse->assertJsonPath('metrics.completed_plts', 0);
         $dashboardResponse->assertJsonPath('empty', false);
         $dashboardResponse->assertJsonPath('map.features.0.id', $unknown);
         $dashboardResponse->assertJsonCount(1, 'map.features');
@@ -581,12 +581,48 @@ class GovernmentDashboardTest extends TestCase
                 'tanggal_progres' => '2026-01-01', 'catatan_progres' => '85 KK (teks bebas bukan kolom realisasi)', 'status' => 'final']);
         }
         $data = app(GovernmentDashboard::class)->data();
-        foreach (['served_kk', 'served_percent', 'completed_plts'] as $key) {
+        foreach (['served_kk', 'served_percent'] as $key) {
             $this->assertNull($data['metrics'][$key]);
         }
+        $this->assertSame(0, $data['metrics']['completed_plts']);
         $this->assertNull($data['follow_up']['installed']);
         $this->assertSame(25, $data['metrics']['target_kk']);
         $this->assertSame('unserved', $data['map']['features'][0]['properties']['category']);
+    }
+
+    public function test_completed_plts_counts_unique_completed_submissions_with_active_filters(): void
+    {
+        $village = $this->region(['kode_referensi' => '32.78.01.1004', 'kondisi_listrik' => 'akses_terbatas']);
+        $otherVillage = $this->region(['kode_referensi' => '32.78.01.1003']);
+        $otherDistrict = $this->region(['kode_referensi' => '32.79.01.1001']);
+        $id = $this->submission('selesai', $village);
+        $this->submission(' Selesai ', $village);
+        $this->submission('SELESAI', $otherVillage);
+        $this->submission('selesai', $otherDistrict);
+        $this->submission('selesai', $village, '2025-01-01 00:00:00');
+        foreach (['diajukan', 'diperiksa', 'diverifikasi', 'diproses', 'ditolak', 'draft'] as $status) {
+            $this->submission($status, $village);
+        }
+        DB::table('riwayat_status_pengajuan')->insert([
+            ['pengajuan_id' => $id, 'status_baru' => 'diajukan', 'jenis_tindakan' => 'pengajuan_baru', 'created_at' => '2026-12-01 00:00:00'],
+            ['pengajuan_id' => $id, 'status_baru' => 'selesai', 'jenis_tindakan' => 'tindak_lanjut', 'created_at' => '2026-12-02 00:00:00'],
+        ]);
+
+        $this->actingAs($this->user());
+        foreach ([
+            ['', 5],
+            ['?year=2026', 4],
+            ['?year=2026&kabupaten=3278', 3],
+            ['?year=2026&kabupaten=3278&kecamatan=32.78.01', 3],
+            ['?year=2026&kabupaten=3278&kecamatan=32.78.01&desa=32.78.01.1004', 2],
+            ['?year=2026&kondisi=akses_terbatas', 2],
+            ['?year=2025', 1],
+            ['?year=2027', 0],
+        ] as [$query, $expected]) {
+            $response = $this->getJson('/pemerintah/dashboard/data'.$query)->assertOk()
+                ->assertJsonPath('metrics.completed_plts', $expected);
+            $this->assertSame($expected, collect($response->json('statuses'))->firstWhere('id', 'selesai')['count']);
+        }
     }
 
     public function test_null_text_out_of_range_and_outside_jabar_coordinates_are_not_mapped(): void

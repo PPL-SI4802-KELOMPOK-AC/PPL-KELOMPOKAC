@@ -68,7 +68,8 @@ function pagination(container, result, load) {
 }
 
 let listRequest;
-let listPage = 1;
+const initialPage = Number(new URLSearchParams(location.search).get('page'));
+let listPage = Number.isInteger(initialPage) && initialPage > 0 && initialPage <= 1000000 ? initialPage : 1;
 let currentList = null;
 let changingOrder = false;
 const table = find('[data-table]');
@@ -94,15 +95,7 @@ let activeSuggestion = -1;
 
 async function readCandidateCatalog(signal) {
     if (candidateCatalog) return candidateCatalog;
-    const candidates = new Map();
-    let page = 1;
-    let result;
-    do {
-        result = await request(pageUrl(root.dataset.list, { page }), { signal });
-        result.data.forEach(candidate => candidates.set(candidate.id, { ...candidate, page }));
-        page++;
-    } while (!signal.aborted && result.next_page_url);
-    const catalog = [...candidates.values()];
+    const catalog = await request(pageUrl(root.dataset.list, { catalog: 1 }), { signal });
     if (!signal.aborted) candidateCatalog = catalog;
     return catalog;
 }
@@ -223,25 +216,6 @@ function conditionLabel(indicators) {
 
 function displayCount(value) {
     return value == null ? unavailable : number.format(value);
-}
-
-async function loadIndicators(candidates, signal) {
-    const pending = [...new Set(candidates.filter(candidate => candidate.wilayah_tersedia).map(candidate => candidate.id))];
-    const details = new Map();
-    const read = async () => {
-        while (!signal.aborted && pending.length) {
-            const id = pending.shift();
-            try {
-                const detail = await request(candidateUrl(id), { signal });
-                details.set(id, detail);
-            } catch {
-                if (!signal.aborted) details.set(id, null);
-            }
-        }
-    };
-    // The list endpoint omits indicators. Limit parallel detail requests.
-    await Promise.all(Array.from({ length: Math.min(5, pending.length) }, read));
-    return details;
 }
 
 function updateSummary(total, firstPage, details) {
@@ -401,13 +375,14 @@ async function loadList(page = listPage, relocate = true) {
     closeSuggestions(true);
     candidateCatalog = null;
     currentList = null;
+    root.dataset.listState = 'loading';
     text(listStatus, 'Memuat daftar kandidat…');
     text(listError, '');
     reload.disabled = true;
     listPages.hidden = true;
     table.hidden = true;
     try {
-        const result = await request(pageUrl(root.dataset.list, { page }), { signal });
+        const result = await request(pageUrl(root.dataset.list, { page, indikator: 1 }), { signal });
         if (result.last_page < page) return loadList(result.last_page);
         if (selectedRegion && relocate && !result.data.some(candidate => candidate.id === selectedRegion.id)) {
             const catalog = await readCandidateCatalog(signal);
@@ -415,18 +390,22 @@ async function loadList(page = listPage, relocate = true) {
             const match = catalog.find(candidate => candidate.id === selectedRegion?.id);
             if (match && match.page !== page) return loadList(match.page, false);
         }
-        const firstPage = page === 1 ? result : await request(pageUrl(root.dataset.list, { page: 1 }), { signal });
-        const details = await loadIndicators([...result.data, ...firstPage.data.slice(0, 5)], signal);
+        const firstPage = page === 1 ? result : await request(pageUrl(root.dataset.list, { page: 1, indikator: 1 }), { signal });
+        const details = new Map([...firstPage.data.slice(0, 5), ...result.data]
+            .map(candidate => [candidate.id, candidate]));
         if (signal.aborted) return;
         listPage = result.current_page;
         currentList = { result, details, firstId: firstPage.data[0]?.id };
         updateSummary(result.total, firstPage, details);
         updateFilterOptions(result.data, details);
         renderList();
+        root.dataset.listState = 'ready';
+        root.dataset.listPage = String(result.current_page);
     } catch (error) {
         if (signal.aborted) return;
         text(listStatus, '');
         text(listError, error.message);
+        root.dataset.listState = 'error';
     } finally {
         if (!signal.aborted) reload.disabled = false;
     }
@@ -528,6 +507,8 @@ async function searchRegions(page = 1) {
     searchRequest?.abort();
     searchRequest = new AbortController();
     const { signal } = searchRequest;
+    const term = searchTerm;
+    addDialog.dataset.searchState = 'loading';
     text(find('[data-search-status]'), 'Mencari wilayah…');
     text(find('[data-search-error]'), '');
     text(addError, '');
@@ -537,7 +518,6 @@ async function searchRegions(page = 1) {
     updateAddSelection();
     addButton.disabled = true;
     try {
-        const term = searchTerm;
         let result = await request(pageUrl(root.dataset.search, { q: term, page }), { signal });
         while (!signal.aborted && result.current_page > result.last_page) {
             result = await request(pageUrl(root.dataset.search, { q: term, page: result.last_page }), { signal });
@@ -549,11 +529,15 @@ async function searchRegions(page = 1) {
         options.hidden = result.data.length === 0;
         text(find('[data-search-status]'), options.hidden ? 'Tidak ada wilayah tersedia yang cocok.' : '');
         pagination(searchPages, result, searchRegions);
+        addDialog.dataset.searchTerm = term;
+        addDialog.dataset.searchPage = String(result.current_page);
+        addDialog.dataset.searchState = 'ready';
     } catch (error) {
         if (signal.aborted) return;
         updateAddSelection();
         text(find('[data-search-status]'), '');
         text(find('[data-search-error]'), error.message);
+        addDialog.dataset.searchState = 'error';
     }
 }
 

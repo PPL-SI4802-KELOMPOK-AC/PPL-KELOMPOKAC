@@ -10,7 +10,7 @@ class KandidatPrioritasIndikator
 {
     public function __construct(private LocationCatalog $locations) {}
 
-    public function forCandidate(KandidatPrioritas $candidate): array
+    public function forCandidate(KandidatPrioritas $candidate, ?array $counts = null): array
     {
         $region = $candidate->wilayah;
         $administration = $this->administrationFromCatalog($region?->kode_referensi);
@@ -20,9 +20,9 @@ class KandidatPrioritasIndikator
             'indikator' => $region ? [
                 'kabupaten' => $administration['kabupaten'] ?? null,
                 'kecamatan' => $administration['kecamatan'] ?? null,
-                'koordinat_wilayah' => $region->villageCoordinates(),
+                ...($counts === null ? ['koordinat_wilayah' => $region->villageCoordinates()] : []),
                 ...$region->electricityIndicators(),
-                ...$this->submissionCounts($region->getKey()),
+                ...($counts ?? $this->submissionCounts($region->getKey())),
                 'kk_terlayani' => null,
                 'persentase_realisasi' => null,
                 'plts_selesai' => null,
@@ -51,15 +51,33 @@ class KandidatPrioritasIndikator
 
     private function submissionCounts(int|string $region): array
     {
-        $statuses = GovernmentDashboard::STATUSES;
-        $counts = array_fill_keys(array_keys($statuses), 0);
-        $invalidCount = 0;
         $groups = PengajuanPlts::query()
             ->where('wilayah_id', $region)
             ->selectRaw('status_terkini, COUNT(*) AS jumlah')
             ->groupBy('status_terkini')
             ->get();
 
+        return $this->summarizeStatuses($groups);
+    }
+
+    public function forList(\Illuminate\Pagination\LengthAwarePaginator $page): \Illuminate\Pagination\LengthAwarePaginator
+    {
+        $regions = $page->getCollection()->pluck('wilayah.id')->filter()->unique();
+        $groups = PengajuanPlts::query()->whereIn('wilayah_id', $regions)
+            ->selectRaw('wilayah_id, status_terkini, COUNT(*) AS jumlah')
+            ->groupBy('wilayah_id', 'status_terkini')->get()->groupBy('wilayah_id');
+
+        return $page->through(fn (KandidatPrioritas $candidate) => [
+            ...$candidate->attributesToArray(),
+            ...$this->forCandidate($candidate, $this->summarizeStatuses($groups->get($candidate->wilayah_id, []))),
+        ]);
+    }
+
+    private function summarizeStatuses(iterable $groups): array
+    {
+        $statuses = GovernmentDashboard::STATUSES;
+        $counts = array_fill_keys(array_keys($statuses), 0);
+        $invalidCount = 0;
         foreach ($groups as $group) {
             $status = $group->status_terkini;
             if ($status === 'draft') {

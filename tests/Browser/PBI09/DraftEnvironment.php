@@ -5,10 +5,12 @@ namespace Tests\Browser\PBI09;
 use Facebook\WebDriver\Chrome\ChromeOptions;
 use Facebook\WebDriver\Remote\DesiredCapabilities;
 use Facebook\WebDriver\Remote\RemoteWebDriver;
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Filesystem\Filesystem;
 use PHPUnit\Framework\Attributes\BeforeClass;
 use RuntimeException;
 use Symfony\Component\Process\Process;
+use Tests\Support\IsolatedDuskApplication;
 use Throwable;
 
 trait DraftEnvironment
@@ -61,7 +63,7 @@ trait DraftEnvironment
             self::$testServer = new Process([
                 PHP_BINARY, '-d', 'upload_max_filesize=7M', '-d', 'post_max_size=8M',
                 '-S', '127.0.0.1:'.$port, '-t', $root.'/public',
-                $root.'/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php',
+                $root.'/tests/Support/IsolatedDuskRouter.php',
             ], $root.'/public', $environment);
             self::$testServer->setTimeout(null)->disableOutput();
             self::$testServer->start();
@@ -75,6 +77,15 @@ trait DraftEnvironment
             self::cleanUpTestEnvironment();
             throw $exception;
         }
+    }
+
+    public function createApplication()
+    {
+        $app = IsolatedDuskApplication::fromEnvironment();
+        $this->traitsUsedByTest = array_flip(class_uses_recursive(static::class));
+        $app->make(Kernel::class)->bootstrap();
+
+        return $app;
     }
 
     protected function driver(): RemoteWebDriver

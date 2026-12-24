@@ -35,8 +35,8 @@
   <script>
     if (!window.ANALYSIS) {
       document.getElementById("main").innerHTML =
-        "<h1>Analysis data not generated yet</h1><p>Run <code>python code-smell-explorer/analyzer/build.py</code> " +
-        "from the repository root (Python 3.8+, no packages needed) to create <code>data.js</code> and <code>sources.js</code>, then reload this page.</p>";
+        "<h1>Analysis data not generated yet</h1><p>Run <code>npm run smell</code> " +
+        "from the repository root (Python 3.10+, no Python packages needed) to create <code>data.js</code> and <code>sources.js</code>, then reload this page.</p>";
       throw new Error("data.js missing");
     }
   </script>

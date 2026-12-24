@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
 
-/** Regression coverage kept outside the six presentation cases. */
+/** Regression coverage kept outside the five presentation cases. */
 class PBI19DashboardRegressionTest extends DuskTestCase
 {
     use PBI19TestCase;
@@ -26,7 +26,8 @@ class PBI19DashboardRegressionTest extends DuskTestCase
             $browser->assertSeeIn('[data-gov-metric="submitted"]', '3');
             $browser->assertSeeIn('[data-gov-metric="mapped"]', '2');
             $browser->assertSeeIn('[data-gov-metric="served_kk"]', 'Belum tersedia');
-            $browser->assertSeeIn('[data-gov-metric="completed_plts"]', 'Belum tersedia');
+            $browser->assertSeeIn('[data-gov-metric="completed_plts"]', '1');
+            $browser->assertSeeIn('[data-gov-help="completed_plts"]', 'Pengajuan berstatus Selesai');
             $browser->assertCount('.gov-bar', 6);
             $browser->assertCount('[data-gov-status-rows] tr', 6);
             $browser->assertAttribute('#sidebar a[aria-current]', 'href', url('/pemerintah/dashboard'));
@@ -189,7 +190,7 @@ class PBI19DashboardRegressionTest extends DuskTestCase
         });
     }
 
-    public function test_tc_pbi1906_membuka_tampilan_tersimpan(): void
+    public function test_membuka_tampilan_tersimpan_dan_memfokuskan_peta(): void
     {
         DB::table('wilayah')->where('id', $this->fixture['region'])->update(['kode_referensi' => '32.78.01.1004']);
         $scopes = [
@@ -281,7 +282,8 @@ class PBI19DashboardRegressionTest extends DuskTestCase
                 ->waitUntil('new URLSearchParams(location.search).get("kabupaten") === "3279"');
             $this->ready($browser);
             $browser->assertSelected('#dashboard-district', '3279');
-            $browser->assertSeeIn('[data-gov-metric="submitted"]', '0')->assertVisible('[data-gov-empty]');
+            $browser->assertSeeIn('[data-gov-metric="submitted"]', '0')
+                ->assertSeeIn('[data-gov-metric="completed_plts"]', '0')->assertVisible('[data-gov-empty]');
         });
     }
 
@@ -291,10 +293,10 @@ class PBI19DashboardRegressionTest extends DuskTestCase
             $this->open($browser);
             $browser->assertSeeIn('[data-gov-metric="submitted"]', '3');
             $browser->assertSeeIn('[data-gov-metric="served_kk"]', 'Belum tersedia');
-            $browser->assertSeeIn('[data-gov-metric="completed_plts"]', 'Belum tersedia');
+            $browser->assertSeeIn('[data-gov-metric="completed_plts"]', '1');
             $metrics = $this->dashboardData($browser)['metrics'];
             $this->assertNull($metrics['served_kk']);
-            $this->assertNull($metrics['completed_plts']);
+            $this->assertSame(1, $metrics['completed_plts']);
         });
     }
 
@@ -354,7 +356,8 @@ class PBI19DashboardRegressionTest extends DuskTestCase
             $this->assertSame(1, $data['metrics']['mapped']);
             $this->assertSame(25, $data['metrics']['target_kk']);
             $this->assertNull($data['metrics']['served_kk']);
-            $this->assertNull($data['metrics']['completed_plts']);
+            $this->assertSame(0, $data['metrics']['completed_plts']);
+            $browser->assertSeeIn('[data-gov-metric="completed_plts"]', '0');
             $browser->assertSeeIn('[data-gov-help="served_kk"]', 'Sasaran: 25 KK');
             $this->capture($browser, 'TC-19-04-sumber-realisasi-belum-tersedia');
         });

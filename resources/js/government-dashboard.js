@@ -318,7 +318,7 @@ function render(data, url, canFit, background, focusSavedArea) {
         if (element) { element.textContent = format(value); element.dataset.unavailable = String(value == null); }
     }
     find('[data-gov-help="served_kk"]').textContent = `Sasaran: ${format(data.metrics.target_kk)} KK · Realisasi: ${data.metrics.served_percent == null ? '—' : format(data.metrics.served_percent) + '%'}`;
-    find('[data-gov-help="completed_plts"]').textContent = 'Sumber penyelesaian pemasangan belum tersedia';
+    find('[data-gov-help="completed_plts"]').textContent = 'Pengajuan berstatus Selesai';
     for (const [key, value] of Object.entries(data.follow_up)) {
         const element = find(`[data-gov-follow="${key}"]`);
         if (element) element.textContent = format(value);

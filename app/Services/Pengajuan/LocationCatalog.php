@@ -30,6 +30,7 @@ class LocationCatalog
         if (! array_key_exists($district, $this->districts())) {
             return [];
         }
+        //ambil filter maps membaca geoJSON
         if ($this->villages === null) {
             $data = json_decode(file_get_contents(public_path('data/map-boundaries/index.json')), true, 512, JSON_THROW_ON_ERROR);
             $this->villages = array_map(fn ($v) => array_map('trim', $v), $data['villages']);

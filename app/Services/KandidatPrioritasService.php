@@ -16,13 +16,26 @@ class KandidatPrioritasService
 {
     public function daftar(int $page): LengthAwarePaginator
     {
-        return KandidatPrioritas::with('wilayah:id,nama_wilayah,kode_referensi')
-            ->orderBy('posisi')
-            ->paginate(20, page: $page)
+        return $this->candidatePage($page, 'wilayah:id,nama_wilayah,kode_referensi')
             ->through(fn (KandidatPrioritas $candidate) => [
                 ...$candidate->attributesToArray(),
                 ...$candidate->regionIdentity(),
             ]);
+    }
+
+    public function candidatePage(int $page, string $regionRelation = 'wilayah'): LengthAwarePaginator
+    {
+        return KandidatPrioritas::with($regionRelation)->orderBy('posisi')->paginate(20, page: $page);
+    }
+
+    public function catalog(): array
+    {
+        return KandidatPrioritas::with('wilayah:id,nama_wilayah,kode_referensi')->orderBy('posisi')->get()
+            ->values()->map(fn (KandidatPrioritas $candidate, int $index) => [
+                'id' => $candidate->getKey(),
+                ...$candidate->regionIdentity(),
+                'page' => intdiv($index, 20) + 1,
+            ])->all();
     }
 
     public function detail(int|string $candidate): KandidatPrioritas

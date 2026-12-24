@@ -7,6 +7,8 @@ use Tests\DuskTestCase;
 
 class PBI10Test extends DuskTestCase
 {
+    use HistoryEnvironment;
+
     /**
      * ID TC: TC-PBI10-01
      * Skenario: Ganti dengan skenario sesuai PBI.

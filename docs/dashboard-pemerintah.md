@@ -22,19 +22,22 @@ provinsi dan validasi koordinat. Pembaruan data langsung dibaca pada request ber
 | Tanggal pengiriman | MIN `riwayat_status_pengajuan.created_at` untuk `jenis_tindakan = pengajuan_baru` dan `status_baru = diajukan`. `status_diperbarui_pada` tidak digunakan sebagai tanggal pengiriman. |
 | Wilayah terpetakan | Jumlah ID wilayah unik dengan koordinat numerik, dalam rentang global dan di dalam batas Jawa Barat. Kartu dan penanda berasal dari hasil validasi yang sama. |
 | KK sasaran | SUM `wilayah.jumlah_kk_terdampak`, satu kali per wilayah dalam cakupan. Jika ada NULL, sasaran lengkap ditandai belum tersedia; subtotal yang diketahui tetap ada pada API. |
-| KK terlayani / persentase | Belum tersedia. Skema aktual tidak memiliki realisasi pelayanan KK. Tidak dihitung dari KK terdampak, status selesai atau angka di teks bebas. Persentase ditampilkan sebagai tanda pisah. |
-| PLTS selesai / wilayah terpasang | Belum tersedia. Tidak ada identitas instalasi dan kontrak penanda penyelesaian pemasangan. Status administratif `selesai` saja tidak dijadikan bukti PLTS. |
+| KK terlayani / persentase | Belum tersedia pada PBI-19. Skema aktual sudah memiliki `progres_elektrifikasi.capaian_kk` sebagai capaian kumulatif. PBI-19 belum mengintegrasikan catatan final efektif sebagai sumber realisasi. Tidak dihitung dari KK terdampak, status selesai atau angka di teks bebas. Persentase ditampilkan sebagai tanda pisah. |
+| PLTS selesai | Jumlah ID pengajuan unik dengan `LOWER(TRIM(status_terkini)) = 'selesai'` dalam filter aktif. Menghasilkan 0 jika tidak ada pengajuan selesai. Definisi KPI menggunakan status administratif pengajuan. |
+| Wilayah PLTS terpasang | Belum tersedia. Data identitas dan penyelesaian pemasangan masih diperlukan. |
 | Wilayah membutuhkan listrik | Wilayah dengan KK terdampak positif atau kondisi manual belum berlistrik/akses terbatas/ada KK belum berlistrik. |
 | Antrean pemeriksaan | Jumlah pengajuan berstatus `diajukan`, karena proyek belum memiliki definisi antrean lain. |
 
-`progres_elektrifikasi` yang diperiksa pada TiDB berisi kolom id, wilayah_id,
-pengajuan_id, dicatat_oleh, tahap_progres, catatan_progres, tanggal_progres. Saat
-pemeriksaan belum ada baris. Domain `tahap_progres` belum ditetapkan dan tidak ada
-kolom jumlah KK realisasi atau identitas instalasi. `penginputan_plts` hanya
-mencatat kebutuhan, bukan realisasi. Untuk mengaktifkan indikator pelayanan,
-dibutuhkan kontrak sumber realisasi (tambahan atau kumulatif), kunci penerima/
-wilayah, identitas instalasi unik, tanggal realisasi dan bukti selesai. PBI ini
-tidak menambahkan skema atau mengarang kontrak tersebut.
+Audit metadata TiDB pada 22 Desember 2026 mengonfirmasi `progres_elektrifikasi`
+memiliki kolom `id`, `wilayah_id`, `pengajuan_id`, `dicatat_oleh`, `tahap_progres`,
+`catatan_progres`, `tanggal_progres`, `status`, `capaian_kk`, `finalized_by`,
+`finalized_at`, `dikoreksi_dari_id`, dan `alasan_koreksi`. PBI-21 menetapkan tahap
+Survei, Pemasangan, dan Selesai, serta capaian KK kumulatif. Catatan final dapat
+memiliki koreksi. Integrasi capaian ke KPI PBI-19 memerlukan pemilihan catatan
+final efektif per wilayah dan definisi periode realisasi. Jumlah unit PLTS selesai
+masih membutuhkan identitas instalasi dan bukti penyelesaian pemasangan.
+`penginputan_plts` mencatat kebutuhan. PBI-19 tetap mengirim NULL untuk indikator
+realisasi yang belum terintegrasi.
 
 ## Periode
 
@@ -88,14 +91,14 @@ php vendor/bin/phpunit --configuration tests/Browser/PBI19/phpunit.demo.xml --te
 php vendor/bin/phpunit --configuration phpunit.dusk.xml --do-not-cache-result tests/Browser/PBI19/PBI19DashboardRegressionTest.php
 ```
 
-Feature test membuat skema hanya pada SQLite `:memory:`. Enam Browser Test PBI-19
+Feature test membuat skema hanya pada SQLite `:memory:`. Lima Browser Test PBI-19
 menggunakan `tests/Browser/PBI19/PBI19TestCase.php` untuk menyiapkan server,
-Chrome terlihat, fixture, SQLite sementara, dan tile sintetis lokal.
-Tes menolak konfigurasi fixture di luar SQLite milik tes.
+Chrome terlihat, fixture, dan tile sintetis lokal. Mode bawaan memakai SQLite sementara.
+Mode CRUD TiDB menggunakan database uji terverifikasi tanpa membuat ulang tabel.
 
 Suite regresi memakai fixture yang sama dan menguji akses, validasi filter,
 indikator yang berubah, peta, pemulihan setelah galat, dan tampilan seluler.
-Suite demo tetap berisi enam TC utama.
+Suite demo berisi lima TC utama. TC02–TC05 dapat dijalankan pada TiDB uji dengan opt-in yang didokumentasikan di README PBI-19. Regresi kepemilikan API tetap tersedia secara terpisah.
 
 Verifikasi integrasi pada `Affan` setelah sinkronisasi dengan `origin/main`
 (`f0a5fb8`) meluluskan 43 tes feature dashboard dan navigasi, serta 26 tes GUI

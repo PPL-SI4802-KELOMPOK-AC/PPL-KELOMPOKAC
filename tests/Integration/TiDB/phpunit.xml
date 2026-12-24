@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="../../../vendor/autoload.php" colors="true" cacheResult="false" stopOnFailure="true" stopOnError="true">
+    <testsuites>
+        <testsuite name="PBI19-PBI20 TiDB Integration">
+            <file>PBI19TiDbTest.php</file>
+            <file>PBI20TiDbTest.php</file>
+        </testsuite>
+    </testsuites>
+</phpunit>

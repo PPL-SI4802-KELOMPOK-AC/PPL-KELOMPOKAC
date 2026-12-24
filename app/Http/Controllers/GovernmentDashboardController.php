@@ -63,7 +63,7 @@ class GovernmentDashboardController extends Controller
         return response()->json($dashboard->areaDetail($input, $filters, $codes))
             ->header('Cache-Control', self::CACHE_CONTROL);
     }
-
+//Proses vilter dashboard dan peta
     public function data(Request $request, GovernmentDashboard $dashboard)
     {
         [$filters, , $codes] = $this->dashboardFilters->validate($request->all());

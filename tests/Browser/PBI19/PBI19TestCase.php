@@ -7,8 +7,7 @@ use Facebook\WebDriver\Chrome\ChromeOptions;
 use Facebook\WebDriver\Remote\DesiredCapabilities;
 use Facebook\WebDriver\Remote\RemoteWebDriver;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Foundation\Vite;
-use Illuminate\Http\Request;
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Dusk\Browser;
@@ -16,12 +15,17 @@ use PHPUnit\Framework\Attributes\BeforeClass;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 use Tests\Support\HasGuiDemoBrowser;
+use Tests\Support\IsolatedDuskApplication;
 use Tests\Support\StaffAccessFixture;
+use Tests\Support\TiDbGuiConnection;
+use Tests\Integration\TiDB\TiDbTestTarget;
 use Throwable;
 
 // Router ini hanya aktif pada server PHP sementara yang dimulai oleh tes ini.
 // Tile sintetis membuat tes dapat diulang tanpa membebani layanan pihak ketiga.
 if (PHP_SAPI === 'cli-server') {
+    $root = dirname(__DIR__, 3);
+    require $root.'/vendor/autoload.php';
     $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?? '';
     if ($uri === '/_pbi19-data-fail') {
         http_response_code(503);
@@ -41,29 +45,67 @@ if (PHP_SAPI === 'cli-server') {
         return;
     }
 
-    $root = dirname(__DIR__, 3);
-    $public = $root.'/public';
-    $path = rawurldecode($uri);
-    if ($path !== '/' && is_file($public.$path)) {
-        return false;
+    if (TiDbTestTarget::guiEnabled()) {
+        $public = realpath($root.'/public');
+        $file = realpath($public.rawurldecode($uri));
+        if ($file !== false && is_file($file) && str_starts_with($file, $public.DIRECTORY_SEPARATOR) && ! str_ends_with(strtolower($file), '.php')) {
+            return false;
+        }
+        $method = $_SERVER['REQUEST_METHOD'];
+        $marker = getenv('PBI19_GUI_MARKER');
+        if (! is_string($marker) || ! preg_match('/\AAUTO-TC-PBI19-GUI-[a-f0-9]{16} \z/', $marker)) {
+            http_response_code(403);
+            return true;
+        }
+        if (str_starts_with($uri, '/_dusk/login/') && (explode('/', $uri)[3] ?? '') !== (string) TiDbTestTarget::guiActorId()) {
+            http_response_code(403);
+            return true;
+        }
+        if (! in_array($method, ['GET', 'HEAD'], true)) {
+            $body = json_decode(file_get_contents('php://input'), true);
+            $allow = false;
+            if ($method === 'POST' && $uri === '/pemerintah/dashboard/tampilan') {
+                $allow = is_string($body['name'] ?? null) && str_starts_with(mb_strtolower(preg_replace('/\s+/u', ' ', $body['name'])), mb_strtolower($marker));
+            } elseif (in_array($method, ['PUT', 'DELETE'], true) && preg_match('~^/pemerintah/dashboard/tampilan/(\d+)$~D', $uri, $match)) {
+                $pdo = PBI19TiDbGuiApplication::connect(TiDbTestTarget::configuration());
+                $query = $pdo->prepare('SELECT name FROM government_dashboard_views WHERE id = ? AND user_id = ?');
+                $query->execute([$match[1], TiDbTestTarget::guiActorId()]);
+                $name = $query->fetchColumn();
+                $deletableMarker = is_string($name)
+                    && preg_match('/\AAUTO-TC-PBI19-GUI-[a-f0-9]{16} /', $name) === 1;
+                $selectedId = trim((string) (getenv('PBI19_GUI_VIEW_ID') ?: getenv('PBI19_GUI_DELETE_VIEW_ID')));
+                $selectedName = trim((string) (getenv('PBI19_GUI_VIEW_NAME') ?: getenv('PBI19_GUI_DELETE_VIEW_NAME')));
+                $explicitSelection = ($selectedId !== '' && (string) $match[1] === $selectedId)
+                    || ($selectedName !== '' && is_string($name) && $name === $selectedName);
+                $allow = $method === 'DELETE'
+                    ? ($deletableMarker || $explicitSelection)
+                    : is_string($name) && (str_starts_with($name, $marker) || $explicitSelection)
+                        && is_string($body['name'] ?? null) && (str_starts_with($body['name'], $marker) || $explicitSelection);
+            }
+            if (! $allow) {
+                http_response_code(403);
+                return true;
+            }
+        }
+        if ($uri === '/_pbi19/database') {
+            $app = PBI19TiDbGuiApplication::create();
+            $app->make(Kernel::class)->bootstrap();
+            header('Content-Type: application/json');
+            echo json_encode(TiDbGuiConnection::identity($app['db']->connection()->getPdo()), JSON_THROW_ON_ERROR);
+            return true;
+        }
+        PBI19TiDbGuiApplication::create()->handleRequest(\Illuminate\Http\Request::capture());
+
+        return true;
     }
 
-    define('LARAVEL_START', microtime(true));
-    require $root.'/vendor/autoload.php';
-    $app = require $root.'/bootstrap/app.php';
-    // Only the Dusk server ignores the workspace's active Vite dev marker.
-    $app->afterResolving(Vite::class, static function (Vite $vite): void {
-        $vite->useHotFile(getenv('PBI19_VITE_HOT_FILE'));
-    });
-    $app->handleRequest(Request::capture());
-
-    return true;
+    return require dirname(__DIR__, 3).'/tests/Support/IsolatedDuskRouter.php';
 }
 
 /**
  * Jalankan: php vendor/bin/phpunit --configuration tests/Browser/PBI19/phpunit.demo.xml
- * Chrome, server lokal, skema, dan fixture disiapkan di file ini.
- * Seluruh operasi tulis hanya menuju SQLite sementara, bukan MySQL/TiDB.
+ * Chrome dan server lokal disiapkan di file ini. Regresi memakai SQLite;
+ * TC02–TC05 dapat menggunakan TiDB uji melalui opt-in PBI19_GUI_TIDB.
  */
 trait PBI19TestCase
 {
@@ -79,6 +121,12 @@ trait PBI19TestCase
     private static int $driverPort;
 
     private static array $originalEnvironment = [];
+    private static ?int $originalWaitSeconds = null;
+
+    protected static function usesTiDbGui(): bool
+    {
+        return TiDbTestTarget::guiEnabled() && preg_match('/TC_PBI19_0[2-5]_/', static::class) === 1;
+    }
 
     #[BeforeClass]
     public static function prepare(): void
@@ -92,12 +140,27 @@ trait PBI19TestCase
             throw new RuntimeException('Folder database uji tidak dapat dibuat.');
         }
         $token = bin2hex(random_bytes(8));
-        self::$testDatabase = $directory.'/pbi19-dusk-'.$token.'.sqlite';
-        $file = fopen(self::$testDatabase, 'x');
-        if ($file === false) {
-            throw new RuntimeException('Database SQLite uji tidak dapat dibuat.');
+        $live = self::usesTiDbGui();
+        if ($live) {
+            self::$originalWaitSeconds = Browser::$waitSeconds;
+            Browser::$waitSeconds = 45;
+            $pdo = TiDbGuiConnection::connect(TiDbTestTarget::duskConfiguration());
+            TiDbTestTarget::verifySchema($pdo);
+            fwrite(STDOUT, PHP_EOL.'PBI19_PREFLIGHT '.json_encode(TiDbGuiConnection::identity($pdo), JSON_THROW_ON_ERROR).PHP_EOL);
+            $id = TiDbTestTarget::guiActorId();
+            if (! is_string($id) || ! ctype_digit($id)) {
+                throw new RuntimeException('ID akun fixture PBI-19 wajib disediakan.');
+            }
+            TiDbTestTarget::verifyGovernmentActor($pdo, $id);
+            $pdo = null;
+        } else {
+            self::$testDatabase = $directory.'/pbi19-dusk-'.$token.'.sqlite';
+            $file = fopen(self::$testDatabase, 'x');
+            if ($file === false) {
+                throw new RuntimeException('Database SQLite uji tidak dapat dibuat.');
+            }
+            fclose($file);
         }
-        fclose($file);
 
         // Idempotent: membersihkan proses/berkas milik kelas ini juga saat setup gagal.
         register_shutdown_function([self::class, 'cleanUpTestEnvironment']);
@@ -109,8 +172,21 @@ trait PBI19TestCase
                 'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
                 'APP_CONFIG_CACHE' => $directory.'/pbi19-config-'.$token.'.php',
                 'APP_ROUTES_CACHE' => $directory.'/pbi19-routes-'.$token.'.php',
-                'PBI19_VITE_HOT_FILE' => $directory.'/pbi19-vite-'.$token.'.hot',
-                'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => self::$testDatabase, 'DB_URL' => '', 'DATABASE_URL' => '',
+                'DB_CONNECTION' => $live ? 'mysql' : 'sqlite', 'DB_DATABASE' => $live ? TiDbTestTarget::DATABASE : self::$testDatabase, 'DB_URL' => '', 'DATABASE_URL' => '',
+                'GUI_TIDB_ENABLED' => $live ? '1' : '0',
+                'PBI19_GUI_TIDB' => $live ? '1' : '0',
+                'PBI20_GUI_TIDB' => $live ? '1' : '0',
+                'TIDB_GUI_ACTOR_ID' => $live ? (string) TiDbTestTarget::guiActorId() : '',
+                'TIDB_PBI19_ACTOR_ID' => $live ? (string) TiDbTestTarget::guiActorId() : '',
+                'DB_DUSK_DATABASE' => $live ? TiDbTestTarget::DATABASE : '',
+                // Keep the PBI-19 browser flow visible and slow enough for a presentation.
+                'PBI_GUI_DEMO' => '1',
+                'PBI_GUI_DEMO_STEP_MS' => '3000',
+                'PBI_GUI_DEMO_TYPING_MS' => '220',
+                'PBI_GUI_DEMO_PAGE_MS' => '4000',
+                'PBI_GUI_DEMO_CHANGE_MS' => '5000',
+                'PBI_GUI_DEMO_RESULT_MS' => '8000',
+                'PBI19_GUI_MARKER' => 'AUTO-TC-PBI19-GUI-'.$token.' ',
                 'DB_FOREIGN_KEYS' => 'true', 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'cookie',
                 // Snapshot peta mempunyai store terpisah. Fixture memakai query builder
                 // (tanpa event model), jadi tiap request harus membaca data skenario terbaru.
@@ -134,6 +210,17 @@ trait PBI19TestCase
             self::$testServer->setTimeout(null)->disableOutput();
             self::$testServer->start();
             self::waitForPort($port, self::$testServer, 'Server Laravel uji');
+            if ($live) {
+                $identity = json_decode(file_get_contents(
+                    'http://127.0.0.1:'.$port.'/_pbi19/database',
+                    false,
+                    stream_context_create(['http' => ['timeout' => 30]]),
+                ), true, flags: JSON_THROW_ON_ERROR);
+                if (($identity['db'] ?? null) !== TiDbTestTarget::DATABASE || empty($identity['tls'])) {
+                    throw new RuntimeException('PBI-19 browser server target or TLS identity is invalid.');
+                }
+                fwrite(STDOUT, 'PBI19_BROWSER '.json_encode($identity, JSON_THROW_ON_ERROR).PHP_EOL);
+            }
 
             // Port sendiri agar tidak mengganggu ChromeDriver/PBI lain.
             static::startChromeDriver(['--port='.self::$driverPort, '--log-path='.$directory.'/pbi19-chrome.log']);
@@ -146,6 +233,15 @@ trait PBI19TestCase
             self::cleanUpTestEnvironment();
             throw $exception;
         }
+    }
+
+    public function createApplication()
+    {
+        $app = self::usesTiDbGui() ? PBI19TiDbGuiApplication::create() : IsolatedDuskApplication::fromEnvironment();
+        $this->traitsUsedByTest = array_flip(class_uses_recursive(static::class));
+        $app->make(Kernel::class)->bootstrap();
+
+        return $app;
     }
 
     /** Browser terlihat secara default untuk demo. */
@@ -170,8 +266,24 @@ trait PBI19TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        if (self::usesTiDbGui()) {
+            $this->assertSame('mysql', DB::connection()->getDriverName());
+            $this->assertSame(TiDbTestTarget::DATABASE, DB::connection()->getDatabaseName());
+            TiDbGuiConnection::identity(DB::connection()->getPdo());
+            $id = TiDbTestTarget::guiActorId();
+            $this->assertTrue(is_string($id) && ctype_digit($id));
+            $actor = User::query()->findOrFail($id);
+            $this->assertSame('pemerintah', $actor->role);
+            $this->assertTrue($actor->is_active);
+            $this->assertStringEndsWith('@example.test', strtolower($actor->email));
+            $this->assertTrue(app(\App\Services\StaffAccess::class)->allows($actor, 'dashboard.view'));
+            $this->fixture = ['pemerintah' => $actor];
+
+            return;
+        }
         $this->assertSame('sqlite', DB::connection()->getDriverName());
         $this->assertSame(self::$testDatabase, DB::connection()->getDatabaseName());
+        $this->assertSame(['sqlite'], array_keys(config('database.connections')));
         $this->assertSame('array', config('map.snapshot_cache_store'));
         $this->fixture = $this->rebuildFixture();
     }
@@ -180,7 +292,7 @@ trait PBI19TestCase
     {
         try {
             $this->holdGuiDemoResult();
-            DB::disconnect('sqlite');
+            DB::disconnect(self::usesTiDbGui() ? TiDbTestTarget::CONNECTION : 'sqlite');
         } finally {
             parent::tearDown();
         }
@@ -241,17 +353,31 @@ trait PBI19TestCase
             putenv($original['process'] === false ? $key : $key.'='.$original['process']);
         }
         self::$originalEnvironment = [];
+        if (self::$originalWaitSeconds !== null) {
+            Browser::$waitSeconds = self::$originalWaitSeconds;
+            self::$originalWaitSeconds = null;
+        }
     }
 
     protected function ready(Browser $browser): void
     {
-        $browser->waitUntil('document.querySelector("[data-government-dashboard]")?.dataset.state === "ready"', 20);
+        $browser->waitUntil('document.querySelector("[data-government-dashboard]")?.dataset.state === "ready"', self::usesTiDbGui() ? 45 : 20);
     }
 
     protected function open(Browser $browser, string $query = ''): void
     {
         $browser->resize(1440, 1050)->loginAs($this->fixture['pemerintah'])->visit('/pemerintah/dashboard'.$query);
         $this->ready($browser);
+    }
+
+    /**
+     * Open the dashboard shell for saved-view scenarios without requiring the
+     * read-only map/data request to finish first.
+     */
+    protected function openSavedViews(Browser $browser): void
+    {
+        $browser->resize(1440, 1050)->loginAs($this->fixture['pemerintah'])->visit('/pemerintah/dashboard')
+            ->waitFor('[data-saved-list] summary');
     }
 
     protected function dashboardData(Browser $browser): array
@@ -298,8 +424,127 @@ trait PBI19TestCase
 
     protected function savedView(string $name, array $filters = [], ?User $owner = null): int
     {
+        if (self::usesTiDbGui()) {
+            $filters = \Tests\Support\PBI19TestData::filters();
+            $id = null;
+            $this->browse(function (Browser $browser) use ($name, $filters, &$id) {
+                $this->open($browser);
+                $browser->select('kabupaten', $filters['kabupaten'])->waitUntil('!document.querySelector("#dashboard-subdistrict").disabled')
+                    ->select('kecamatan', $filters['kecamatan'])->select('desa', $filters['desa'])
+                    ->select('year', (string) $filters['year'])->select('kondisi', $filters['kondisi'])->pressForNavigation('Terapkan');
+                $this->ready($browser);
+                $browser->press('Simpan Tampilan')->waitFor('[data-saved-form]')->type('#gov-saved-name', $name)
+                    ->pressForChange('[data-saved-form] [type=submit]')->waitForTextIn('[data-saved-items]', $name)
+                    ->assertSeeIn('[data-saved-status]', 'Tampilan disimpan.');
+                $id = DB::table('government_dashboard_views')->where('user_id', $this->fixture['pemerintah']->id)->where('name', $name)->value('id');
+                $this->assertNotNull($id);
+                $this->assertDatabaseHas('government_dashboard_views', ['id' => $id, 'user_id' => $this->fixture['pemerintah']->id, 'name' => $name] + $filters);
+                $this->reportGuiRecord('created', (int) $id);
+            });
+
+            return (int) $id;
+        }
         return ($owner ?? $this->fixture['pemerintah'])->governmentDashboardViews()
             ->create(['name' => $name, 'normalized_name' => strtolower($name)] + $filters)->id;
+    }
+
+    protected function selectedGuiView(?string $automaticNameLike = null): object
+    {
+        $this->assertTrue(self::usesTiDbGui(), 'GUI view selection requires TiDB GUI mode.');
+        $selectedId = trim((string) (getenv('PBI19_GUI_VIEW_ID') ?: getenv('PBI19_GUI_DELETE_VIEW_ID')));
+        $selectedName = trim((string) (getenv('PBI19_GUI_VIEW_NAME') ?: getenv('PBI19_GUI_DELETE_VIEW_NAME')));
+        $this->assertFalse($selectedId !== '' && $selectedName !== '', 'Use only one PBI-19 GUI view selector.');
+        if ($selectedId !== '') {
+            $this->assertTrue(ctype_digit($selectedId), 'PBI19_GUI_VIEW_ID must be numeric.');
+        }
+
+        $query = DB::table('government_dashboard_views')
+            ->where('user_id', $this->fixture['pemerintah']->id);
+        if ($selectedId !== '') {
+            $query->where('id', (int) $selectedId);
+        } elseif ($selectedName !== '') {
+            $query->where('name', $selectedName);
+        } else {
+            $query->where('name', 'like', 'AUTO-TC-PBI19-GUI-%');
+            if ($automaticNameLike !== null) {
+                $query->where('name', 'like', $automaticNameLike)
+                    ->whereNotNull('kabupaten')
+                    ->whereNotNull('kecamatan')
+                    ->whereNotNull('desa');
+            }
+            $query->orderByDesc('id');
+        }
+        $view = $query->first();
+        $this->assertNotNull($view, $selectedId !== '' || $selectedName !== ''
+            ? 'Selected dashboard configuration was not found for the active Government actor.'
+            : 'No marked PBI-19 dashboard configuration is available for automatic selection.');
+
+        return $view;
+    }
+
+    protected function demoName(string $scenario): string
+    {
+        $name = \Tests\Support\PBI19TestData::name($scenario);
+
+        return self::usesTiDbGui() ? getenv('PBI19_GUI_MARKER').$name : $name;
+    }
+
+    protected function reportGuiRecord(string $operation, int $id): void
+    {
+        if (self::usesTiDbGui()) {
+            TiDbGuiConnection::identity(DB::connection()->getPdo());
+            fwrite(STDOUT, PHP_EOL.'PBI19_GUI_TIDB '.json_encode(['operation' => $operation, 'id' => $id, 'record' => DB::table('government_dashboard_views')->where('id', $id)->first()], JSON_THROW_ON_ERROR).PHP_EOL);
+        }
+    }
+
+    protected function expectedSubmitted(array $filters): int
+    {
+        $query = DB::table('pengajuan_plts as p')->where('p.status_terkini', '<>', 'draft')
+            ->joinSub(DB::table('riwayat_status_pengajuan')->selectRaw('pengajuan_id, MIN(created_at) AS submitted_at')->where('jenis_tindakan', 'pengajuan_baru')->where('status_baru', 'diajukan')->groupBy('pengajuan_id'), 'd', 'd.pengajuan_id', '=', 'p.id');
+        if (isset($filters['year'])) {
+            $query->where('d.submitted_at', '>=', $filters['year'].'-01-01')->where('d.submitted_at', '<', ($filters['year'] + 1).'-01-01');
+        }
+        if (isset($filters['desa'])) {
+            $query->join('wilayah as w', 'w.id', '=', 'p.wilayah_id')->where('w.kode_referensi', $filters['desa']);
+            if ($filters['kondisi'] === 'unknown') {
+                $query->whereNull('w.kondisi_listrik');
+            } else {
+                $query->where('w.kondisi_listrik', $filters['kondisi']);
+            }
+        }
+
+        return $query->distinct()->count('p.id');
+    }
+
+    /** Sesuaikan fixture SQLite khusus lima TC demo dengan data filter yang dipilih. */
+    protected function prepareDemoFixture(array $filters, bool $linkRegion = false): void
+    {
+        if (self::usesTiDbGui()) {
+            TiDbGuiConnection::identity(DB::connection()->getPdo());
+            return;
+        }
+        $this->assertSame('sqlite', DB::connection()->getDriverName());
+        $this->assertSame(self::$testDatabase, DB::connection()->getDatabaseName());
+        if ($linkRegion) {
+            $master = \Tests\Support\PBI19TestData::master();
+            $district = app(\App\Services\Pengajuan\LocationCatalog::class)->districts()[$filters['kabupaten']];
+            DB::table('wilayah')->where('id', $this->fixture['region'])->update([
+                'kode_referensi' => $filters['desa'],
+                'nama_wilayah' => $master['nama_wilayah'],
+                'alamat_deskriptif' => $master['nama_wilayah'].', '.$district.', Jawa Barat',
+                'latitude' => $master['latitude'],
+                'longitude' => $master['longitude'],
+                'jumlah_kk_terdampak' => $master['jumlah_kk_terdampak'],
+                'kondisi_listrik' => $filters['kondisi'] === 'unknown' ? null : $filters['kondisi'],
+            ]);
+        }
+        // Dua pengajuan terkirim pada tahun pilihan, satu pada tahun sebelumnya. Draft tetap dikecualikan.
+        foreach (DB::table('riwayat_status_pengajuan')->get(['id', 'created_at']) as $history) {
+            $year = (int) substr($history->created_at, 0, 4) === 2026 ? $filters['year'] : $filters['year'] - 1;
+            DB::table('riwayat_status_pengajuan')->where('id', $history->id)->update([
+                'created_at' => $year.substr($history->created_at, 4),
+            ]);
+        }
     }
 
     protected function secondGovernmentUser(): User

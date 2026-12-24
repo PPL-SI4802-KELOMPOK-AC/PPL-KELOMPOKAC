@@ -25,7 +25,7 @@ class GovernmentDashboard
             ->where('jenis_tindakan', 'pengajuan_baru')->where('status_baru', 'diajukan')
             ->groupBy('pengajuan_id');
     }
-
+//memanggil data dari data base
     private function submissions(?int $year): Builder
     {
         $query = DB::table('pengajuan_plts as p')
@@ -172,7 +172,7 @@ class GovernmentDashboard
             'period' => ['year' => $year, 'label' => $year ? "Tahun $year" : 'Semua periode', 'years' => $years,
                 'description' => $description],
             'metrics' => ['submitted' => $submissions['total'], 'mapped' => count($regions['features']), 'target_kk' => $regions['unknownTarget'] ? null : $regions['target'],
-                'known_target_kk' => $regions['target'], 'served_kk' => null, 'served_percent' => null, 'completed_plts' => null],
+                'known_target_kk' => $regions['target'], 'served_kk' => null, 'served_percent' => null, 'completed_plts' => $submissions['completed']],
             'statuses' => $submissions['statuses'],
             'map' => ['type' => 'FeatureCollection', 'features' => $regions['features']],
             'areas' => (object) $areas,
@@ -193,10 +193,12 @@ class GovernmentDashboard
             // Use the same master IDs for the map, status counts and completeness notes.
             $submissions->whereIntegerInRaw('p.wilayah_id', $matchingIds);
         }
-        $statusRows = $submissions->select('p.status_terkini')
+        // Normalize completed submissions before grouping so spelling variants share one status bucket.
+        $statusExpression = "CASE WHEN LOWER(TRIM(p.status_terkini)) = 'selesai' THEN 'selesai' ELSE p.status_terkini END";
+        $statusRows = $submissions->selectRaw("$statusExpression AS status_terkini")
             ->selectRaw('COUNT(*) - COUNT(submitted_at) AS undated')
-            ->selectRaw('COUNT(*) AS total, SUM(CASE WHEN p.wilayah_id IS NULL THEN 1 ELSE 0 END) AS unlinked')
-            ->groupBy('p.status_terkini')->get();
+            ->selectRaw('COUNT(DISTINCT p.id) AS total, SUM(CASE WHEN p.wilayah_id IS NULL THEN 1 ELSE 0 END) AS unlinked')
+            ->groupByRaw($statusExpression)->get();
         $groups = $statusRows->pluck('total', 'status_terkini');
         $unlinked = (int) $statusRows->sum('unlinked');
         $globalUnlinked = $scoped ? $this->submissions($year)->whereNull('p.wilayah_id')->count() : $unlinked;
@@ -214,8 +216,9 @@ class GovernmentDashboard
                 ->when($scoped, fn ($q) => $q->whereIntegerInRaw('p.wilayah_id', $matchingIds))->count();
 
         $waiting = (int) ($groups['diajukan'] ?? 0);
+        $completed = (int) ($groups['selesai'] ?? 0);
 
-        return compact('statuses', 'total', 'waiting', 'unlinked', 'globalUnlinked', 'undated');
+        return compact('statuses', 'total', 'waiting', 'completed', 'unlinked', 'globalUnlinked', 'undated');
     }
 
     private function availableYears(): array
@@ -248,7 +251,7 @@ class GovernmentDashboard
                 'status' => self::STATUSES[$status] ?? 'Status belum dikenali', 'count' => (int) $count,
             ])->values(),
             'progress' => $progress->orderByDesc('tanggal_progres')->orderByDesc('id')->limit(10)->get(['tahap_progres', 'tanggal_progres']),
-            'unavailable' => ['KK terlayani', 'Persentase realisasi', 'PLTS selesai'],
+            'unavailable' => ['KK terlayani', 'Persentase realisasi', 'Jumlah unit PLTS terpasang'],
         ]];
     }
 

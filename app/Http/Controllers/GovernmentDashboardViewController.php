@@ -51,7 +51,7 @@ class GovernmentDashboardViewController extends Controller
         return response()->json(['data' => $saved, 'dashboard_url' => $url, 'filter_errors' => (object) $errors])
             ->header('Cache-Control', 'private, no-store');
     }
-
+//Menyiapkan filter ke database
     public function store(Request $request): JsonResponse
     {
         $views = $request->user()->governmentDashboardViews();

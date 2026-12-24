@@ -1,108 +1,111 @@
 # Pengujian GUI PBI-20 — Kandidat Prioritas Wilayah
 
-PBI-20 memiliki 8 TC utama. Setiap TC berada di satu file PHP dan berjalan dengan
-Laravel Dusk di Chrome. Skenario menguji halaman `/pemerintah/kandidat-prioritas/kelola` dengan fixture lokal.
+PBI-20 memiliki tujuh file TC utama dengan 14 metode Laravel Dusk. Seluruh metode GUI menggunakan TiDB `terangdesa_uji_tim`. Pengujian hak akses, snapshot dan integritas master dari TC08 dipertahankan melalui `KandidatPrioritasBackendTest.php` dan `KandidatPrioritasMigrationTest.php`.
 
-## Menjalankan satu TC
+## Persiapan satu kali per sesi PowerShell
 
-Jalankan perintah dari root proyek dengan PHP, dependensi Composer, Chrome, dan ChromeDriver
-yang kompatibel. Aset Vite harus sudah dibangun dan `public/build/manifest.json` harus tersedia.
-Pilih satu baris untuk menjalankan satu skenario. Nama kelas berada dalam namespace `Tests\Browser\PBI20` dan sama dengan nama file tanpa `.php`.
+Pastikan aset Vite sudah dibangun, Chrome/ChromeDriver kompatibel, serta konfigurasi TiDB pada `.env.testing` dan sertifikat CA tersedia.
 
 ```powershell
-php vendor/bin/phpunit --configuration phpunit.dusk.xml --do-not-cache-result tests/Browser/PBI20/TC_PBI20_01_MelihatDaftarKandidatTest.php
-php vendor/bin/phpunit --configuration phpunit.dusk.xml --do-not-cache-result tests/Browser/PBI20/TC_PBI20_02_MencariWilayahTest.php
-php vendor/bin/phpunit --configuration phpunit.dusk.xml --do-not-cache-result tests/Browser/PBI20/TC_PBI20_03_MenambahkanKandidatWilayahTest.php
-php vendor/bin/phpunit --configuration phpunit.dusk.xml --do-not-cache-result tests/Browser/PBI20/TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest.php
-php vendor/bin/phpunit --configuration phpunit.dusk.xml --do-not-cache-result tests/Browser/PBI20/TC_PBI20_05_MengelolaCatatanPertimbanganTest.php
-php vendor/bin/phpunit --configuration phpunit.dusk.xml --do-not-cache-result tests/Browser/PBI20/TC_PBI20_06_MengubahUrutanPrioritasTest.php
-php vendor/bin/phpunit --configuration phpunit.dusk.xml --do-not-cache-result tests/Browser/PBI20/TC_PBI20_07_MengeluarkanKandidatTest.php
-php vendor/bin/phpunit --configuration phpunit.dusk.xml --do-not-cache-result tests/Browser/PBI20/TC_PBI20_08_MemvalidasiHakAksesDanMasterWilayahTest.php
+$env:APP_ENV = 'testing'
+$env:DB_DATABASE = 'terangdesa_uji_tim'
+$env:DB_DUSK_DATABASE = 'terangdesa_uji_tim'
+$env:GUI_TIDB_ENABLED = '1'
+$env:TIDB_GUI_ACTOR_ID = '30002'
+$env:PBI20_HEADLESS = '1' # 0 untuk melihat Chrome
+$env:PBI_GUI_DEMO = '0' # 1 untuk demonstrasi dengan jeda
 ```
 
-## Menjalankan seluruh TC PBI-20
+Akun 30002 adalah akun Pemerintah fixture yang telah diverifikasi. Jika memakai akun fixture lain, ganti ID dengan akun aktif berawalan `AUTO-TC-PBI20-` dan email domain `example.test`. Variabel sesi tersebut menjaga Artisan, runner, dan aplikasi browser pada lingkungan pengujian. Kredensial berasal dari `.env.testing`.
+
+## Menjalankan TC secara mandiri
+
+Pilih satu perintah. Jalankan secara berurutan karena daftar kandidat bersifat global dan database digunakan bersama.
 
 ```powershell
-php vendor/bin/phpunit --configuration tests/Browser/PBI19/phpunit.demo.xml --testsuite 'PBI-20 Demo'
+php artisan dusk --filter="TC_PBI20_01_MelihatDaftarKandidatTest"
+php artisan dusk --filter="TC_PBI20_02_MencariWilayahTest"
+php artisan dusk --filter="TC_PBI20_03_MenambahkanKandidatWilayahTest"
+php artisan dusk --filter="TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest"
+php artisan dusk --filter="TC_PBI20_05_MengelolaCatatanPertimbanganTest"
+php artisan dusk --filter="TC_PBI20_06_MengubahUrutanPrioritasTest"
+php artisan dusk --filter="TC_PBI20_07_MengeluarkanKandidatTest"
 ```
 
-Suite GUI hanya menemukan file `TC_PBI20_*Test.php`. Untuk menjalankan pemeriksaan backend dan migration secara terpisah:
+Pada Windows, `--without-tty` dapat ditambahkan untuk menghindari peringatan TTY. `--env=testing` juga dapat ditambahkan secara eksplisit. Jika guard menolak target, periksa konfigurasi testing dan koneksi TLS sebelum menjalankan ulang.
+
+## Infrastruktur dan fixture
+
+- `PBI20TiDbApplication.php` menggunakan PDO non-persistent, maksimal tiga percobaan koneksi, dan memasang reconnector Laravel yang membuat ulang PDO TLS untuk koneksi baca/tulis. Helper juga memverifikasi nama database, versi TiDB, cipher TLS, serta sertifikat.
+- `PBI20DuskSupport.php` menyediakan autentikasi, pemeriksaan koneksi dari browser, penantian state DOM, navigasi halaman langsung berdasarkan posisi aktual, dan pembatasan mutasi melalui router loopback.
+- `BuildsCandidateFixture.php` memilih wilayah autentik secara deterministik. Pencarian duplicate TC02 menggunakan kandidat yang sudah ada untuk pembacaan, sedangkan penambahan memilih master yang belum menjadi kandidat.
+- `TracksCandidateFixture.php` menyimpan posisi awal, ID kandidat dan pengajuan yang dibuat, riwayat setelah skenario, serta posisi setelah fixture dipulihkan.
+- Setiap fixture yang baru dibuat melalui runner atau browser dilacak berdasarkan ID. Kandidat sementara dilepas hanya jika merupakan bagian ekor daftar milik metode tersebut. Jika ada kandidat bersama yang berpotensi terdampak, pelepasan ditolak dan bukti tetap tersedia.
+- Pengajuan, bukti, akun, dan profil baru juga dilepas berdasarkan ID milik metode dan identitas fixture. Foto berada pada disk lokal artefak pengujian. Master wilayah hanya dibaca.
+- Autocomplete memuat katalog kandidat melalui satu request, sedangkan pencarian wilayah menyertakan state hasil, kata kunci, dan halaman agar assertion menunggu respons terbaru.
+
+Backend dan migration test menggunakan SQLite `:memory:` terisolasi. Jalankan terpisah melalui:
 
 ```powershell
-php vendor/bin/phpunit --configuration phpunit.dusk.xml --do-not-cache-result tests/Browser/PBI20/KandidatPrioritasBackendTest.php tests/Browser/PBI20/KandidatPrioritasMigrationTest.php
+php vendor/bin/phpunit -c phpunit.dusk.xml --filter=KandidatPrioritasBackendTest tests/Browser/PBI20/KandidatPrioritasBackendTest.php
+php vendor/bin/phpunit -c phpunit.dusk.xml --filter=KandidatPrioritasMigrationTest tests/Browser/PBI20/KandidatPrioritasMigrationTest.php
 ```
 
-## Jeda demonstrasi GUI
+## Hasil eksekusi aktual, 23 Desember 2026
 
-Mode demo aktif secara bawaan untuk PBI-19 dan PBI-20, termasuk saat menjalankan satu TC dengan `phpunit.dusk.xml`. Chrome terlihat secara bawaan. [GuiDemoBrowser.php](../../Support/GuiDemoBrowser.php) menunggu dokumen siap setelah navigasi. Setiap TC tetap memakai `waitFor` dan `waitUntil` untuk menunggu kondisi aplikasi.
+Setiap class dijalankan sendiri melalui Artisan Dusk. TC01 juga dijalankan ulang dengan format perintah tanpa opsi tambahan.
 
-| Interaksi | Jeda default | Variabel lingkungan |
-| --- | ---: | --- |
-| Klik, pilihan dropdown, hover, ubah ukuran jendela, dan setelah mengisi kolom | 1800 ms | `PBI_GUI_DEMO_STEP_MS` |
-| Mengetik | 160 ms per karakter | `PBI_GUI_DEMO_TYPING_MS` |
-| Buka, muat ulang, kembali, atau maju | 2400 ms | `PBI_GUI_DEMO_PAGE_MS` |
-| Aksi simpan, ubah, hapus, atau perubahan status | 3000 ms | `PBI_GUI_DEMO_CHANGE_MS` |
-| Tampilan akhir tiap TC | 5000 ms | `PBI_GUI_DEMO_RESULT_MS` |
+| TC | PASS | FAIL | Assertion | Durasi |
+| --- | ---: | ---: | ---: | ---: |
+| TC01 | 2 | 0 | 53 | 22,54 s |
+| TC02 | 3 | 0 | 137 | 129,67 s |
+| TC03 | 1 | 0 | 83 | 53,68 s |
+| TC04 | 5 | 0 | 551 | 192,44 s |
+| TC05 | 1 | 0 | 63 | 59,49 s |
+| TC06 | 1 | 0 | 69 | 59,59 s |
+| TC07 | 1 | 0 | 52 | 29,13 s |
+| **Total** | **14** | **0** | **1008** | **546,54 s** |
 
-Jalankan satu TC, seluruh TC PBI-20, atau gabungan kedua PBI dari root proyek.
+Regresi backend menghasilkan 5 test lulus (77 assertion). Regresi migration menghasilkan 7 test lulus (69 assertion).
 
-```powershell
-$env:PBI_GUI_DEMO = "1"
-$env:PBI19_HEADLESS = "0"
-$env:PBI20_HEADLESS = "0"
-php vendor/bin/phpunit --configuration tests/Browser/PBI19/phpunit.demo.xml tests/Browser/PBI20/TC_PBI20_01_MelihatDaftarKandidatTest.php
-php vendor/bin/phpunit --configuration tests/Browser/PBI19/phpunit.demo.xml --testsuite 'PBI-20 Demo'
-php vendor/bin/phpunit --configuration tests/Browser/PBI19/phpunit.demo.xml
+Percobaan TC02 sebelum perbaikan mengalami kegagalan pemilihan fixture dan timeout pemuatan daftar. Setelah fixture, sinkronisasi DOM, dan autocomplete diperbaiki, ketiga metode berhasil dijalankan ulang bersama dalam class TC02.
+
+### Bukti koneksi dan perubahan data
+
+Keluaran `PBI20_PREFLIGHT`, `PBI20_RUNNER`, dan `PBI20_BROWSER` memuat database aktual `terangdesa_uji_tim`, server `8.0.11-TiDB-v8.5.3-serverless`, dan cipher `TLS_AES_128_GCM_SHA256`.
+
+| TC | Kandidat awal → sesudah skenario → selesai | ID kandidat yang dibuat pada eksekusi lulus | Bukti |
+| --- | --- | --- | --- |
+| TC01 | 137 → 137 → 137 | — | Daftar dan KPI sama dengan query aktual |
+| TC02 | 137 → 138/139 → 137 | 240003, 240004, 240005 | Pencarian dan pilihan lintas halaman |
+| TC03 | 137 → 138 → 137 | 240006 | HTTP 201 dan 409, satu riwayat penambahan |
+| TC04 | 137 → 139/138/140 → 137 | 240007–240012 | Pengajuan, dokumentasi, status dan riwayat fixture |
+| TC05 | 137 → 138 → 137 | 240013 | Perlu peninjauan; Peninjauan telah dijadwalkan |
+| TC06 | 137 → 140 → 137 | 240014–240016 | Tiga pertukaran, enam riwayat |
+| TC07 | 137 → 138 → 137 | 240017, 240018 | Kandidat 240017 dikeluarkan; kandidat 240018 berpindah ke posisi 138 |
+
+Bukti lengkap per metode berada di direktori sementara OS (`$env:TEMP`). Masing-masing direktori menyimpan file `*-evidence.json`, yang memuat posisi awal, posisi sesudah skenario, baris kandidat, riwayat, pengajuan, ID akun dan profil fixture, serta posisi setelah pelepasan fixture. `requests.jsonl` memuat status HTTP dan durasi request browser.
+
+| TC | Direktori artefak |
+| --- | --- |
+| TC01 | `pbi20-dusk-10d4a6f23ea989ec5652e3aa-artifacts` |
+| TC02 | `pbi20-dusk-b8689bf71e858c20b30de1ef-artifacts` |
+| TC03 | `pbi20-dusk-7d54251a064d5b35ad6cab02-artifacts` |
+| TC04 | `pbi20-dusk-4857871fa9cffb4d19787fd3-artifacts` |
+| TC05 | `pbi20-dusk-09b10b05350e6b4ec4d78d03-artifacts` |
+| TC06 | `pbi20-dusk-0594b36361cb01457d38d88d-artifacts` |
+| TC07 | `pbi20-dusk-4e4f5a840246b9581c2e70e5-artifacts` |
+
+Pemeriksaan SELECT independen setelah TC07 menemukan 137 kandidat dengan 137 posisi unik (1–137), 172 riwayat, 194 master wilayah, 45 wilayah bebas potensial, dan 24 akun Pemerintah fixture aktif. Pemetaan ID dan posisi seluruh kandidat awal identik dengan hasil akhir. Tidak ada kandidat maupun riwayat fixture ID 240001–240018 dan pengajuan fixture ID 330001–330024 yang tersisa pada TiDB uji. Pemeriksaan ID fixture tambahan juga menghasilkan nol baris tersisa untuk empat pengguna, satu profil, penugasan dan izin profil, bukti, riwayat status, verifikasi, penugasan inspeksi, dan tindak lanjut pengajuan.
+
+Untuk pemeriksaan manual, gunakan query read-only berikut.
+
+```sql
+SELECT id, wilayah_id, posisi, nama_wilayah_snapshot, catatan_pertimbangan
+FROM terangdesa_uji_tim.kandidat_prioritas ORDER BY posisi;
+
+SELECT id, kandidat_id, user_id, jenis_aktivitas, waktu_aktivitas, data_sebelum, data_sesudah
+FROM terangdesa_uji_tim.riwayat_kandidat_prioritas ORDER BY id DESC;
 ```
 
-Untuk mengubah durasi, atur variabel yang sesuai sebelum menjalankan tes. Contoh berikut mengubah jeda tindakan menjadi 2000 ms dan kemudian mengembalikannya ke nilai default. Nilai 0 menonaktifkan jeda untuk tahap yang dipilih.
-
-```powershell
-$env:PBI_GUI_DEMO_STEP_MS = "2000"
-php vendor/bin/phpunit --configuration tests/Browser/PBI19/phpunit.demo.xml --testsuite 'PBI-20 Demo'
-Remove-Item Env:PBI_GUI_DEMO_STEP_MS
-```
-
-Untuk menjalankan tes tanpa jeda demo, set `$env:PBI_GUI_DEMO = "0"` sebelum menjalankan perintah PHPUnit. Aktifkan kembali demo dengan `$env:PBI_GUI_DEMO = "1"` atau `Remove-Item Env:PBI_GUI_DEMO`. Atur `PBI20_HEADLESS=1` hanya jika Chrome tidak perlu terlihat.
-
-Jika ChromeDriver khusus diperlukan, atur `PBI20_CHROMEDRIVER` ke path executable yang kompatibel sebelum menjalankan tes.
-
-## Support, data uji, dan keamanan
-
-Trait `PBI20DuskSupport` di [PBI20DuskSupport.php](PBI20DuskSupport.php) menyiapkan server Laravel lokal, ChromeDriver, akun uji, wilayah, pengajuan, kandidat, dan riwayat sesuai kebutuhan tiap TC. TC-PBI20-03 memakai dua sesi browser.
-
-Suite GUI memakai file SQLite sementara `pbi20-dusk-<token>.sqlite` di direktori temp sistem PHP. Koneksi uji dan foreign key diperiksa sebelum skema fixture disiapkan. File SQLite dibersihkan setelah sesi uji. **TiDB tidak diakses atau diubah.** Tidak perlu mengubah `.env` atau menjalankan migration pada database proyek.
-
-## Screenshot dan hasil browser
-
-TC aktif tidak memanggil screenshot pada langkah yang berhasil. Karena itu, hasil lulus dilihat di terminal dan tidak otomatis menghasilkan screenshot.
-
-- Dusk menyimpan screenshot kegagalan, log konsol, dan sumber halaman yang direkam ke direktori temp sistem PHP `pbi20-dusk-<token>.sqlite-artifacts/`. Lokasinya dapat ditemukan dari direktori yang dikembalikan oleh `php -r "echo sys_get_temp_dir();"`.
-- Folder artefak dapat tetap tersedia setelah file SQLite dihapus untuk membantu diagnosis.
-
-## Skenario yang tersedia
-
-| TC | Skenario | File pengujian | Cakupan | Status terakhir |
-| --- | --- | --- | --- | --- |
-| TC-PBI20-01 | Melihat Daftar Kandidat | [TC_PBI20_01_MelihatDaftarKandidatTest.php](TC_PBI20_01_MelihatDaftarKandidatTest.php) | Buka halaman sebagai Pemerintah, lalu periksa kandidat yang ditampilkan, ringkasan jumlah, dan prioritas pertama. | Lulus |
-| TC-PBI20-02 | Mencari Wilayah | [TC_PBI20_02_MencariWilayahTest.php](TC_PBI20_02_MencariWilayahTest.php) | Cari wilayah di dialog tambah berdasarkan nama wilayah, kecamatan, atau kabupaten/kota. Periksa identitas hasil, penanda kandidat, pilihan beberapa wilayah lintas halaman, autocomplete tabel, serta filter kabupaten dan kondisi listrik. | Lulus |
-| TC-PBI20-03 | Menambahkan Kandidat Wilayah | [TC_PBI20_03_MenambahkanKandidatWilayahTest.php](TC_PBI20_03_MenambahkanKandidatWilayahTest.php) | Tambahkan wilayah dari satu sesi. Coba simpan pilihan yang sama dari sesi lain yang sudah membuka dialog. Periksa pesan duplikat serta hanya satu kandidat dan satu riwayat tercatat. | Lulus |
-| TC-PBI20-04 | Melihat Detail dan Indikator Kandidat | [TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest.php](TC_PBI20_04_MelihatDetailDanIndikatorKandidatTest.php) | Periksa identitas, koordinat, jumlah KK dan pengajuan per status, serta akses foto dan pagination galeri. Keterangan acuan 2024 diperiksa di bawah tabel. | Lulus |
-| TC-PBI20-05 | Mengelola Catatan Pertimbangan | [TC_PBI20_05_MengelolaCatatanPertimbanganTest.php](TC_PBI20_05_MengelolaCatatanPertimbanganTest.php) | Tambahkan catatan, edit, lalu buka ulang detail. Periksa catatan terbaru tersimpan dan riwayat mencatat petugas. | Lulus |
-| TC-PBI20-06 | Mengubah Urutan Prioritas | [TC_PBI20_06_MengubahUrutanPrioritasTest.php](TC_PBI20_06_MengubahUrutanPrioritasTest.php) | Gunakan Naik dan Turun, serta periksa batas posisi. Buka kembali daftar sebagai petugas lain dan periksa urutan 1–3 tetap tersimpan. | Lulus |
-| TC-PBI20-07 | Mengeluarkan Kandidat | [TC_PBI20_07_MengeluarkanKandidatTest.php](TC_PBI20_07_MengeluarkanKandidatTest.php) | Batalkan pengeluaran, lalu konfirmasi. Periksa posisi kandidat tersisa dirapatkan, riwayat tercatat, serta wilayah master dan pengajuan tetap ada. | Lulus |
-| TC-PBI20-08 | Memvalidasi Hak Akses dan Master Wilayah | [TC_PBI20_08_MemvalidasiHakAksesDanMasterWilayahTest.php](TC_PBI20_08_MemvalidasiHakAksesDanMasterWilayahTest.php) | Periksa pembatasan untuk tamu, akun masyarakat, dan Pemerintah nonaktif. Pastikan Pemerintah aktif masih bisa membuka detail dan menyunting catatan kandidat yang kehilangan master. | Lulus |
-
-## Status verifikasi
-
-Regresi integrasi Verifikasi dan Tindak Lanjut pada 12 Desember 2026 meluluskan **15 metode GUI pada 8 ID TC** dengan **531 assertion**. TC-PBI20-02 memiliki metode terpisah untuk pencarian penambahan dan filter daftar.
-
-Dengan jeda bawaan dan Chrome terlihat, **8 dari 8 TC PBI-20 lulus** dengan **112 assertion**. Eksekusi gabungan dengan enam TC utama dan 20 tes regresi PBI-19 meluluskan 34 tes dalam sekitar 12 menit 37 detik. Jumlah assertion dapat berubah karena Dusk mengulang pemeriksaan teks saat menunggu hasil.
-
-Pada verifikasi terpisah, tes backend dan migration PBI-20 melaporkan **11 tes dan 121 assertion** di SQLite `:memory:`.
-
-## Keterbatasan
-
-- Untuk data kosong, detail menampilkan **Belum tersedia**. Keterangan sumber KK ada di bawah tabel daftar.
-- Tes perubahan status menjalankan route Verifikasi dan Tindak Lanjut di SQLite dengan layanan `FinalVerification` yang digunakan aplikasi. Tes memeriksa rekap status pada Dashboard Pemerintah dan detail kandidat setelah dibuka ulang.
-- Dua sesi pada TC-PBI20-03 memverifikasi penolakan pilihan yang sudah kedaluwarsa. Suite ini tidak menguji transaksi tulis yang berjalan bersamaan di TiDB.
+PHP CLI 8.2.12 pada komputer pengujian masih menampilkan peringatan OpenSSL dimuat dua kali. Semua metode di atas tetap menyelesaikan verifikasi TLS dan lulus.

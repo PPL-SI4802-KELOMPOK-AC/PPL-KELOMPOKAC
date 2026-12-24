@@ -154,6 +154,38 @@ class KandidatPrioritasBackendTest extends TestCase
         }
     }
 
+    public function test_access_and_missing_master_snapshot_are_preserved(): void
+    {
+        $this->getJson(self::URL)->assertUnauthorized();
+        $this->get(self::URL.'/kelola')->assertRedirect('/login');
+        $this->actingAs($this->user('masyarakat'))->getJson(self::URL)->assertForbidden();
+        $this->get(self::URL.'/kelola')->assertForbidden();
+        $this->actingAs($this->user(active: false))->getJson(self::URL)->assertUnauthorized();
+        $this->actingAs($this->user(active: false))->get(self::URL.'/kelola')->assertRedirect('/login');
+
+        $actor = $this->user();
+        $this->actingAs($actor);
+        $region = $this->region('PBI20-SNAPSHOT');
+        $id = $this->postJson(self::URL, ['wilayah_id' => $region])->assertCreated()->json('id');
+        KandidatPrioritas::whereKey($id)->update(['wilayah_id' => null]);
+        $this->getJson(self::URL)->assertOk()
+            ->assertJsonPath('data.0.wilayah_tersedia', false)
+            ->assertJsonPath('data.0.nama_wilayah', 'Desa PBI20-SNAPSHOT');
+        $this->getJson(self::URL.'/'.$id)->assertOk()
+            ->assertJsonPath('wilayah_tersedia', false)
+            ->assertJsonPath('nama_wilayah', 'Desa PBI20-SNAPSHOT')
+            ->assertJsonPath('kode_referensi', 'PBI20-SNAPSHOT')
+            ->assertJsonPath('indikator', null);
+        $this->patchJson(self::URL.'/'.$id, ['catatan_pertimbangan' => 'Tindak lanjuti master'])->assertOk();
+        $this->assertDatabaseHas('kandidat_prioritas', [
+            'id' => $id, 'wilayah_id' => null, 'catatan_pertimbangan' => 'Tindak lanjuti master',
+        ]);
+        $this->assertDatabaseHas('wilayah', ['id' => $region]);
+        $this->assertDatabaseHas('riwayat_kandidat_prioritas', [
+            'kandidat_id' => $id, 'user_id' => $actor->id, 'jenis_aktivitas' => 'catatan_diubah',
+        ]);
+    }
+
     private function user(string $role = 'pemerintah', bool $active = true): User
     {
         $id = DB::table('users')->insertGetId(['name' => 'Petugas uji', 'role' => $role, 'is_active' => $active]);

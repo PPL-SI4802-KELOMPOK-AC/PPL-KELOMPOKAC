@@ -18,6 +18,7 @@ trait PBI09DuskSupport
         parent::setUp();
         $this->assertSame('sqlite', DB::connection()->getDriverName());
         $this->assertSame(self::$testDatabase, DB::connection()->getDatabaseName());
+        $this->assertSame(['sqlite'], array_keys(config('database.connections')));
         $this->createSchema();
     }
 

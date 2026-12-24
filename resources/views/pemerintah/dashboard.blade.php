@@ -14,7 +14,7 @@
             ['submitted', 'Total pengajuan', 'Pengajuan terkirim, tanpa draft', 'grid'],
             ['mapped', 'Wilayah terpetakan', 'Wilayah unik berkoordinat valid', 'database'],
             ['served_kk', 'KK terlayani', 'Realisasi terhadap KK sasaran', 'users'],
-            ['completed_plts', 'PLTS selesai', 'Berdasarkan catatan pemasangan', 'sun'],
+            ['completed_plts', 'PLTS selesai', 'Pengajuan berstatus Selesai', 'sun'],
         ] as [$key, $title, $help, $icon])
         <article class="panel gov-metric"><span class="gov-metric-icon">@include('admin.partials.icon', ['name' => $icon])</span><h2>{{ $title }}</h2><strong data-gov-metric="{{ $key }}">—</strong><p data-gov-help="{{ $key }}">{{ $help }}</p></article>
         @endforeach

@@ -382,6 +382,7 @@ export function dashboardAreas({ map, L, root, mapElement, json, node, signal, h
                 const target = next.village ? selected?.getBounds()
                     : next.subdistrict ? layer.getBounds()
                     : districtFeature ? L.geoJSON(districtFeature).getBounds() : null;
+                    //memfokuskan dan menyesuaikan zoom peta berdasarkan batas wilayah yang dipilih.
                 if (target?.isValid()) map.fitBounds(target, { padding: [22, 22], maxZoom: 15, animate: false });
             } else if (fit && startViewport === viewportRevision() && (!zoomRevision || zoomRevision()) && layer.getBounds().isValid()) {
                 const target = selected?.getBounds() ?? layer.getBounds();
