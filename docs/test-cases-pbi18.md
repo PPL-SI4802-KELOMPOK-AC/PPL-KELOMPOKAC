@@ -160,6 +160,8 @@ php artisan dusk --filter=test_tindak_lanjut_dan_notifikasi_tersimpan_di_tidb te
 
 ## TC-18-13 · Buat satu pengajuan menggunakan akun warga tetap
 
+TC ini berjalan tanpa jeda demonstrasi agar data pengajuan cepat tersedia; tetap menunggu formulir dan unggahan selesai.
+
 **Sebelum mulai** — Isi `DUSK_TC1813_PASSWORD` (minimal 12 karakter, pilih sendiri, jangan commit) di `.env` lokal. Pada percobaan pertama tes membuat akun `warga-tc1813@tim-uji.example.test` di TiDB uji tim; percobaan berikutnya memakai ulang email, ID, dan password yang sama. Tes tidak mengganti password. Pastikan konfigurasi R2 dapat mengunggah foto.
 
 1. Login sebagai akun warga tetap melalui formulir login asli.

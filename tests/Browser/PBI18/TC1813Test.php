@@ -17,6 +17,12 @@ final class TC1813Test extends TidbTeamDuskTestCase
     private const EMAIL = 'warga-tc1813@tim-uji.example.test';
     private const NAME = 'Warga Uji Tetap TC-18-13';
 
+    // This preparation case is intentionally fast; other PBI cases retain demo delays.
+    protected function newBrowser($driver): ReviewBrowser
+    {
+        return new ReviewBrowser($driver, 0, 0);
+    }
+
     /** TC-18-13 · Satu akun tetap membuat satu pengajuan melalui formulir asli. */
     public function test_tc_18_13_fixed_citizen_submits_one_application(): void
     {
@@ -104,9 +110,7 @@ final class TC1813Test extends TidbTeamDuskTestCase
                 fwrite(STDERR, "Review warga: http://127.0.0.1:8001/pengajuan/riwayat/{$id}\n");
                 fwrite(STDERR, "Email: ".self::EMAIL." · gunakan password DUSK_TC1813_PASSWORD milikmu.\n");
                 if ($browser instanceof ReviewBrowser) {
-                    $delay = getenv('DUSK_RESULT_PAUSE');
-                    $browser->explain('Cek satu pengajuan baru di TiDB menggunakan ID di terminal.',
-                        $delay === false ? 5000 : max(0, (int) $delay));
+                    $browser->explain('Cek satu pengajuan baru di TiDB menggunakan ID di terminal.', 0);
                 }
             });
         } finally {
