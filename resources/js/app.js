@@ -65,6 +65,16 @@ if (document.querySelector('[data-evidence-upload]')) {
     });
 }
 
+if (document.querySelector('[data-inspection-queue], [data-inspection-photo]')) {
+    import('./inspection').catch(() => {}); // The selection and evidence links also work without JavaScript.
+}
+
+if (document.querySelector('[data-inspection-map]')) {
+    import('./inspection-map').catch(() => {
+        document.querySelector('[data-inspection-map-message]').textContent = 'Peta wilayah belum dapat dimuat.';
+    });
+}
+
 if (document.querySelector('[data-dashboard]')) {
     import('./dashboard').catch(() => {
         const status = document.querySelector('[data-dashboard-status]');

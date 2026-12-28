@@ -89,10 +89,12 @@
             <span data-gov-status role="status" aria-live="polite">{{ $filterErrors ? implode(' ', array_merge(...array_values($filterErrors))) : 'Memuat data dashboard…' }}</span>
             <button class="button" type="button" data-gov-retry hidden>Coba lagi data</button>
         </div>
-        @if(Route::has('pemerintah.laporan.index'))
+        @if(Route::has('pemerintah.laporan.index') && auth()->user()?->can('staff.permission', 'laporan.view'))
             <a class="button" data-gov-report href="{{ route('pemerintah.laporan.index', array_filter(['year' => $year])) }}">Lihat laporan</a>
+        @elseif(Route::has('pemerintah.laporan.index'))
+            <button class="button" data-gov-report type="button" disabled aria-describedby="gov-report-note">@include('admin.partials.icon', ['name' => 'grid']) Lihat laporan</button>
         @else
-            <button class="button" data-gov-report type="button" disabled aria-describedby="gov-destination-note">@include('admin.partials.icon', ['name' => 'grid']) Lihat laporan</button>
+            <button class="button" data-gov-report type="button" disabled aria-describedby="gov-report-note">@include('admin.partials.icon', ['name' => 'grid']) Lihat laporan</button>
         @endif
     </div>
     <div class="gov-empty" data-gov-empty hidden><strong>Tidak ada hasil untuk filter aktif</strong><p>Ringkasan indikator kosong. Peta tetap menampilkan data master yang sesuai jika tersedia.</p></div>
@@ -136,13 +138,16 @@
                 @else
                     <button class="button" type="button" data-gov-examination disabled aria-describedby="gov-destination-note">Buka pemeriksaan pengajuan →</button>
                 @endif
-                @unless(Route::has('pemerintah.laporan.index') && Route::has('pemerintah.pemeriksaan.index'))
-                    <p class="gov-muted" id="gov-destination-note">Halaman laporan atau pemeriksaan belum tersedia pada proyek ini. Tautan akan aktif setelah halaman terkait tersedia.</p>
-                @endunless
+                @unless(Route::has('pemerintah.pemeriksaan.index'))<p class="gov-muted" id="gov-destination-note">Halaman pemeriksaan pengajuan belum tersedia pada proyek ini.</p>@endunless
             </section>
     </div>
     <details class="gov-data-notes"><summary>Kelengkapan dan sumber indikator</summary><ul data-gov-notes></ul><p>Penanda hijau memerlukan bukti pemasangan PLTS. Merah menunjukkan informasi layanan yang masih perlu dilengkapi. Sumber: database aplikasi.</p></details>
     <script type="application/json" data-gov-administration-options>@json($options)</script>
     <noscript><p>Aktifkan JavaScript untuk memuat ringkasan dan peta interaktif.</p></noscript>
 </section>
+@if(Route::has('pemerintah.laporan.index') && !auth()->user()?->can('staff.permission', 'laporan.view'))
+    <span id="gov-report-note" class="sr-only">Profil Anda belum memiliki izin melihat laporan. Hubungi Admin untuk menambahkan izin.</span>
+@elseif(!Route::has('pemerintah.laporan.index'))
+    <span id="gov-report-note" class="sr-only">Halaman laporan belum tersedia.</span>
+@endif
 @endsection

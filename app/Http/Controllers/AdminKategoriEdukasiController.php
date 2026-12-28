@@ -58,19 +58,7 @@ class AdminKategoriEdukasiController extends Controller
         try {
             $kategori->delete();
         } catch (QueryException $exception) {
-            $message = $exception->getPrevious()?->getMessage() ?? '';
-            $kategoriDipakai = match ($kategori->getConnection()->getDriverName()) {
-                'mysql', 'mariadb' => (int) ($exception->errorInfo[1] ?? 0) === 1451
-                    && Str::contains($message, 'CONSTRAINT `artikel_kategori_id_foreign`'),
-                // SQLite tidak menyebutkan nama foreign key pada pesan error.
-                'sqlite' => (
-                    ($exception->errorInfo[0] ?? null) === '23000'
-                    || (($exception->errorInfo[0] ?? null) === 'HY000' && (int) ($exception->errorInfo[1] ?? 0) === 1811)
-                )
-                    && Str::endsWith($message, 'FOREIGN KEY constraint failed')
-                    && $kategori->artikel()->useWritePdo()->exists(),
-                default => false,
-            };
+            $kategoriDipakai = $this->categoryInUse($exception, $kategori);
 
             if (! $kategoriDipakai) {
                 throw $exception;
@@ -90,17 +78,9 @@ class AdminKategoriEdukasiController extends Controller
             ['nama' => ['bail', 'required', 'string', 'max:255']],
         )->validate();
 
-        $kategori->nama = $input['nama'];
-        // Pemetaan sederhana menjaga nama_kunci tetap dalam batas 255 karakter.
-        $kategori->nama_kunci = mb_convert_case($kategori->nama, MB_CASE_LOWER_SIMPLE, 'UTF-8');
         $pesanDuplikat = 'Nama kategori sudah digunakan.';
-
-        $duplikat = KategoriEdukasi::query()->where('nama_kunci', $kategori->nama_kunci);
-        if ($kategori->exists) {
-            $duplikat->whereKeyNot($kategori->getKey());
-        }
-
-        if ($duplikat->exists()) {
+        $kategori->setName($input['nama']);
+        if ($kategori->hasDuplicateName()) {
             throw ValidationException::withMessages(['nama' => $pesanDuplikat]);
         }
 
@@ -118,5 +98,25 @@ class AdminKategoriEdukasiController extends Controller
 
             throw ValidationException::withMessages(['nama' => $pesanDuplikat]);
         }
+    }
+
+    private function categoryInUse(QueryException $exception, KategoriEdukasi $kategori): bool
+    {
+        $message = $exception->getPrevious()?->getMessage() ?? '';
+
+        $error = $exception->errorInfo ?? [];
+
+        return match ($kategori->getConnection()->getDriverName()) {
+            'mysql', 'mariadb' => (int) ($error[1] ?? 0) === 1451
+                && Str::contains($message, 'CONSTRAINT `artikel_kategori_id_foreign`'),
+            // SQLite tidak menyebutkan nama foreign key pada pesan error.
+            'sqlite' => (
+                ($error[0] ?? null) === '23000'
+                || (($error[0] ?? null) === 'HY000' && (int) ($error[1] ?? 0) === 1811)
+            )
+                && Str::endsWith($message, 'FOREIGN KEY constraint failed')
+                && $kategori->artikel()->useWritePdo()->exists(),
+            default => false,
+        };
     }
 }

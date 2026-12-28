@@ -22,48 +22,8 @@ trait PBI24Fixture
         foreach (['progres_elektrifikasi', 'riwayat_status_pengajuan', 'pengajuan_plts', 'wilayah', 'users'] as $table) {
             Schema::dropIfExists($table);
         }
-        Schema::create('users', function (Blueprint $t) {
-            $t->id();
-            $t->string('name');
-            $t->string('email')->unique();
-            $t->string('password');
-            $t->string('role');
-            $t->boolean('is_active')->default(true);
-            $t->timestamps();
-        });
-        Schema::create('wilayah', function (Blueprint $t) {
-            $t->id();
-            $t->string('kode_referensi')->nullable()->unique();
-            $t->string('nama_wilayah');
-            $t->string('tingkat_wilayah');
-            $t->text('alamat_deskriptif');
-            $t->decimal('latitude', 10, 7)->nullable();
-            $t->decimal('longitude', 11, 7)->nullable();
-            $t->string('kondisi_listrik')->nullable();
-            $t->unsignedInteger('jumlah_kk_terdampak')->nullable();
-            $t->unsignedInteger('jumlah_warga_terdampak')->nullable();
-            $t->string('sumber_data')->nullable();
-            $t->date('data_per_tanggal')->nullable();
-            $t->unsignedBigInteger('created_by')->nullable();
-        });
-        Schema::create('pengajuan_plts', function (Blueprint $t) {
-            $t->id();
-            $t->unsignedBigInteger('wilayah_id')->nullable();
-            $t->string('status_terkini');
-            $t->timestamp('status_diperbarui_pada');
-        });
-        Schema::create('riwayat_status_pengajuan', function (Blueprint $t) {
-            $t->id();
-            $t->unsignedBigInteger('pengajuan_id');
-            $t->string('status_baru');
-            $t->string('jenis_tindakan');
-            $t->timestamp('created_at');
-        });
-        Schema::create('progres_elektrifikasi', function (Blueprint $t) {
-            $t->id();
-            $t->unsignedBigInteger('wilayah_id');
-            $t->date('tanggal_progres');
-        });
+        $this->createAccessUserAndRegionTables();
+        $this->createAccessActivityTables();
         $users = [];
         foreach (['admin' => ['Admin Uji', 'admin', true], 'staff' => ['Petugas Uji', 'pemerintah', true], 'society' => ['Masyarakat Uji', 'masyarakat', true], 'inactive' => ['Petugas Nonaktif', 'pemerintah', false]] as $key => [$name,$role,$active]) {
             $user = new User(['name' => $name, 'email' => $key.'@pbi24.example.test', 'password' => 'password-khusus-uji']);
@@ -103,5 +63,55 @@ trait PBI24Fixture
     {
         return ['user_id' => $staff->id, 'profile_id' => $profile->id, 'expected_profile_id' => $staff->staffAssignment()->value('profile_id'),
             'expected_version' => $profile->fresh()->version, 'confirmed' => 1];
+    }
+
+    private function createAccessActivityTables(): void
+    {
+        Schema::create('pengajuan_plts', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('wilayah_id')->nullable();
+            $t->string('status_terkini');
+            $t->timestamp('status_diperbarui_pada');
+        });
+        Schema::create('riwayat_status_pengajuan', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('pengajuan_id');
+            $t->string('status_baru');
+            $t->string('jenis_tindakan');
+            $t->timestamp('created_at');
+        });
+        Schema::create('progres_elektrifikasi', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('wilayah_id');
+            $t->date('tanggal_progres');
+        });
+    }
+
+    private function createAccessUserAndRegionTables(): void
+    {
+        Schema::create('users', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('email')->unique();
+            $t->string('password');
+            $t->string('role');
+            $t->boolean('is_active')->default(true);
+            $t->timestamps();
+        });
+        Schema::create('wilayah', function (Blueprint $t) {
+            $t->id();
+            $t->string('kode_referensi')->nullable()->unique();
+            $t->string('nama_wilayah');
+            $t->string('tingkat_wilayah');
+            $t->text('alamat_deskriptif');
+            $t->decimal('latitude', 10, 7)->nullable();
+            $t->decimal('longitude', 11, 7)->nullable();
+            $t->string('kondisi_listrik')->nullable();
+            $t->unsignedInteger('jumlah_kk_terdampak')->nullable();
+            $t->unsignedInteger('jumlah_warga_terdampak')->nullable();
+            $t->string('sumber_data')->nullable();
+            $t->date('data_per_tanggal')->nullable();
+            $t->unsignedBigInteger('created_by')->nullable();
+        });
     }
 }

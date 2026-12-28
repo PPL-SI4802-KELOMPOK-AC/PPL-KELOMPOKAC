@@ -13,20 +13,12 @@ class TC1003_SembunyikanPengajuanDraftTest extends DuskTestCase
     {
         $account = $this->makeUser();
         $sent = $this->makeSubmission($account['user'], ['ticket' => 'PBI10-TERKIRIM']);
-        $draft = $this->makeSubmission($account['user'], [
-            'ticket' => 'PBI10-DRAFT-TERSEMBUNYI',
-            'status' => 'draft',
-            'submitted_at' => false,
-        ]);
+        $draft = $this->submissionWithoutDate($account['user'], 'PBI10-DRAFT-TERSEMBUNYI', 'draft');
 
         $this->browse(function (Browser $browser) use ($account, $sent, $draft) {
-            $this->signIn($browser, $account)
-                ->visit($this->appUrl('/pengajuan/riwayat'))
-                ->pause($this->demoPauseDuration())
-                ->assertSeeIn('tbody', $sent->nomor_tiket)
-                ->assertDontSeeIn('tbody', $draft->nomor_tiket)
-                ->assertSeeIn('.history-summary-card:first-child .history-summary-value', '1')
-                ->assertSeeIn('.history-results', 'Menampilkan 1–1 dari 1 pengajuan');
+            $this->openHistory($browser, $account);
+            $this->assertHistoryVisibility($browser, $sent, $draft)
+                ->assertSeeIn('.history-summary-card:first-child .history-summary-value', '1');
         });
     }
 }

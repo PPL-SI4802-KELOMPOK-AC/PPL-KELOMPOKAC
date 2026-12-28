@@ -24,9 +24,7 @@ class TC1008_PencarianRiwayatPengajuanTest extends DuskTestCase
         ]);
 
         $this->browse(function (Browser $browser) use ($account, $owned, $otherOwned, $otherUserSubmission) {
-            $this->signIn($browser, $account)
-                ->visit($this->appUrl('/pengajuan/riwayat'))
-                ->pause($this->demoPauseDuration())
+            $this->openHistory($browser, $account)
                 ->type('#history-search', $owned->nomor_tiket)
                 ->press('Terapkan')
                 ->pause($this->demoPauseDuration())

@@ -28,7 +28,15 @@
                     <td role="cell" class="admin-email">{{ $user->email }}</td>
                     <td role="cell" data-label="Peran"><span class="admin-role-badge" data-role="{{ $user->role }}">{{ $roles[$user->role] ?? $user->role }}</span></td>
                     <td role="cell" data-label="Akses"><span class="admin-access {{ $user->is_active ? '' : 'is-inactive' }}"><span aria-hidden="true"></span>{{ $user->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
-                    <td role="cell" class="admin-action-cell"><a class="admin-edit-link" href="{{ route('admin.users.edit', $user) }}" aria-label="Edit {{ $user->name }}">Edit<span class="admin-edit-arrow" aria-hidden="true"> ↗</span></a>@if($user->role === 'pemerintah')<a class="admin-edit-link" href="{{ route('admin.access.assignment', $user) }}">Atur profil</a>@endif</td>
+                    <td role="cell" class="admin-action-cell">
+                        <a class="admin-edit-link" href="{{ route('admin.users.edit', $user) }}" aria-label="Edit {{ $user->name }}">Edit<span class="admin-edit-arrow" aria-hidden="true"> ↗</span></a>
+                        @if($user->role === 'pemerintah')
+                            <a class="admin-edit-link" href="{{ route('admin.access.assignment', $user) }}">Atur profil</a>
+                        @endif
+                        @if(!$user->is(auth()->user()))
+                            <a class="admin-edit-link" dusk="delete-user-{{ $user->id }}" href="{{ route('admin.users.delete', $user) }}" aria-label="Hapus akun {{ $user->name }}">Hapus</a>
+                        @endif
+                    </td>
                 </tr>
             @empty
                 <tr role="row" class="admin-empty-row"><td role="cell" colspan="5" class="admin-empty"><span class="admin-empty-icon" aria-hidden="true">@include('admin.partials.icon', ['name' => 'users'])</span><strong>{{ $counts->sum() ? 'Tidak ada pengguna yang cocok.' : 'Belum ada pengguna terdaftar.' }}</strong><span>{{ $counts->sum() ? 'Coba kata pencarian, peran, atau akses lain.' : 'Tambahkan pengguna pertama untuk memulai.' }}</span>@if(!empty($filters['q']) || !empty($filters['role']) || !empty($filters['access']))<a class="button" href="{{ route('admin.users.index') }}">Hapus semua filter</a>@endif</td></tr>

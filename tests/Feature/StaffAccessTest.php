@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AdminActivityLog;
 use App\Models\StaffAccessProfile;
 use App\Models\User;
+use App\Services\StaffAccess;
 use App\Services\StaffAccessAudit;
 use App\Services\StaffPermissionCatalog;
 use Illuminate\Database\QueryException;
@@ -222,6 +223,34 @@ class StaffAccessTest extends TestCase
         $this->deleteJson('/admin/hak-akses/'.$other->id, $this->profileInput($other))->assertStatus(503);
         $this->assertDatabaseHas('staff_access_profiles', ['id' => $other->id]);
         $this->assertSame(['wilayah.view'], $other->permissionCodes());
+    }
+
+    public function test_grants_are_loaded_once_per_get_and_revocation_applies_on_the_next_request(): void
+    {
+        $staff = $this->fixture['staff'];
+        DB::enableQueryLog();
+        $this->actingAs($staff)->get('/pemerintah/wilayah')->assertOk();
+        $queries = collect(DB::getQueryLog())->filter(fn ($entry) => str_contains($entry['query'], 'staff_profile_permissions'));
+        DB::disableQueryLog();
+        $this->assertCount(1, $queries);
+
+        DB::table('staff_profile_assignments')->where('user_id', $staff->id)->delete();
+        $this->get('/pemerintah/wilayah')->assertForbidden();
+    }
+
+    public function test_assignable_staff_requires_both_permissions_in_one_query(): void
+    {
+        $access = app(StaffAccess::class);
+        $staff = $this->fixture['staff'];
+        $profile = $this->accessProfile(permissions: ['antrean.view', 'antrean.assign']);
+        DB::table('staff_profile_assignments')->where('user_id', $staff->id)->update(['profile_id' => $profile->id]);
+        DB::enableQueryLog();
+        $this->assertSame([$staff->id], $access->assignableStaff()->pluck('id')->all());
+        $this->assertCount(1, DB::getQueryLog());
+        DB::disableQueryLog();
+
+        DB::table('staff_profile_permissions')->where('profile_id', $profile->id)->where('permission_code', 'antrean.view')->delete();
+        $this->assertEmpty($access->assignableStaff());
     }
 
     public function test_new_unassigned_staff_have_no_implicit_grants_and_login_falls_back_to_public_map(): void

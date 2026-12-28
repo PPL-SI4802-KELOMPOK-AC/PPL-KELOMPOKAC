@@ -3,15 +3,15 @@
 namespace Tests\Browser\PBI08;
 
 use App\Models\PengajuanPlts;
-use App\Models\User;
-use App\Services\Pengajuan\LocationCatalog;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
+use Tests\Support\SubmissionFixture;
 
 class test_tc_08_02_memperbaiki_data_sebelum_mengirimTest extends DuskTestCase
 {
+    use SignsInForSubmission;
+
     /**
      * ID TC: TC-08-02
      * Skenario: Memperbaiki data sebelum mengirim.
@@ -28,55 +28,20 @@ class test_tc_08_02_memperbaiki_data_sebelum_mengirimTest extends DuskTestCase
         $password = 'password-uji-tc-08-02';
         $userName = 'Pengguna Uji PBI08 TC02';
 
-        $catalog = app(LocationCatalog::class);
-
         $alamatAwal = 'Kampung Lama, RT 01';
         $alamatBaru = 'Kampung Baru, RT 02';
 
-        $alamatTersimpanAwal = $catalog->address([
-            'kabupaten' => '3205',
-            'kecamatan' => 'Cikelet',
-            'desa' => '32.05.30.2010',
-            'alamat' => $alamatAwal,
-        ]);
+        $alamatTersimpanAwal = SubmissionFixture::address($alamatAwal);
+        $alamatTersimpanBaru = SubmissionFixture::address($alamatBaru);
 
-        $alamatTersimpanBaru = $catalog->address([
-            'kabupaten' => '3205',
-            'kecamatan' => 'Cikelet',
-            'desa' => '32.05.30.2010',
-            'alamat' => $alamatBaru,
-        ]);
+        $user = SubmissionFixture::user($userName, $email, $password);
 
-        $user = new User;
-        $user->name = $userName;
-        $user->email = $email;
-        $user->password = Hash::make($password);
-        $user->role = 'masyarakat';
-        $user->is_active = true;
-        $user->save();
+        $draft = SubmissionFixture::submission($user, 'Ringkasan draft PBI08 TC02', SubmissionFixture::draftTicket());
 
-        $draft = new PengajuanPlts;
-        $draft->user_id = $user->id;
-        $draft->nomor_tiket = 'DRAFT-DUSK-'.Str::upper(Str::random(12));
-        $draft->ringkasan_pengajuan = 'Ringkasan draft PBI08 TC02';
-        $draft->status_terkini = 'draft';
-        $draft->status_diperbarui_pada = now();
-        $draft->save();
-
-        $draft->lokasi()->create([
-            'alamat_deskriptif' => $alamatTersimpanAwal,
-            'latitude' => null,
-            'longitude' => null,
-        ]);
+        SubmissionFixture::location($draft, $alamatTersimpanAwal);
 
         try {
-            $draft->bukti()->create([
-                'nama_file_asli' => 'tc-08-02-foto.png',
-                'path_file' => "bukti-pengajuan/{$draft->id}/tc-08-02-foto.png",
-                'mime_type' => 'image/png',
-                'ukuran_byte' => 1024,
-                'keterangan' => null,
-            ]);
+            SubmissionFixture::photo($draft, 'tc-08-02-foto.png');
 
             $this->browse(function (Browser $browser) use (
                 $email,
@@ -85,24 +50,16 @@ class test_tc_08_02_memperbaiki_data_sebelum_mengirimTest extends DuskTestCase
                 $alamatBaru,
                 $draft
             ) {
-                $browser->visit('http://127.0.0.1:8000/login')
-                    ->type('email', $email)
-                    ->type('password', $password)
-                    ->press('Masuk')
-                    ->visit('http://127.0.0.1:8000/pengajuan/lokasi/ringkasan')
+                $this->openReview($browser, $email, $password)
                     ->assertPathIs('/pengajuan/lokasi/ringkasan')
                     ->assertSee($alamatAwal)
                     ->assertSee('Draft tersimpan')
                     ->clickLink('Ubah data lokasi')
                     ->assertPathIs('/pengajuan/lokasi')
                     ->assertInputValue('input[name="draft_id"]', (string) $draft->id)
-                    ->assertInputValue('#alamat', $alamatAwal)
-                    ->clear('#alamat')
-                    ->type('#alamat', $alamatBaru)
-                    ->click('button[name="action"][value="save"]')
-                    ->waitForText('Draft lokasi berhasil disimpan.')
-                    ->assertPathIs('/pengajuan/lokasi')
-                    ->assertInputValue('#alamat', $alamatBaru)
+                    ->assertInputValue('#alamat', $alamatAwal);
+                $this->saveAddress($browser, $alamatBaru);
+                $browser
                     ->visit('http://127.0.0.1:8000/pengajuan/lokasi/ringkasan')
                     ->assertPathIs('/pengajuan/lokasi/ringkasan')
                     ->assertSee($alamatBaru)
@@ -124,10 +81,18 @@ class test_tc_08_02_memperbaiki_data_sebelum_mengirimTest extends DuskTestCase
             );
             $this->assertSame(1, $draft->bukti()->count());
         } finally {
-            $draft->bukti()->delete();
-            $draft->lokasi()->delete();
-            $draft->delete();
+            SubmissionFixture::removeDraft($draft);
             $user->delete();
         }
+    }
+
+    private function saveAddress(Browser $browser, string $alamatBaru): void
+    {
+        $browser->clear('#alamat')
+            ->type('#alamat', $alamatBaru)
+            ->click('button[name="action"][value="save"]')
+            ->waitForText('Draft lokasi berhasil disimpan.')
+            ->assertPathIs('/pengajuan/lokasi')
+            ->assertInputValue('#alamat', $alamatBaru);
     }
 }

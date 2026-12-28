@@ -2,11 +2,9 @@
 
 namespace Tests\Browser\PBI08;
 
-use App\Models\PengajuanPlts;
-use App\Models\User;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\DuskTestCase;
+use Tests\Support\SubmissionFixture;
 
 class test_tc_08_14_membuka_tanda_terima_milik_orang_lain_atau_draftTest extends DuskTestCase
 {
@@ -19,37 +17,13 @@ class test_tc_08_14_membuka_tanda_terima_milik_orang_lain_atau_draftTest extends
     public function test_tc_08_14_membuka_tanda_terima_milik_orang_lain_atau_draft(): void
     {
         sleep(3); // Jeda demo agar durasi test lebih mudah diamati.
-        $pemilik = new User;
-        $pemilik->name = 'Pemilik Pengajuan Uji PBI08 TC14';
-        $pemilik->email = 'dusk-pbi08-'.Str::uuid().'@example.test';
-        $pemilik->password = Hash::make('password-uji-tc-08-14');
-        $pemilik->role = 'masyarakat';
-        $pemilik->is_active = true;
-        $pemilik->save();
+        $pemilik = SubmissionFixture::user('Pemilik Pengajuan Uji PBI08 TC14', 'dusk-pbi08-'.Str::uuid().'@example.test', 'password-uji-tc-08-14');
 
-        $penggunaLain = new User;
-        $penggunaLain->name = 'Pengguna Lain Uji PBI08 TC14';
-        $penggunaLain->email = 'dusk-pbi08-'.Str::uuid().'@example.test';
-        $penggunaLain->password = Hash::make('password-uji-tc-08-14');
-        $penggunaLain->role = 'masyarakat';
-        $penggunaLain->is_active = true;
-        $penggunaLain->save();
+        $penggunaLain = SubmissionFixture::user('Pengguna Lain Uji PBI08 TC14', 'dusk-pbi08-'.Str::uuid().'@example.test', 'password-uji-tc-08-14');
 
-        $terkirim = new PengajuanPlts;
-        $terkirim->user_id = $pemilik->id;
-        $terkirim->nomor_tiket = 'PLTS-'.now()->format('Ymd').'-'.Str::ulid();
-        $terkirim->ringkasan_pengajuan = 'Informasi privat pengajuan terkirim TC-08-14';
-        $terkirim->status_terkini = 'diajukan';
-        $terkirim->status_diperbarui_pada = now();
-        $terkirim->save();
+        $terkirim = SubmissionFixture::submission($pemilik, 'Informasi privat pengajuan terkirim TC-08-14', 'PLTS-'.now()->format('Ymd').'-'.Str::ulid(), 'diajukan');
 
-        $draft = new PengajuanPlts;
-        $draft->user_id = $pemilik->id;
-        $draft->nomor_tiket = 'DRAFT-DUSK-'.Str::upper(Str::random(12));
-        $draft->ringkasan_pengajuan = 'Informasi privat draft belum terkirim TC-08-14';
-        $draft->status_terkini = 'draft';
-        $draft->status_diperbarui_pada = now();
-        $draft->save();
+        $draft = SubmissionFixture::submission($pemilik, 'Informasi privat draft belum terkirim TC-08-14', SubmissionFixture::draftTicket());
 
         try {
             // Pengguna lain tidak boleh membuka tanda terima milik pemilik.
@@ -75,9 +49,7 @@ class test_tc_08_14_membuka_tanda_terima_milik_orang_lain_atau_draftTest extends
             $terkirim->lokasi()->delete();
             $terkirim->delete();
 
-            $draft->bukti()->delete();
-            $draft->lokasi()->delete();
-            $draft->delete();
+            SubmissionFixture::removeDraft($draft);
 
             $pemilik->delete();
             $penggunaLain->delete();

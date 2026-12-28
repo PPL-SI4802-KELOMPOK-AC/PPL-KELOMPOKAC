@@ -10,11 +10,8 @@ class TC0501PencarianKataKunciLengkapTest extends PBI05BrowserTestCase
     public function test_tc_05_01_cari_dengan_kata_kunci_lengkap(): void
     {
         $this->browse(function (Browser $browser) {
-            $this->openMap($browser, self::KEYWORD)
-                ->assertPathIs('/peta-wilayah')
-                ->assertInputValue('q', self::KEYWORD);
-            $this->assertGreaterThan(0, $this->resultTotal($browser));
-            $this->assertMatchingRows($browser, self::KEYWORD);
+            $this->openMap($browser, self::KEYWORD);
+            $this->assertKeywordResults($browser);
             $browser->screenshot('tc-05-01-kata-kunci-lengkap');
         });
     }

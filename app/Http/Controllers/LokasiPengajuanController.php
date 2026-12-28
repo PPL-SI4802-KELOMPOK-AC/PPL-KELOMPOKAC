@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\SaveLokasiPengajuanRequest;
+use App\Models\LokasiPengajuan;
 use App\Models\PengajuanPlts;
 use App\Models\User;
 use App\Services\Pengajuan\LocationCatalog;
@@ -18,13 +19,7 @@ class LokasiPengajuanController extends Controller
     {
         $draft = PengajuanPlts::with(['lokasi', 'bukti'])->where('user_id', $request->user()->id)
             ->where('status_terkini', 'draft')->latest('id')->first();
-        $values = $draft?->lokasi ? $catalog->addressFields($draft->lokasi->alamat_deskriptif) : [];
-        $values += ['kabupaten' => '', 'kecamatan' => '', 'desa' => '', 'alamat' => ''];
-        $values += ['latitude' => $draft?->lokasi?->latitude ?? '', 'longitude' => $draft?->lokasi?->longitude ?? ''];
-        foreach (array_keys($values) as $field) {
-            $value = old($field, $values[$field]);
-            $values[$field] = is_scalar($value) ? (string) $value : '';
-        }
+        $values = $this->locationValues($draft?->lokasi, $catalog);
         $villages = is_string($values['kabupaten']) ? $catalog->villages($values['kabupaten']) : [];
 
         return response()->view('pengajuan.lokasi', compact('draft', 'values', 'villages') + ['districts' => $catalog->districts()])
@@ -42,23 +37,7 @@ class LokasiPengajuanController extends Controller
     {
         $input = $request->validated();
         DB::transaction(function () use ($request, $input, $catalog, $regions) {
-            // Satu draft lokasi aktif per akun. Kunci akun mencegah duplikasi saat
-            // dua permintaan pertama diterima bersamaan atau tombol diklik ulang.
-            User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
-            $query = PengajuanPlts::where('user_id', $request->user()->id)->lockForUpdate();
-            if (! empty($input['draft_id'])) {
-                $draft = $query->whereKey($input['draft_id'])->firstOrFail();
-                abort_unless($draft->status_terkini === 'draft', 409, 'Pengajuan ini sudah bukan draft. Muat ulang halaman.');
-            } else {
-                $draft = $query->where('status_terkini', 'draft')->latest('id')->first();
-            }
-            if (! $draft) {
-                $draft = new PengajuanPlts;
-                $draft->user_id = $request->user()->id;
-                $draft->nomor_tiket = 'DRAFT-'.Str::uuid();
-                $draft->status_terkini = 'draft';
-                $draft->status_diperbarui_pada = now();
-            }
+            $draft = $this->lockedDraft($request->user()->id, $input['draft_id'] ?? null);
             $village = $catalog->selection($input['kabupaten'], $input['kecamatan'], $input['desa']);
             $draft->wilayah_id = $regions->fromCode($village['code']);
             $draft->ringkasan_pengajuan = Str::limit('Lokasi '.$village['name'].', '.$catalog->districts()[$input['kabupaten']], 255, '');
@@ -71,5 +50,34 @@ class LokasiPengajuanController extends Controller
 
         return redirect()->route($request->input('action') === 'continue' ? 'pengajuan.bukti' : 'pengajuan.lokasi')
             ->with('location_saved', 'Draft lokasi berhasil disimpan.');
+    }
+
+    private function lockedDraft(int $userId, mixed $draftId): PengajuanPlts
+    {
+        // Satu draft lokasi aktif per akun. Kunci akun mencegah duplikasi saat
+        // dua permintaan pertama diterima bersamaan atau tombol diklik ulang.
+        User::whereKey($userId)->lockForUpdate()->firstOrFail();
+        $query = PengajuanPlts::where('user_id', $userId)->lockForUpdate();
+        if (! empty($draftId)) {
+            $draft = $query->whereKey($draftId)->firstOrFail();
+            abort_unless($draft->status_terkini === 'draft', 409, 'Pengajuan ini sudah bukan draft. Muat ulang halaman.');
+        } else {
+            $draft = $query->where('status_terkini', 'draft')->latest('id')->first();
+        }
+
+        return $draft ?? PengajuanPlts::newDraft($userId);
+    }
+
+    private function locationValues(?LokasiPengajuan $location, LocationCatalog $catalog): array
+    {
+        $values = $location ? $catalog->addressFields($location->alamat_deskriptif) : [];
+        $values += ['kabupaten' => '', 'kecamatan' => '', 'desa' => '', 'alamat' => ''];
+        $values += ['latitude' => $location?->latitude ?? '', 'longitude' => $location?->longitude ?? ''];
+        foreach (array_keys($values) as $field) {
+            $value = old($field, $values[$field]);
+            $values[$field] = is_scalar($value) ? (string) $value : '';
+        }
+
+        return $values;
     }
 }

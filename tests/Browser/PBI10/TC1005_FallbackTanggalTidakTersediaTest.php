@@ -17,15 +17,10 @@ class TC1005_FallbackTanggalTidakTersediaTest extends DuskTestCase
             'ticket' => 'PBI10-BERTANGGAL',
             'submitted_at' => Carbon::create(2026, 10, 1, 8, 0),
         ]);
-        $missingDate = $this->makeSubmission($account['user'], [
-            'ticket' => 'PBI10-TANPA-TANGGAL',
-            'submitted_at' => false,
-        ]);
+        $missingDate = $this->submissionWithoutDate($account['user'], 'PBI10-TANPA-TANGGAL');
 
         $this->browse(function (Browser $browser) use ($account, $dated, $missingDate) {
-            $this->signIn($browser, $account)
-                ->visit($this->appUrl('/pengajuan/riwayat'))
-                ->pause($this->demoPauseDuration())
+            $this->openHistory($browser, $account)
                 ->assertSeeIn('tbody tr:first-child', $dated->nomor_tiket)
                 ->assertSeeIn('tbody tr:nth-child(2)', $missingDate->nomor_tiket)
                 ->assertSeeIn('tbody tr:nth-child(2)', 'Tanggal tidak tersedia');

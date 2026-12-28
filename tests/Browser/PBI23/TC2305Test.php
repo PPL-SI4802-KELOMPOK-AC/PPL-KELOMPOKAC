@@ -16,8 +16,8 @@ class TC2305Test extends PBI23TestCase
             $b->assertInputValue('password', '')->assertInputValue('password_confirmation', '')
                 ->typeSlowly('name', 'Warga Password Tetap', $this->typingPause())->pause($this->stepPause())->press('Simpan perubahan')->pause($this->stepPause())->waitForText('Perubahan pengguna berhasil disimpan.');
             $this->assertSame($hash, $user->fresh()->password);
-            $b->logout()->visit('/login')->pause($this->stepPause())->typeSlowly('email', $user->email, $this->typingPause())->pause($this->stepPause())->typeSlowly('password', 'password-khusus-uji', $this->typingPause())->pause($this->stepPause())
-                ->press('Masuk')->pause($this->stepPause())->waitForLocation('/peta-wilayah')->assertSee('Warga Password Tetap');
+            $this->attemptPreviousPassword($b, $user->email)
+                ->waitForLocation('/peta-wilayah')->assertSee('Warga Password Tetap');
             $this->capture($b, 'TC-23-05-password-lama-tetap');
         });
     }

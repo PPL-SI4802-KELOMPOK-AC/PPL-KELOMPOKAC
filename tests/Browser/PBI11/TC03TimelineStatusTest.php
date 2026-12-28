@@ -15,26 +15,21 @@ class TC03TimelineStatusTest extends PBI11TestCase
      */
     public function test_latest_submission_status_is_displayed_after_update(): void
     {
-        $this->browse(function (Browser $browser) {
-            try {
-                $this->login($browser, 'pemohon-pbi11@example.test');
-                $browser->visit(route('pengajuan.terkirim', $this->fixture['pengajuan']))->pause(2000)
-                    ->assertSeeIn('@status-terkini', 'Diperiksa');
+        $this->asApplicant(function (Browser $browser) {
+            $browser->visit(route('pengajuan.terkirim', $this->fixture['pengajuan']))->pause(2000)
+                ->assertSeeIn('@status-terkini', 'Diperiksa');
 
-                DB::table('pengajuan_plts')
-                    ->where('id', $this->fixture['pengajuan'])
-                    ->update([
-                        'status_terkini' => 'diverifikasi',
-                        'status_diperbarui_pada' => '2026-11-17 10:00:00',
-                    ]);
+            DB::table('pengajuan_plts')
+                ->where('id', $this->fixture['pengajuan'])
+                ->update([
+                    'status_terkini' => 'diverifikasi',
+                    'status_diperbarui_pada' => '2026-11-17 10:00:00',
+                ]);
 
-                $browser->refresh()->pause(2000)
-                    ->assertSee('PLTS-PBI11-001')
-                    ->assertSeeIn('@status-terkini', 'Diverifikasi')
-                    ->assertSeeIn('[data-status-history]', 'Diperiksa');
-            } finally {
-                $browser->pause(3000);
-            }
+            $browser->refresh()->pause(2000)
+                ->assertSee('PLTS-PBI11-001')
+                ->assertSeeIn('@status-terkini', 'Diverifikasi')
+                ->assertSeeIn('[data-status-history]', 'Diperiksa');
         });
     }
 }

@@ -12,7 +12,7 @@ final class TC1507Test extends PBI15TestCase
         $this->browse(function (Browser $browser) use ($id) {
             $browser->loginAs($this->fixture['staff'])->visit(self::PAGE.$id);
             $this->postFromBrowser($browser, $id);
-            $this->postFromBrowser($browser, $id, action: 'diproses', initialStatus: 'diverifikasi');
+            $this->postFromBrowser($browser, $id, transition: ['tindakan' => 'diproses', 'status_awal' => 'diverifikasi']);
             $this->assertState($id, 'diproses', 2);
             $browser->press('Konfirmasi verifikasi')->assertSee('Status pengajuan sudah berubah.')
                 ->assertSeeIn('@status-pengajuan', 'Diproses');

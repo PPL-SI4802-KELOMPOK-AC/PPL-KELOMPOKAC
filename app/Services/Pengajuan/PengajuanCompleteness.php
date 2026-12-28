@@ -39,7 +39,8 @@ class PengajuanCompleteness
         if ($errors === [] && $villageCode !== null) {
             $wilayah = Wilayah::query()->where('kode_referensi', $villageCode);
             if ($lockWilayah) {
-                $wilayah->sharedLock();
+                // TiDB requires FOR UPDATE to lock the row with its default settings.
+                $wilayah->lockForUpdate();
             }
 
             if ($wilayah->first(['kondisi_listrik'])?->kondisi_listrik === 'sudah_berlistrik') {

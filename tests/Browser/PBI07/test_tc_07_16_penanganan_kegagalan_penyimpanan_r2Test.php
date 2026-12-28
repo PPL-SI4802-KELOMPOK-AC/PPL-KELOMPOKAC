@@ -2,19 +2,17 @@
 
 namespace Tests\Browser\PBI07;
 
-use App\Models\PengajuanPlts;
-use App\Models\User;
 use Illuminate\Filesystem\FilesystemAdapter;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Mockery;
 use RuntimeException;
 use Tests\DuskTestCase;
+use Tests\Support\SubmissionFixture;
 
 class test_tc_07_16_penanganan_kegagalan_penyimpanan_r2Test extends DuskTestCase
 {
+    use UploadsEvidence;
+
     /**
      * ID TC: TC-07-16
      * Skenario: Gagal menyimpan foto ke Cloudflare R2.
@@ -32,32 +30,8 @@ class test_tc_07_16_penanganan_kegagalan_penyimpanan_r2Test extends DuskTestCase
         sleep(3); // Jeda demo agar durasi test mudah diamati.
         $photoPath = __DIR__.DIRECTORY_SEPARATOR.'tc-07-16-foto-valid.png';
 
-        $user = new User;
-        $user->name = 'Pengguna Uji PBI07 TC16';
-        $user->email = 'dusk-pbi07-'.Str::uuid().'@example.test';
-        $user->password = Hash::make('password-uji-tc-07-16');
-        $user->role = 'masyarakat';
-        $user->is_active = true;
-        $user->save();
-
-        $draft = new PengajuanPlts;
-        $draft->user_id = $user->id;
-        $draft->nomor_tiket = 'DUSK-'.Str::upper(Str::random(16));
-        $draft->ringkasan_pengajuan = 'Draft lokasi untuk pengujian TC-07-16';
-        $draft->status_terkini = 'draft';
-        $draft->status_diperbarui_pada = now();
-        $draft->save();
-
-        $draft->lokasi()->create([
-            'alamat_deskriptif' => 'Desa Uji PBI07 TC16, Kecamatan Uji, Kabupaten Uji',
-            'latitude' => -6.914744,
-            'longitude' => 107.609810,
-        ]);
-
-        $png = base64_decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6l1sAAAAASUVORK5CYII=',
-            true
-        );
+        [$user, $draft] = SubmissionFixture::evidenceCase('16');
+        $png = SubmissionFixture::png();
 
         try {
             file_put_contents($photoPath, $png);
@@ -72,23 +46,7 @@ class test_tc_07_16_penanganan_kegagalan_penyimpanan_r2Test extends DuskTestCase
                 ->with('r2')
                 ->andReturn($diskR2Palsu);
 
-            $csrfToken = Str::random(40);
-
-            $response = $this->actingAs($user)
-                ->withSession(['_token' => $csrfToken])
-                ->post('/pengajuan/lokasi/bukti', [
-                    '_token' => $csrfToken,
-                    'draft_id' => $draft->id,
-                    'photos' => [
-                        new UploadedFile(
-                            $photoPath,
-                            'tc-07-16-foto-valid.png',
-                            'image/png',
-                            null,
-                            true
-                        ),
-                    ],
-                ]);
+            $response = $this->uploadPhoto($user, $draft, $photoPath);
 
             $response->assertRedirect('/pengajuan/lokasi/bukti')
                 ->assertSessionHasErrors([
@@ -97,9 +55,7 @@ class test_tc_07_16_penanganan_kegagalan_penyimpanan_r2Test extends DuskTestCase
 
             $this->assertSame(0, $draft->bukti()->count());
         } finally {
-            $draft->bukti()->delete();
-            $draft->lokasi()->delete();
-            $draft->delete();
+            SubmissionFixture::removeDraft($draft);
             $user->delete();
 
             if (file_exists($photoPath)) {

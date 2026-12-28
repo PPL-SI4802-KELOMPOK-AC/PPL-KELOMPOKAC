@@ -59,4 +59,12 @@ abstract class PBI05BrowserTestCase extends DuskTestCase
         $browser->assertMissing('[data-map-empty]');
     }
 
+
+    protected function assertKeywordResults(Browser $browser): void
+    {
+        $browser->assertPathIs('/peta-wilayah')
+            ->assertInputValue('q', self::KEYWORD);
+        $this->assertGreaterThan(0, $this->resultTotal($browser));
+        $this->assertMatchingRows($browser, self::KEYWORD);
+    }
 }

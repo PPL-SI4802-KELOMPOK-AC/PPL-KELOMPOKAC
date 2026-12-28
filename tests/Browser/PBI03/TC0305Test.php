@@ -2,7 +2,6 @@
 
 namespace Tests\Browser\PBI03;
 
-use Illuminate\Support\Facades\DB;
 use Laravel\Dusk\Browser;
 use Tests\Browser\MapDuskTestCase;
 
@@ -17,20 +16,9 @@ class PBI03TC0305Test extends MapDuskTestCase
         $missing = $this->addSampleRegion('3204', 5, null, true);
 
         $this->browse(function (Browser $browser) use ($missing) {
-            $this->openMap($browser);
-            $data = $this->mapData($browser);
-            $this->assertSame(5, $data['summary']['total']);
-            $this->assertSame(4, $data['summary']['located']);
-            $this->assertSame(1, $data['summary']['unlocated']);
-            $this->assertSame(4, $this->representedLocations($data['features']));
-            $missingRecord = collect($data['list']['data'])->firstWhere('id', $missing['id']);
-            $this->assertNotNull($missingRecord);
-            $this->assertNull($missingRecord['location']);
+            $missingRecord = $this->assertUnlocatedRegion($browser, $missing, 5);
             $this->assertNotEmpty($missingRecord['location_unavailable_reason']);
-            $browser->assertSeeIn('[data-map-data-status]', '1 lokasi belum tersedia')
-                ->assertCount('[data-map-rows] tr', 5)
-                ->assertSeeIn('[data-map-rows] tr[data-id="'.$missing['id'].'"]', 'Belum tersedia')
-                ->assertAttribute('[data-map-panel]', 'data-state', 'ready');
+            $this->assertUnavailableRow($browser, $missing, 5);
         });
     }
 }

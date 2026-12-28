@@ -15,9 +15,7 @@ class TC1001_TampilkanRiwayatPengajuanTest extends DuskTestCase
         $submission = $this->makeSubmission($account['user'], ['ticket' => 'PBI10-TC1001']);
 
         $this->browse(function (Browser $browser) use ($account, $submission) {
-            $this->signIn($browser, $account)
-                ->visit($this->appUrl('/pengajuan/riwayat'))
-                ->pause($this->demoPauseDuration())
+            $this->openHistory($browser, $account)
                 ->assertPathIs('/pengajuan/riwayat')
                 ->assertSee('Riwayat Pengajuan Anda')
                 ->assertSeeIn('tbody tr:first-child', $submission->nomor_tiket)

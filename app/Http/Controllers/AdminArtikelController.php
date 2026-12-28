@@ -261,4 +261,5 @@ class AdminArtikelController extends Controller
             'ringkasan.string' => 'Ringkasan artikel harus berupa teks.',
         ]);
     }
+
 }

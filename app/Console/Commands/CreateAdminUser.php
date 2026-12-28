@@ -6,11 +6,12 @@ use App\Models\User;
 use App\Services\AdminActivityRecorder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Schema;
 
 class CreateAdminUser extends Command
 {
+    use ValidatesNewAccount;
+
     protected $signature = 'admin:create {email? : Email akun admin baru} {--name= : Nama admin}';
     protected $description = 'Buat akun admin baru; kata sandi diminta secara tersembunyi.';
 
@@ -27,16 +28,7 @@ class CreateAdminUser extends Command
             'password' => $this->secret('Kata sandi (8–72 karakter)'),
             'password_confirmation' => $this->secret('Konfirmasi kata sandi'),
         ];
-        $validator = Validator::make($input, [
-            'name' => ['required', 'string', 'max:150'],
-            'email' => ['required', 'email', 'max:254', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8', 'max:72', 'confirmed'],
-        ]);
-        if ($validator->fails()) {
-            foreach ($validator->errors()->all() as $message) {
-                $this->error($message);
-            }
-
+        if (! $this->validAccount($input, 8, 72)) {
             return self::FAILURE;
         }
         $user = new User(['name' => $input['name'], 'email' => $input['email'], 'password' => $input['password']]);

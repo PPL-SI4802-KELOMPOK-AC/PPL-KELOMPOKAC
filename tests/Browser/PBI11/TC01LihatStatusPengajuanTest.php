@@ -14,22 +14,25 @@ class TC01LihatStatusPengajuanTest extends PBI11TestCase
      */
     public function test_owner_can_view_their_own_submission_status(): void
     {
-        $this->browse(function (Browser $browser) {
-            try {
-                $this->login($browser, 'pemohon-pbi11@example.test');
-                $browser->assertPathIs('/peta-wilayah');
+        $this->asApplicant(function (Browser $browser) {
+            $browser->assertPathIs('/peta-wilayah');
 
-                $detail = route('pengajuan.terkirim', ['pengajuan' => $this->fixture['pengajuan']]);
+            $params = ['pengajuan' => $this->fixture['pengajuan']];
+            $detail = route('pengajuan.riwayat.show', $params);
+            $receipt = route('pengajuan.terkirim', $params);
 
-                $browser->visit(route('pengajuan.riwayat'))->pause(2000)
-                    ->click('a[href="'.$detail.'"]')
-                    ->waitForLocation(parse_url($detail, PHP_URL_PATH))
-                    ->assertSeeIn('.submission-receipt', 'PLTS-PBI11-001')
-                    ->assertSeeIn('@status-terkini', 'Diperiksa')
-                    ->assertSeeIn('[data-status-history]', 'Pengajuan sedang diperiksa.');
-            } finally {
-                $browser->pause(3000);
-            }
+            $browser->visit(route('pengajuan.riwayat'))
+                ->waitFor('a[href="'.$detail.'"]')
+                ->click('a[href="'.$detail.'"]')
+                ->waitForLocation(parse_url($detail, PHP_URL_PATH))
+                ->assertSee('PLTS-PBI11-001')
+                ->assertSeeIn('[data-detail-status]', 'Sedang Diperiksa');
+
+            $browser->visit($receipt)
+                ->waitForLocation(parse_url($receipt, PHP_URL_PATH))
+                ->assertSeeIn('.submission-receipt', 'PLTS-PBI11-001')
+                ->assertSeeIn('@status-terkini', 'Diperiksa')
+                ->assertSeeIn('[data-status-history]', 'Pengajuan sedang diperiksa.');
         });
     }
 }

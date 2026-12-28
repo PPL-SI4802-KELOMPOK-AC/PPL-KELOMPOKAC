@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="../../../vendor/autoload.php" colors="true" cacheResult="false">
+    <php>
+        <env name="PBI_GUI_DEMO" value="1"/>
+    </php>
+    <testsuites>
+        <testsuite name="PBI-19 Demo">
+            <directory prefix="TC_PBI19_">.</directory>
+        </testsuite>
+        <testsuite name="PBI-20 Demo">
+            <directory prefix="TC_PBI20_">../PBI20</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

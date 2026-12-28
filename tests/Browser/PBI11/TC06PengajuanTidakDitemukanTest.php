@@ -14,23 +14,18 @@ class TC06PengajuanTidakDitemukanTest extends PBI11TestCase
      */
     public function test_nonexistent_submission_returns_404(): void
     {
-        $this->browse(function (Browser $browser) {
-            try {
-                $this->login($browser, 'pemohon-pbi11@example.test');
-                $browser->assertPathIs('/peta-wilayah');
+        $this->asApplicant(function (Browser $browser) {
+            $browser->assertPathIs('/peta-wilayah');
 
-                $browser->visit('/pengajuan/lokasi/terkirim/999999')->pause(2000)
-                    ->assertDontSee('PLTS-PBI11-001');
+            $browser->visit('/pengajuan/lokasi/terkirim/999999')->pause(2000)
+                ->assertDontSee('PLTS-PBI11-001');
 
-                $this->assertSame(
-                    404,
-                    $browser->driver->executeScript(
-                        'return window.performance.getEntriesByType("navigation")[0].responseStatus'
-                    )
-                );
-            } finally {
-                $browser->pause(3000);
-            }
+            $this->assertSame(
+                404,
+                $browser->driver->executeScript(
+                    'return window.performance.getEntriesByType("navigation")[0].responseStatus'
+                )
+            );
         });
     }
 }

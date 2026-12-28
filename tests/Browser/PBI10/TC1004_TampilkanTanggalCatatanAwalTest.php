@@ -21,12 +21,6 @@ class TC1004_TampilkanTanggalCatatanAwalTest extends DuskTestCase
         ]);
         $expectedDate = $initialDate->locale('id')->translatedFormat('d M Y');
 
-        $this->browse(function (Browser $browser) use ($account, $submission, $expectedDate) {
-            $this->signIn($browser, $account)
-                ->visit($this->appUrl('/pengajuan/riwayat'))
-                ->pause($this->demoPauseDuration())
-                ->assertSeeIn('tbody tr:first-child', $submission->nomor_tiket)
-                ->assertSeeIn('tbody tr:first-child', $expectedDate);
-        });
+        $this->assertFirstHistoryRow($account, [$submission->nomor_tiket, $expectedDate]);
     }
 }

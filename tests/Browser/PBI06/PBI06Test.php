@@ -41,9 +41,9 @@ class PBI06Test extends DuskTestCase
 
         $browser->driver->manage()->deleteAllCookies();
 
-        return $browser->visit($this->appUrl('/pengajuan/lokasi'))->waitFor('#email')
-            ->type('email', $user->email)->type('password', 'password-lokasi')->press('Masuk')
-            ->waitFor('select#kabupaten:enabled');
+        $browser->visit($this->appUrl('/pengajuan/lokasi'))->waitFor('#email');
+        $browser->type('email', $user->email)->type('password', 'password-lokasi');
+        return $browser->press('Masuk')->waitFor('select#kabupaten:enabled');
     }
 
     private function selectVillage(Browser $browser): Browser
@@ -62,8 +62,8 @@ class PBI06Test extends DuskTestCase
     {
         $this->browse(function (Browser $browser) {
             $this->openForm($browser)->assertDisabled('[data-location-next]');
-            $this->selectVillage($browser)->assertDisabled('[data-location-next]')
-                ->type('#alamat', 'Kampung Uji')->assertEnabled('[data-location-next]');
+            $this->selectVillage($browser)->assertDisabled('[data-location-next]');
+            $browser->type('#alamat', 'Kampung Uji')->assertEnabled('[data-location-next]');
         });
     }
 
@@ -72,34 +72,41 @@ class PBI06Test extends DuskTestCase
         $this->browse(function (Browser $browser) {
             $this->fillForm($browser)->press('Simpan draft')->waitForText('Draft lokasi berhasil disimpan.');
             $id = $browser->value('[name=draft_id]');
-            $browser->refresh()->waitFor('#alamat')->assertInputValue('#alamat', 'Kampung Uji')
-                ->assertInputValue('#latitude', '')->assertInputValue('#longitude', '')
-                ->type('#alamat', 'Alamat Revisi')->press('Simpan draft')->waitForText('Draft lokasi berhasil disimpan.')
-                ->refresh()->waitFor('#alamat')->assertInputValue('#alamat', 'Alamat Revisi')
-                ->assertInputValue('[name=draft_id]', $id);
+            $browser->refresh()->waitFor('#alamat');
+            $browser->assertInputValue('#alamat', 'Kampung Uji')
+                ->assertInputValue('#latitude', '')
+                ->assertInputValue('#longitude', '');
+            $browser->type('#alamat', 'Alamat Revisi')->press('Simpan draft');
+            $browser->waitForText('Draft lokasi berhasil disimpan.');
+            $browser->refresh()->waitFor('#alamat');
+            $browser->assertInputValue('#alamat', 'Alamat Revisi')->assertInputValue('[name=draft_id]', $id);
         });
     }
 
     public function test_pbi06_tc03_simpan_dan_hapus_titik(): void
     {
         $this->browse(function (Browser $browser) {
-            $this->fillForm($browser)->waitFor('[data-location-center]:enabled')->click('[data-location-center]')
-                ->waitFor('.location-point-icon')->type('#latitude', '-7,5812')->type('#longitude', '107,6984')
-                ->press('Simpan draft')->waitForText('Draft lokasi berhasil disimpan.')
-                ->refresh()->waitFor('.location-point-icon');
+            $this->fillForm($browser)->waitFor('[data-location-center]:enabled');
+            $browser->click('[data-location-center]')->waitFor('.location-point-icon');
+            $browser->type('#latitude', '-7,5812')->type('#longitude', '107,6984');
+            $browser->press('Simpan draft')->waitForText('Draft lokasi berhasil disimpan.');
+            $browser->refresh()->waitFor('.location-point-icon');
             $this->assertEquals(-7.5812, $browser->value('#latitude'));
             $this->assertEquals(107.6984, $browser->value('#longitude'));
-            $browser->click('[data-location-clear]')->press('Simpan draft')->waitForText('Draft lokasi berhasil disimpan.')
-                ->refresh()->waitFor('#latitude')->assertInputValue('#latitude', '')->assertInputValue('#longitude', '');
+            $browser->click('[data-location-clear]')->press('Simpan draft');
+            $browser->waitForText('Draft lokasi berhasil disimpan.');
+            $browser->refresh()->waitFor('#latitude');
+            $browser->assertInputValue('#latitude', '')->assertInputValue('#longitude', '');
         });
     }
 
     public function test_pbi06_tc04_lanjut_bukti_dan_kembali(): void
     {
         $this->browse(function (Browser $browser) {
-            $this->fillForm($browser)->click('[data-location-next]')->waitFor('[data-evidence-upload]')
-                ->assertPathIs('/pengajuan/lokasi/bukti')->clickLink('Kembali ke data lokasi')
-                ->waitFor('#alamat')->assertInputValue('#alamat', 'Kampung Uji')->assertSelected('#desa', '32.05.30.2010');
+            $this->fillForm($browser)->click('[data-location-next]')->waitFor('[data-evidence-upload]');
+            $browser->assertPathIs('/pengajuan/lokasi/bukti');
+            $browser->clickLink('Kembali ke data lokasi')->waitFor('#alamat');
+            $browser->assertInputValue('#alamat', 'Kampung Uji')->assertSelected('#desa', '32.05.30.2010');
         });
     }
 
@@ -117,9 +124,9 @@ class PBI06Test extends DuskTestCase
                     return fetchAsli.apply(this, args);
                 };
                 JS);
-            $browser->select('#kabupaten', '3201')->waitFor('[data-administration-retry]')
-                ->assertSelected('#desa', '')->click('[data-administration-retry]')
-                ->waitFor('select#kecamatan:enabled');
+            $browser->select('#kabupaten', '3201')->waitFor('[data-administration-retry]');
+            $browser->assertSelected('#desa', '');
+            $browser->click('[data-administration-retry]')->waitFor('select#kecamatan:enabled');
         });
     }
 
@@ -128,8 +135,8 @@ class PBI06Test extends DuskTestCase
         $this->browse(function (Browser $browser) {
             // URL tile pada server uji lokal mengembalikan 404.
             $this->openForm($browser)->waitForText('peta dasar gagal dimuat');
-            $this->selectVillage($browser)->type('#alamat', 'Kampung Uji')
-                ->assertInputValue('#latitude', '')->assertEnabled('[data-location-next]');
+            $this->selectVillage($browser)->type('#alamat', 'Kampung Uji');
+            $browser->assertInputValue('#latitude', '')->assertEnabled('[data-location-next]');
         });
     }
 
@@ -138,7 +145,8 @@ class PBI06Test extends DuskTestCase
         $this->browse(function (Browser $browser) {
             $this->fillForm($browser);
             foreach ([390, 320] as $width) {
-                $browser->resize($width, 900)->assertVisible('button[value=save]')
+                $browser->resize($width, 900);
+                $browser->assertVisible('button[value=save]')
                     ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
             }
         });

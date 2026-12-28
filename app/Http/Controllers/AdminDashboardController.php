@@ -26,13 +26,11 @@ class AdminDashboardController extends Controller
             $timings[$name] = round((hrtime(true) - $start) / 1e6, 2);
             return $result;
         };
-        $userStats = $measure('users_summary_ms', fn () => User::query()->select('role')
-            ->selectRaw('COUNT(*) AS total, SUM(CASE WHEN is_active = ? THEN 1 ELSE 0 END) AS active_total', [true])
-            ->groupBy('role')->get());
+        $stats = $measure('summary_ms', fn () => $this->summaryCounts());
+        $userStats = $stats->where('source', 'users');
         $roles = $userStats->pluck('total', 'role');
         $activeUsers = (int) $userStats->sum('active_total');
-        $statuses = $measure('statuses_ms', fn () => PengajuanPlts::query()->select('status_terkini')
-            ->selectRaw('COUNT(*) AS total')->groupBy('status_terkini')->pluck('total', 'status_terkini'));
+        $statuses = $stats->where('source', 'submissions')->pluck('total', 'status_terkini');
         $submitted = $statuses->except('draft')->sum();
         $inProgress = collect(['diajukan', 'diperiksa', 'diverifikasi', 'diproses'])
             ->sum(fn ($status) => (int) ($statuses[$status] ?? 0));
@@ -54,5 +52,17 @@ class AdminDashboardController extends Controller
             $serverTiming[] = $name.';dur='.$duration;
         }
         return response($html)->header('Server-Timing', implode(', ', $serverTiming));
+    }
+
+    private function summaryCounts(): \Illuminate\Support\Collection
+    {
+        $statuses = PengajuanPlts::query()
+            ->selectRaw("'submissions' AS source, NULL AS role, status_terkini, COUNT(*) AS total, NULL AS active_total")
+            ->groupBy('status_terkini');
+
+        return User::query()->toBase()
+            ->selectRaw("'users' AS source, role, NULL AS status_terkini, COUNT(*) AS total")
+            ->selectRaw('SUM(CASE WHEN is_active = ? THEN 1 ELSE 0 END) AS active_total', [true])
+            ->groupBy('role')->unionAll($statuses)->get();
     }
 }

@@ -39,19 +39,13 @@ class TC04StatusDitolakTest extends PBI11TestCase
             'catatan' => 'Dokumen persyaratan tidak lengkap.',
         ]);
 
-        $this->browse(function (Browser $browser) {
-            try {
-                $this->login($browser, 'pemohon-pbi11@example.test');
-
-                $browser->visit(route('pengajuan.terkirim', [
-                    'pengajuan' => $this->fixture['pengajuan'],
-                ]))->pause(2000)
-                    ->assertSeeIn('.submission-receipt', 'PLTS-PBI11-001')
-                    ->assertSeeIn('@status-terkini', 'Ditolak')
-                    ->assertSeeIn('[data-status-history]', 'Dokumen persyaratan tidak lengkap.');
-            } finally {
-                $browser->pause(3000);
-            }
+        $this->asApplicant(function (Browser $browser) {
+            $browser->visit(route('pengajuan.terkirim', [
+                'pengajuan' => $this->fixture['pengajuan'],
+            ]))->pause(2000)
+                ->assertSeeIn('.submission-receipt', 'PLTS-PBI11-001')
+                ->assertSeeIn('@status-terkini', 'Ditolak')
+                ->assertSeeIn('[data-status-history]', 'Dokumen persyaratan tidak lengkap.');
         });
     }
 }

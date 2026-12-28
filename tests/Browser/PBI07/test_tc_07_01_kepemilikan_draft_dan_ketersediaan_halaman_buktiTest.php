@@ -2,15 +2,15 @@
 
 namespace Tests\Browser\PBI07;
 
-use Laravel\Dusk\Browser;
-use App\Models\PengajuanPlts;
-use App\Models\User;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
+use Tests\Support\SubmissionFixture;
 
 class test_tc_07_01_kepemilikan_draft_dan_ketersediaan_halaman_buktiTest extends DuskTestCase
 {
+    use SignsInForSubmission;
+
     /**
      * ID: TC-07-01
      * Fokus pengujian: Kepemilikan draft dan ketersediaan halaman bukti.
@@ -25,37 +25,15 @@ class test_tc_07_01_kepemilikan_draft_dan_ketersediaan_halaman_buktiTest extends
         $password = 'password-uji-tc-07-01';
         $address = 'Desa Uji PBI07, Kecamatan Uji, Kabupaten Uji';
 
-        $user = new User;
-        $user->name = 'Pengguna Uji PBI07';
-        $user->email = $email;
-        $user->password = Hash::make($password);
-        $user->role = 'masyarakat';
-        $user->is_active = true;
-        $user->save();
+        $user = SubmissionFixture::user('Pengguna Uji PBI07', $email, $password);
 
-        $draft = new PengajuanPlts;
-        $draft->user_id = $user->id;
-        $draft->nomor_tiket = 'DUSK-'.Str::upper(Str::random(16));
-        $draft->ringkasan_pengajuan = 'Draft lokasi untuk pengujian TC-07-01';
-        $draft->status_terkini = 'draft';
-        $draft->status_diperbarui_pada = now();
-        $draft->save();
+        $draft = SubmissionFixture::submission($user, 'Draft lokasi untuk pengujian TC-07-01', 'DUSK-'.Str::upper(Str::random(16)));
 
-        $draft->lokasi()->create([
-            'alamat_deskriptif' => $address,
-            'latitude' => -6.914744,
-            'longitude' => 107.609810,
-        ]);
+        SubmissionFixture::location($draft, $address, -6.914744, 107.609810);
 
         try {
             $this->browse(function (Browser $browser) use ($email, $password, $address) {
-                $browser->visit('http://127.0.0.1:8000/login')
-                    ->type('email', $email)
-                        ->pause(500)
-                    ->type('password', $password)
-                        ->pause(500)
-                    ->press('Masuk')
-                    ->pause(700)
+                $this->signIn($browser, $email, $password)
                     ->waitForLocation('/peta-wilayah')
                     ->visit('http://127.0.0.1:8000/pengajuan/lokasi/bukti')
                     ->pause(900)

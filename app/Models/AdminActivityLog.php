@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class AdminActivityLog extends Model
 {
-    public const ACTIONS = ['user.created' => 'Tambah pengguna', 'user.updated' => 'Ubah pengguna',
+    public const ACTIONS = ['user.created' => 'Tambah pengguna', 'user.updated' => 'Ubah pengguna', 'user.deleted' => 'Hapus pengguna',
         'access.profile.created' => 'Tambah profil hak akses', 'access.profile.updated' => 'Ubah profil dan izin',
         'access.profile.deactivated' => 'Nonaktifkan profil', 'access.profile.assigned' => 'Tetapkan profil petugas',
         'access.profile.deleted' => 'Hapus profil hak akses'];

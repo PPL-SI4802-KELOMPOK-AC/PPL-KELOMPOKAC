@@ -1,6 +1,6 @@
 # SCRUM-20 · PBI-15 · Tindak lanjut pengajuan
 
-Setiap skenario ada di satu file di [tests/Browser/PBI15](../tests/Browser/PBI15). Contohnya, TC-15-01 ada di `TC1501Test.php`, sedangkan dua skenario kewenangan ada di `TC1505ATest.php` dan `TC1505BTest.php`. Jalankan perintah berfilter di bawah masing-masing skenario dari root proyek. Tiap filter membuat akun dan pengajuannya sendiri di SQLite sementara. Sumber hasil verifikasi pada Chrome Dusk adalah fixture. Integrasi dengan PBI-14 belum teruji.
+Setiap skenario ada di satu file di [tests/Browser/PBI15](../tests/Browser/PBI15). Contohnya, TC-15-01 ada di `TC1501Test.php`, sedangkan dua skenario kewenangan ada di `TC1505ATest.php` dan `TC1505BTest.php`. Jalankan perintah berfilter di bawah masing-masing skenario dari root proyek. Tiap filter membuat akun dan pengajuannya sendiri di SQLite sementara. TC-15-01 memfinalkan hasil melalui halaman PBI-14. Skenario lain menyiapkan kondisi awal langsung pada skema yang sama. Semua skenario memakai pembaca hasil final aplikasi.
 
 | Status awal | Hasil verifikasi yang diperlukan | Tindakan petugas | Status akhir | Alasan wajib atau opsional |
 |---|---|---|---|---|
@@ -13,32 +13,34 @@ Hasil kosong atau draf mengunci tindakan. `ditolak` dan `selesai` mengakhiri alu
 
 ## Demo sprint review
 
-1. Pada lingkungan uji Dusk, gunakan tiket yang sudah ditugaskan kepada petugas dengan izin tindak lanjut. Buka **Antrean pemeriksaan**, **Lihat detail**, lalu **Buka tindak lanjut**.
-2. Tunjukkan bahwa tiket tanpa hasil final tidak memiliki tombol tindakan. Gunakan tiket kedua dengan hasil final yang mendukung kelanjutan, klik **Konfirmasi verifikasi**, dan muat ulang untuk memperlihatkan status serta riwayatnya.
+1. Gunakan tiket uji yang ditugaskan kepada petugas berizin verifikasi dan tindak lanjut. Buka **Antrean pemeriksaan**, **Lihat detail**, lalu **Buka verifikasi**.
+2. Pilih **Layak**, klik **Finalkan hasil**, lalu setujui konfirmasi. Klik **Buka tindak lanjut** dan tunjukkan bahwa status masih **Diajukan**. Klik **Konfirmasi verifikasi** dan muat ulang untuk memperlihatkan status serta riwayatnya.
 3. Buka **Daftar tindak lanjut** melalui menu **Tindak lanjut**. Lanjutkan tiket dengan **Mulai tindak lanjut** dan **Selesaikan tindak lanjut**.
 4. Pada tiket dengan hasil final yang mendukung penolakan, klik **Tolak pengajuan** dengan alasan kosong untuk melihat pesan validasi. Isi alasan dan simpan. Buka tanda terima sebagai pengusul dan tunjukkan alasannya.
 
-Di aplikasi biasa, tindakan tetap terkunci sampai sumber PBI-14 tersambung.
+Setelah verifikasi final, tiket keluar dari antrean pemeriksaan. Petugas yang ditugaskan dapat membukanya kembali dari **Tindak lanjut**. Tombol tindakan saat ini langsung mengubah status. Tahap draf tindak lanjut yang diminta Jira belum tersedia.
 
 ## Koordinasi integrasi
 
-- **Yusuf · PBI-14** — Sepakati sumber hasil berdasarkan `pengajuan_id`, kondisi final, dan nilai asli untuk mendukung kelanjutan atau penolakan. Petakan nilai tersebut ke hasil internal `FinalVerification`. Jika hasil final bisa direvisi, sepakati versi dan perlindungan terhadap perubahan hasil ketika tindakan sedang disimpan. Verifikasi pula nilai `tindak_lanjut` di kolom `jenis_tindakan` pada skema TiDB.
-- **Fajri · PBI-24** — Sepakati nama izin sementara `tindak-lanjut.manage` sebelum menjalankan migration di lingkungan bersama. Profil mendapat izin melalui pengelolaan hak akses. Aplikasi juga memeriksa penugasan dari `inspection_assignments`.
+- **Yusuf · PBI-14** — `FinalVerification` membaca `verification_results` berdasarkan `pengajuan_id` dan `is_final = true`. Hasil `layak` mendukung kelanjutan dan `tidak_layak` mendukung penolakan. Hasil kosong, draf, atau nilai lain mengunci tindakan.
+- **Fajri · PBI-24** — Kode izin tindak lanjut adalah `tindak-lanjut.manage`. Setelah izin terdaftar melalui migration, Admin dapat memberikannya ke profil lewat pengelolaan hak akses. Aplikasi juga memeriksa penugasan dari `inspection_assignments`.
 - **SCRUM-23 · PBI-18** — Listener dapat memakai `PengajuanStatusChanged` setelah transaksi berhasil commit. Event membawa ID pengajuan, ID riwayat, status sebelumnya dan status baru. ID riwayat bisa dipakai untuk mengenali notifikasi perubahan yang sama.
 
 ## TC-15-01 · Hasil final mendukung kelanjutan
 
 **Tujuan** — Membuktikan perubahan status dan satu riwayat bertahan setelah muat ulang, serta menguji kelanjutan sampai selesai.
 
-**Akun dan data awal** — Pemerintah aktif berizin dan ditugaskan pada PLTS-UJI-1 berstatus `diajukan`, dengan hasil final yang mendukung kelanjutan.
+**Akun dan data awal** — Petugas Pemerintah aktif berizin antrean, verifikasi dan tindak lanjut. Petugas ditugaskan pada PLTS-UJI-1 berstatus `diajukan` tanpa hasil verifikasi.
 
-1. Buka **Antrean pemeriksaan**, klik **Lihat detail**, lalu **Buka tindak lanjut**.
-2. Klik **Konfirmasi verifikasi** tanpa memasukkan alasan. Tunggu pesan berhasil lalu muat ulang halaman.
-3. Periksa status **Diverifikasi** dan tepat satu entri **Diajukan → Diverifikasi**.
-4. Klik **Kembali ke daftar tindak lanjut**, buka **PLTS-UJI-1**, lalu klik **Mulai tindak lanjut**.
-5. Periksa status **Diproses**, klik **Selesaikan tindak lanjut**, lalu periksa **Selesai** dan hilangnya formulir.
+1. Buka **Antrean pemeriksaan**, klik **Lihat detail**, lalu **Buka verifikasi**.
+2. Pilih **Layak**, klik **Finalkan hasil**, lalu setujui dialog konfirmasi.
+3. Klik **Buka tindak lanjut**. Periksa hasil **Layak**, status **Diajukan**, dan jumlah notifikasi yang masih nol.
+4. Klik **Konfirmasi verifikasi**. Tunggu pesan berhasil lalu muat ulang halaman.
+5. Periksa status **Diverifikasi**, tepat satu entri **Diajukan → Diverifikasi** dan satu notifikasi.
+6. Klik **Kembali ke daftar tindak lanjut**, buka **PLTS-UJI-1**, lalu klik **Mulai tindak lanjut**.
+7. Periksa status **Diproses**, klik **Selesaikan tindak lanjut**, lalu periksa **Selesai** dan hilangnya formulir.
 
-**Hasil yang diharapkan** — Tiga perubahan berurutan tercatat. Entri pertama memuat pengajuan, status awal, status baru, petugas dan waktu.
+**Hasil yang diharapkan** — Finalisasi mencatat satu entri hasil verifikasi tanpa mengubah status. Tiga perubahan berikutnya tercatat sebagai tindak lanjut. Entri tindak lanjut pertama memuat pengajuan, status awal, status baru, petugas dan waktu.
 
 `php artisan dusk --filter=test_tc_15_01_final_verification_allows_follow_up`
 
@@ -167,3 +169,19 @@ Di aplikasi biasa, tindakan tetap terkunci sampai sumber PBI-14 tersambung.
 **Hasil yang diharapkan** — Ada satu riwayat penolakan. Pengusul melihat alasan. Warga lain mendapat 404 dan alasannya tidak tampil.
 
 `php artisan dusk --filter=test_tc_15_09_rejection_reason_is_visible_only_to_the_applicant_among_residents`
+
+## TC-15-10 · Daftar dan detail pada layar ponsel
+
+**Tujuan** — Memastikan petugas dapat membuka tiket yang ditugaskan melalui menu ponsel tanpa menggulir ke samping.
+
+**Akun dan data awal** — Petugas Pemerintah aktif dengan izin antrean dan tindak lanjut. Petugas ditugaskan pada tiket PLTS-20261212-01ABCDEFGHJKMNPQRSTVWXYZ12 berstatus Diajukan dengan hasil final Layak. Tiket PLTS-UJI-2 memiliki hasil Tidak layak dan tidak ditugaskan kepada petugas tersebut.
+
+1. Buka **Antrean pemeriksaan** pada layar 320 × 720 piksel.
+2. Tekan **Menu**, lalu pilih **Tindak lanjut**.
+3. Periksa nomor tiket panjang dan hasil **Layak** pada **Daftar tindak lanjut**. Pastikan tiket PLTS-UJI-2 dan hasilnya tidak terlihat.
+4. Tekan **Lihat detail**. Cocokkan nomor pengajuan, status **Diajukan**, dan ketersediaan tombol **Konfirmasi verifikasi**. Biarkan tombol itu tanpa diklik.
+5. Pastikan kedua halaman muat dalam lebar layar. Periksa bahwa tidak ada perubahan status atau riwayat.
+
+**Hasil yang diharapkan** — Petugas hanya melihat penugasannya sendiri. Tombol membuka detail yang sesuai dan kedua halaman tidak melebar melampaui layar.
+
+`php artisan dusk --filter=test_tc_15_10_mobile_list_opens_assigned_ticket_without_overflow`
