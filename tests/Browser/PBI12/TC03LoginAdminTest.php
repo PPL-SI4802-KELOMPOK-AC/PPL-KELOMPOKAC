@@ -10,11 +10,7 @@ class TC03LoginAdminTest extends PBI12TestCase
     public function test_tc_pbi12_03_login_admin(): void
     {
         $this->withFreshSession(function (Browser $browser) {
-            $this->login(
-                $browser,
-                'tom@mail.com',
-                self::PASSWORD_ADMIN
-            );
+            $this->login($browser, $this->fixture['admin']);
 
             $browser->assertPathIs('/admin/ringkasan')
                 ->assertSee('Ringkasan operasional');

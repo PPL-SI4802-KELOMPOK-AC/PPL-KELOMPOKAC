@@ -17,8 +17,10 @@ class TC06PengajuanTidakDitemukanTest extends PBI11TestCase
         $this->asApplicant(function (Browser $browser) {
             $browser->assertPathIs('/peta-wilayah');
 
-            $browser->visit('/pengajuan/lokasi/terkirim/999999')->pause(2000)
-                ->assertDontSee('PLTS-PBI11-001');
+            $missing = random_int(100000000, 2000000000);
+            $this->assertDatabaseMissing('pengajuan_plts', ['id' => $missing]);
+            $browser->visit('/pengajuan/lokasi/terkirim/'.$missing)->pause(2000)
+                ->assertDontSee($this->fixture['ticket']);
 
             $this->assertSame(
                 404,

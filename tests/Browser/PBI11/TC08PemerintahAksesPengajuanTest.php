@@ -2,7 +2,7 @@
 
 namespace Tests\Browser\PBI11;
 
-use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Dusk\Browser;
 
@@ -16,33 +16,29 @@ class TC08PemerintahAksesPengajuanTest extends PBI11TestCase
      */
     public function test_government_user_cannot_access_submission_status(): void
     {
-        $government = new User([
-            'name' => 'Pemerintah PBI11',
-            'email' => 'pemerintah-pbi11@example.test',
-            'password' => Hash::make(self::PASSWORD),
-        ]);
-        $government->role = 'pemerintah';
-        $government->is_active = true;
-        $government->save();
+        $government = DB::transaction(function () {
+            $staff = $this->fixtureUser('Pemerintah PBI11', 'pemerintah');
+            $this->grantRegionOnly($staff);
+
+            return $staff;
+        });
 
         $this->assertSame('pemerintah', $government->fresh()->role);
-        $this->assertTrue(Hash::check(self::PASSWORD, $government->fresh()->password));
+        $this->assertTrue(Hash::check($this->fixturePasswords[$government->email], $government->fresh()->password));
 
-        $this->browse(function (Browser $browser) {
+        $this->browse(function (Browser $browser) use ($government) {
             try {
                 $this->clearBrowserSession($browser);
 
-                $this->login($browser, 'pemerintah-pbi11@example.test');
+                $this->login($browser, $government->email);
                 $browser->assertPathIs('/pemerintah/wilayah')
                     ->assertSee('Pemerintah PBI11');
 
-                $submissionUrl = '/pengajuan/lokasi/terkirim/'
-                    .$this->fixture['pengajuan'];
-                $browser->visit($submissionUrl)->pause(2000)
-                    ->assertPathIs($submissionUrl);
-
-                $status = $this->navigationStatus($browser);
-                $this->assertSame(403, $status);
+                foreach (['pengajuan.terkirim', 'pengajuan.riwayat.show'] as $route) {
+                    $submissionUrl = route($route, ['pengajuan' => $this->fixture['pengajuan']], absolute: false);
+                    $browser->visit($submissionUrl)->pause(2000)->assertPathIs($submissionUrl);
+                    $this->assertSame(403, $this->navigationStatus($browser));
+                }
             } finally {
                 $browser->pause(3000);
             }

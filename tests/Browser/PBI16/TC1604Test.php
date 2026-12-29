@@ -18,9 +18,10 @@ class TC1604Test extends PBI16TestCase
         $this->watch(function (Browser $browser) use ($article, $firstPublishedAt) {
             $this->loginWarga($browser);
             $this->openEducation($browser);
-            $browser->assertSee(self::TITLE);
+            $this->findPublished($browser, self::TITLE);
+            $browser->assertSee($this->label(self::TITLE));
             $this->filterCategory($browser);
-            $browser->assertSee(self::TITLE);
+            $browser->assertSee($this->label(self::TITLE));
             $this->readArticle($browser, $article);
             $browser->assertSeeIn(self::PUBLIC_CONTENT, self::REVISED);
             $oldUrl = $browser->driver->getCurrentURL();
@@ -43,12 +44,14 @@ class TC1604Test extends PBI16TestCase
             $this->logout($browser);
             $this->loginWarga($browser);
             $this->openEducation($browser);
-            $browser->refresh()->pause(2000)->waitFor('#edukasi-title')
-                ->assertDontSee(self::TITLE);
+            $browser->refresh()->pause(2000)->waitFor('#edukasi-title');
+            foreach ($this->pages($browser) as $page) {
+                $page->assertDontSee($this->label(self::TITLE));
+            }
             $this->filterCategory($browser);
             $browser->refresh()->pause(2000)->waitFor('#edukasi-title')
                 ->assertQueryStringHas('kategori', (string) $this->category->id)
-                ->assertDontSee(self::TITLE);
+                ->assertDontSee($this->label(self::TITLE));
 
             $this->open($browser, $oldUrl)
                 ->assertPathIs(parse_url($oldUrl, PHP_URL_PATH))

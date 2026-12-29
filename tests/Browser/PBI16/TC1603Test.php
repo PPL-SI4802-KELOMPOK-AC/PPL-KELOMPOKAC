@@ -10,7 +10,7 @@ class TC1603Test extends PBI16TestCase
     {
         $article = $this->createArticle();
         $this->createArticle('Artikel pembanding tanpa kategori.', [
-            'judul' => 'Energi Surya Tanpa Kategori',
+            'judul' => $this->label('Energi Surya Tanpa Kategori'),
             'kategori_id' => null,
             'status' => 'terbit',
             'waktu_terbit' => now(),
@@ -22,7 +22,8 @@ class TC1603Test extends PBI16TestCase
             $this->edit($browser, $article);
             $this->publish($browser, $article);
             $this->adminList($browser);
-            $row = 'tr:has(a[aria-label="Edit '.self::TITLE.'"])';
+            $row = 'tr:has(a[aria-label="Edit '.$this->label(self::TITLE).'"])';
+            $this->findOnPages($browser, $row);
             $browser->assertSeeIn($row.' [data-label="Status"]', 'Terbit');
 
             $article->refresh();
@@ -33,11 +34,12 @@ class TC1603Test extends PBI16TestCase
             $this->logout($browser);
             $this->loginWarga($browser);
             $this->openEducation($browser);
-            $browser->assertSee('Energi Surya Tanpa Kategori');
+            $this->findPublished($browser, 'Energi Surya Tanpa Kategori');
+            $browser->assertSee($this->label('Energi Surya Tanpa Kategori'));
             $this->filterCategory($browser);
-            $browser->waitForText(self::TITLE)->assertDontSee('Energi Surya Tanpa Kategori');
+            $browser->waitForText($this->label(self::TITLE))->assertDontSee($this->label('Energi Surya Tanpa Kategori'));
             $this->readArticle($browser, $article);
-            $browser->assertSeeIn('#artikel-title', self::TITLE)
+            $browser->assertSeeIn('#artikel-title', $this->label(self::TITLE))
                 ->assertSeeIn(self::PUBLIC_CONTENT, self::REVISED);
         });
     }

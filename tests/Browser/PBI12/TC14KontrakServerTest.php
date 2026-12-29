@@ -4,15 +4,15 @@ namespace Tests\Browser\PBI12;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 
-/** Kontrak HTTP autentikasi PBI-11/PBI-12 pada SQLite fixture, tanpa migrasi/seeder utama. */
+/** Kontrak HTTP autentikasi PBI-11/PBI-12 pada fixture TiDB, tanpa migrasi/seeder utama. */
 class TC14KontrakServerTest extends PBI12TestCase
 {
     public static function blankCredentials(): array
     {
         return [
             'keduanya kosong' => ['', '', ['email', 'password']],
-            'email kosong' => ['', self::PASSWORD_MASYARAKAT, ['email']],
-            'password kosong' => ['masyarakat.uji@example.test', '', ['password']],
+            'email kosong' => ['', 'nonempty', ['email']],
+            'password kosong' => ['blank-field@example.test', '', ['password']],
         ];
     }
 

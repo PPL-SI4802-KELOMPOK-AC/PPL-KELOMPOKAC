@@ -10,11 +10,7 @@ class TC11LogoutTest extends PBI12TestCase
     public function test_tc_pbi12_11_logout(): void
     {
         $this->withFreshSession(function (Browser $browser) {
-            $this->login(
-                $browser,
-                'masyarakat.uji@example.test',
-                self::PASSWORD_MASYARAKAT
-            );
+            $this->login($browser, $this->fixture['masyarakat']);
 
             $browser->assertPathIs('/peta-wilayah')
                 ->pause(2000)->click('form[action$="/logout"] button[type="submit"]')->pause(2000)

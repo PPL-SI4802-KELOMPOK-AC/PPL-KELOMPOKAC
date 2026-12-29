@@ -23,7 +23,7 @@ class TC1706Test extends PBI17TestCase
             $this->openRoute($browser, 'admin.artikel.create')->waitFor('#kategori_id')
                 ->assertNotPresent('#kategori_id option[value="'.$category->id.'"]')
                 ->assertDontSeeIn('#kategori_id', $category->nama)
-                ->assertSeeIn('#kategori_id', self::CATEGORY);
+                ->assertSeeIn('#kategori_id', $this->label(self::CATEGORY));
         });
     }
 }

@@ -8,7 +8,7 @@ class TC1602Test extends PBI16TestCase
 {
     public function test_warga_tidak_bisa_membaca_draf(): void
     {
-        $marker = 'Penanda draf privat PBI 16.';
+        $marker = $this->label('Penanda draf privat PBI 16.');
         $article = $this->createArticle($marker);
         $detail = route('edukasi.show', $article->slug);
         $preview = route('admin.artikel.preview', $article);
@@ -16,7 +16,9 @@ class TC1602Test extends PBI16TestCase
         $this->watch(function (Browser $browser) use ($marker, $detail, $preview) {
             $this->loginWarga($browser);
             $this->openEducation($browser);
-            $browser->assertDontSee(self::TITLE)->assertDontSee($marker);
+            foreach ($this->pages($browser) as $page) {
+                $page->assertDontSee($this->label(self::TITLE))->assertDontSee($marker);
+            }
 
             $this->open($browser, $detail)
                 ->assertPathIs(parse_url($detail, PHP_URL_PATH))

@@ -13,22 +13,24 @@ class TC1605Test extends PBI16TestCase
 
     public function test_admin_menghapus_draf_baru_dan_artikel_pernah_terbit_tetap_ada(): void
     {
-        $draft = $this->createArticle(attributes: ['judul' => self::NEW_DRAFT]);
+        $draft = $this->createArticle(attributes: ['judul' => $this->label(self::NEW_DRAFT)]);
         $withdrawn = $this->withdrawnArticle();
 
         $this->watch(function (Browser $browser) use ($draft, $withdrawn) {
             $this->loginAdmin($browser);
-            $browser->assertSee(self::NEW_DRAFT);
-            $this->confirm($browser, 'button[aria-label="Hapus Draf '.self::NEW_DRAFT.'"]', 'Hapus draf artikel ini?')
+            $this->findOnPages($browser, 'a[aria-label="Edit '.$this->label(self::NEW_DRAFT).'"]');
+            $browser->assertSee($this->label(self::NEW_DRAFT));
+            $this->confirm($browser, 'button[aria-label="Hapus Draf '.$this->label(self::NEW_DRAFT).'"]', 'Hapus draf artikel ini?')
                 ->waitForText('Draf artikel berhasil dihapus.')
-                ->assertDontSee(self::NEW_DRAFT);
+                ->assertDontSee($this->label(self::NEW_DRAFT));
             $this->assertModelMissing($draft);
 
-            $browser->assertSee(self::TITLE);
-            $delete = 'button[aria-label="Hapus Draf '.self::TITLE.'"]';
+            $this->findOnPages($browser, 'a[aria-label="Edit '.$this->label(self::TITLE).'"]');
+            $browser->assertSee($this->label(self::TITLE));
+            $delete = 'button[aria-label="Hapus Draf '.$this->label(self::TITLE).'"]';
             if ($browser->element($delete)?->isDisplayed()) {
                 $this->confirm($browser, $delete, 'Hapus draf artikel ini?')
-                    ->waitForText(self::DENIED)->assertSee(self::TITLE);
+                    ->waitForText(self::DENIED)->assertSee($this->label(self::TITLE));
             } else {
                 $browser->assertMissing($delete);
             }

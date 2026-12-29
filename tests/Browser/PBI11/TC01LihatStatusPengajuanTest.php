@@ -25,12 +25,12 @@ class TC01LihatStatusPengajuanTest extends PBI11TestCase
                 ->waitFor('a[href="'.$detail.'"]')
                 ->click('a[href="'.$detail.'"]')
                 ->waitForLocation(parse_url($detail, PHP_URL_PATH))
-                ->assertSee('PLTS-PBI11-001')
-                ->assertSeeIn('[data-detail-status]', 'Sedang Diperiksa');
+                ->assertSeeIn('.submission-detail__ticket dd', $this->fixture['ticket'])
+                ->assertSeeIn('.submission-detail__badge[data-detail-status="diperiksa"]', 'Sedang Diperiksa');
 
             $browser->visit($receipt)
                 ->waitForLocation(parse_url($receipt, PHP_URL_PATH))
-                ->assertSeeIn('.submission-receipt', 'PLTS-PBI11-001')
+                ->assertSeeIn('.submission-receipt', $this->fixture['ticket'])
                 ->assertSeeIn('@status-terkini', 'Diperiksa')
                 ->assertSeeIn('[data-status-history]', 'Pengajuan sedang diperiksa.');
         });
