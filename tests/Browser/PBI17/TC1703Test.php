@@ -20,11 +20,12 @@ class TC1703Test extends PBI17TestCase
             $this->logout($browser);
             $this->loginWarga($browser);
             $this->openEducation($browser);
-            $browser->assertSee('Tips Menghemat Listrik');
+            $this->findPublished($browser, 'Tips Menghemat Listrik');
+            $browser->assertSee($this->label('Tips Menghemat Listrik'));
             $this->filterCategory($browser, $category);
-            $browser->waitForText(self::TITLE)
-                ->assertDontSee('Draf Perawatan Panel')
-                ->assertDontSee('Tips Menghemat Listrik');
+            $browser->waitForText($this->label(self::TITLE))
+                ->assertDontSee($this->label('Draf Perawatan Panel'))
+                ->assertDontSee($this->label('Tips Menghemat Listrik'));
             $this->assertCount(1, $browser->elements('section[aria-labelledby="edukasi-title"] > article'));
         });
     }

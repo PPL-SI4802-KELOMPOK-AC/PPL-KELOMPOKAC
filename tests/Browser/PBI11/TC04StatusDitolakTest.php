@@ -22,7 +22,7 @@ class TC04StatusDitolakTest extends PBI11TestCase
                 'status_diperbarui_pada' => '2026-11-17 10:00:00',
             ]);
 
-        DB::table('riwayat_status_pengajuan')->insert([
+        $this->appendHistory([
             'pengajuan_id' => $this->fixture['pengajuan'],
             'diubah_oleh' => $this->fixture['owner']->id,
             'status_sebelumnya' => 'diperiksa',
@@ -43,7 +43,7 @@ class TC04StatusDitolakTest extends PBI11TestCase
             $browser->visit(route('pengajuan.terkirim', [
                 'pengajuan' => $this->fixture['pengajuan'],
             ]))->pause(2000)
-                ->assertSeeIn('.submission-receipt', 'PLTS-PBI11-001')
+                ->assertSeeIn('.submission-receipt', $this->fixture['ticket'])
                 ->assertSeeIn('@status-terkini', 'Ditolak')
                 ->assertSeeIn('[data-status-history]', 'Dokumen persyaratan tidak lengkap.');
         });

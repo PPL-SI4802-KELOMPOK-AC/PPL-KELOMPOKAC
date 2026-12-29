@@ -11,8 +11,8 @@ class TC13AutentikasiLengkapTest extends PBI12TestCase
     public static function emptyFields(): array
     {
         return [
-            'email kosong' => ['', self::PASSWORD_MASYARAKAT, 'email'],
-            'password kosong' => ['masyarakat.uji@example.test', '', 'password'],
+            'email kosong' => ['', 'nonempty', 'email'],
+            'password kosong' => ['blank-field@example.test', '', 'password'],
         ];
     }
 
@@ -44,7 +44,7 @@ class TC13AutentikasiLengkapTest extends PBI12TestCase
         $this->browse(function (Browser $browser) {
             try {
                 $messages = [];
-                foreach (['masyarakat.uji@example.test', 'unknown@example.test'] as $email) {
+                foreach ([$this->fixture['masyarakat']->email, 'unknown-'.$this->runId.'@example.test'] as $email) {
                     $this->clearBrowserSession($browser);
                     $browser->visit(route('login'))->pause(2000)
                         ->type('email', $email)->pause(2000)->type('password', 'wrong-password')->pause(2000)
@@ -62,29 +62,28 @@ class TC13AutentikasiLengkapTest extends PBI12TestCase
     public static function roleRoutes(): array
     {
         return [
-            'masyarakat' => ['masyarakat', 'pengajuan.riwayat', '/peta-wilayah', self::PASSWORD_MASYARAKAT],
-            'pemerintah' => ['pemerintah', 'wilayah.index', '/pemerintah/wilayah', self::PASSWORD_PEMERINTAH],
-            'admin' => ['admin', 'admin.dashboard', '/admin/ringkasan', self::PASSWORD_ADMIN],
+            'masyarakat' => ['masyarakat', 'pengajuan.riwayat', '/peta-wilayah'],
+            'pemerintah' => ['pemerintah', 'wilayah.index', '/pemerintah/wilayah'],
+            'admin' => ['admin', 'admin.dashboard', '/admin/ringkasan'],
         ];
     }
 
     #[DataProvider('roleRoutes')]
-    public function test_allowed_route_and_logout_for_each_role(string $role, string $route, string $destination, string $password): void
+    public function test_allowed_route_and_logout_for_each_role(string $role, string $route, string $destination): void
     {
-        $this->browse(function (Browser $browser) use ($role, $route, $destination, $password) {
+        $this->browse(function (Browser $browser) use ($role, $route, $destination) {
             try {
                 $this->clearBrowserSession($browser);
-                $this->login($browser, $this->fixture[$role]->email, $password);
+                $this->login($browser, $this->fixture[$role]);
                 $browser->assertPathIs($destination)->visit(route($route))->pause(2000);
                 $this->assertSame(200, $browser->script('return performance.getEntriesByType("navigation")[0].responseStatus;')[0]);
                 if ($role === 'pemerintah') {
                     $browser->waitUntil('document.querySelector("[data-table-wrap]").getAttribute("aria-busy") === "false"');
                 }
                 $logoutButton = 'form[action$="/logout"] button[type="submit"]';
-                $browser->pause(2000);
+                $browser->waitFor($logoutButton)->scrollIntoView($logoutButton)->assertVisible($logoutButton);
                 if ($role === 'pemerintah' && ! $this->hasHeadlessDisabled()) {
                     // Chrome headless tidak mengirim event pointer pada tombol ini.
-                    $browser->assertVisible($logoutButton);
                     $button = $browser->resolver->findOrFail($logoutButton);
                     $browser->driver->executeScript('arguments[0].click();', [$button]);
                 } else {
@@ -100,7 +99,7 @@ class TC13AutentikasiLengkapTest extends PBI12TestCase
     }
 
     #[DataProvider('roleRoutes')]
-    public function test_guest_redirect_for_each_protected_role_route(string $role, string $route, string $destination, string $password): void
+    public function test_guest_redirect_for_each_protected_role_route(string $role, string $route, string $destination): void
     {
         $this->browse(function (Browser $browser) use ($route) {
             try {

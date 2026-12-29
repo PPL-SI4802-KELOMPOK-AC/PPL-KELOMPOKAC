@@ -9,13 +9,13 @@ class TC1607Test extends PBI16TestCase
 {
     public function test_konten_html_tidak_menghasilkan_elemen_script(): void
     {
-        $marker = 'Penanda HTML PBI 16.';
+        $marker = $this->label('Penanda HTML PBI 16.');
         $input = '<p>'.$marker.'</p><script></script>';
 
         $this->watch(function (Browser $browser) use ($marker, $input) {
             $this->loginAdmin($browser);
             $this->openCreate($browser);
-            $this->fillDraft($browser, self::TITLE, $input);
+            $this->fillDraft($browser, $this->label(self::TITLE), $input);
             $browser->assertInputValue('isi', $input);
             $this->press($browser, 'Simpan Draf')->waitFor('.notice[role="status"], .form-alert[role="alert"]');
 
@@ -23,13 +23,13 @@ class TC1607Test extends PBI16TestCase
                 $browser->assertSeeIn('.form-alert', 'Draf belum disimpan.')
                     ->assertPresent('#isi-error');
                 $this->assertNotSame('', trim($browser->text('#isi-error')));
-                $this->assertDatabaseCount('artikel', 0);
+                $this->assertSame(0, Artikel::query()->where('penulis_id', $this->admin->id)->count());
 
                 return;
             }
 
             $browser->assertSeeIn('.notice', 'Draf artikel berhasil disimpan.');
-            $article = Artikel::query()->where('judul', self::TITLE)->sole();
+            $article = Artikel::query()->where('judul', $this->label(self::TITLE))->sole();
             $this->assertStringContainsString($marker, $article->isi);
 
             $this->adminList($browser);

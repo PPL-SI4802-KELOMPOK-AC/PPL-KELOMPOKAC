@@ -16,7 +16,7 @@ class TC05AksesPengajuanPenggunaLainTest extends PBI11TestCase
     {
         $this->browse(function (Browser $browser) {
             try {
-                $this->login($browser, 'pemohon-lain-pbi11@example.test');
+                $this->login($browser, $this->fixture['other']->email);
                 $browser->assertPathIs('/peta-wilayah');
 
                 $submissionUrl = route('pengajuan.terkirim', [

@@ -10,11 +10,7 @@ class TC02LoginPemerintahTest extends PBI12TestCase
     public function test_tc_pbi12_02_login_pemerintah(): void
     {
         $this->withFreshSession(function (Browser $browser) {
-            $this->login(
-                $browser,
-                'sep@mail.com',
-                self::PASSWORD_PEMERINTAH
-            );
+            $this->login($browser, $this->fixture['pemerintah']);
 
             $browser->assertPathIs('/pemerintah/wilayah');
         });

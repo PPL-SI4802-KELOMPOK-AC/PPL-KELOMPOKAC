@@ -2,8 +2,6 @@
 
 namespace Tests\Browser\PBI11;
 
-use Tests\Support\RunsLocalLaravelServer;
-
 use Facebook\WebDriver\Chrome\ChromeOptions;
 use Facebook\WebDriver\Remote\DesiredCapabilities;
 use Facebook\WebDriver\Remote\RemoteWebDriver;
@@ -12,26 +10,24 @@ use Laravel\Dusk\Browser;
 use PHPUnit\Framework\Attributes\BeforeClass;
 use RuntimeException;
 use Symfony\Component\Process\Process;
+use Tests\Browser\SitiSupport\TeamDatabase;
+use Tests\Browser\SitiSupport\UsesTeamFixtures;
 use Tests\DuskTestCase;
+use Tests\Support\IsolatesDuskEnvironment;
 use Throwable;
 
 abstract class PBI11TestCase extends DuskTestCase
 {
-    use RunsLocalLaravelServer;
-
-    private const SERVER_PREFIX = 'pbi11';
-
+    use IsolatesDuskEnvironment;
+    use UsesTeamFixtures;
     use BuildsHistoryFixture;
-
     use SubmissionHistoryFixture;
-
-    protected const PASSWORD = '1234567890';
 
     private static ?Process $testServer = null;
 
-    private static ?string $testDatabase = null;
-
     private static int $driverPort;
+
+    private static array $serverEnvironment;
 
     private static array $originalEnvironment = [];
 
@@ -52,18 +48,17 @@ abstract class PBI11TestCase extends DuskTestCase
         }
 
         $directory = __DIR__.'/.runtime';
-        $token = bin2hex(random_bytes(8));
-        self::createDatabase($directory, $token);
-
+        $port = self::freePort();
+        $environment = TeamDatabase::environment($directory, $port);
+        if (! is_dir($directory) && ! mkdir($directory, 0700, true) && ! is_dir($directory)) {
+            throw new RuntimeException('Direktori Dusk tidak tersedia.');
+        }
+        self::$serverEnvironment = $environment;
+        self::applyEnvironment($environment);
         register_shutdown_function([self::class, 'cleanUpTestEnvironment']);
 
         try {
-            $port = self::freePort();
             self::$driverPort = self::freePort();
-
-            $environment = self::configureEnvironment($directory, $token, $port);
-            self::startLaravelServer($root, $port, $environment);
-
             static::startChromeDriver(['--port='.self::$driverPort]);
 
             self::waitForPort(
@@ -112,23 +107,74 @@ abstract class PBI11TestCase extends DuskTestCase
         Browser::$storeConsoleLogAt = __DIR__.'/.runtime';
         Browser::$storeSourceAt = __DIR__.'/.runtime';
 
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
+        $this->beginRun(__DIR__.'/.runtime');
+        $root = dirname(__DIR__, 3);
+        $port = (int) parse_url(self::$serverEnvironment['APP_URL'], PHP_URL_PORT);
+        try {
+            self::$testServer = new Process([
+                PHP_BINARY, '-S', '127.0.0.1:'.$port, '-t', $root.'/public',
+                dirname(__DIR__).'/SitiSupport/router.php',
+            ], $root.'/public', ['SITI_FIXTURE_JOURNAL' => $this->journal] + self::$serverEnvironment);
+            self::$testServer->setTimeout(null)->disableOutput();
+            self::$testServer->start();
+            self::waitForPort($port, self::$testServer, 'Laravel TiDB');
+            $this->fixture = DB::transaction(fn () => $this->teamFixture());
+        } catch (Throwable $error) {
+            self::$testServer?->stop();
+            self::$testServer = null;
+            // Failed transactions roll back. Preserve the journal if commit was ambiguous.
+            throw $error;
+        }
+    }
 
-        $this->assertSame(
-            self::$testDatabase,
-            DB::connection()->getDatabaseName()
-        );
+    private function teamFixture(): array
+    {
+        $owner = $this->fixtureUser('Pemohon PBI11', 'masyarakat');
+        $other = $this->fixtureUser('Pemohon Lain PBI11', 'masyarakat');
+        $ticket = 'P11-'.$this->runId;
+        $pengajuan = $this->createHistorySubmission($owner->id, [
+            'nomor_tiket' => $ticket, 'ringkasan_pengajuan' => 'Pengajuan PLTS Desa Uji',
+            'status_terkini' => 'diperiksa', 'status_diperbarui_pada' => '2026-11-17 09:00:00',
+        ]);
+        $pengajuanLain = $this->createHistorySubmission($other->id, [
+            'nomor_tiket' => $ticket.'-2', 'ringkasan_pengajuan' => 'Pengajuan PLTS Desa Lain',
+            'status_terkini' => 'diajukan', 'status_diperbarui_pada' => '2026-11-17 08:00:00',
+        ]);
+        $this->remember('pengajuan_plts', $pengajuan, ['user_id' => $owner->id, 'nomor_tiket' => $ticket]);
+        $this->remember('pengajuan_plts', $pengajuanLain, ['user_id' => $other->id, 'nomor_tiket' => $ticket.'-2']);
 
-        $this->fixture = $this->rebuildFixture();
+        // Reuse only the data builders. Both parent IDs are still private to this transaction.
+        $this->seedLocations($pengajuan, $pengajuanLain);
+        $this->seedHistory([$pengajuan, $pengajuanLain], [$owner, $other]);
+        foreach (['lokasi_pengajuan', 'riwayat_status_pengajuan'] as $table) {
+            $children = DB::table($table)->whereIn('pengajuan_id', [$pengajuan, $pengajuanLain]);
+            foreach ($children->pluck('pengajuan_id', 'id') as $id => $parent) {
+                $this->remember($table, $id, ['pengajuan_id' => $parent]);
+            }
+        }
+
+        return compact('owner', 'other', 'ticket', 'pengajuan', 'pengajuanLain');
+    }
+
+    protected function appendHistory(array $entry): void
+    {
+        $this->insertOwned('riwayat_status_pengajuan', $entry, [
+            'pengajuan_id' => $this->fixture['pengajuan'], 'diubah_oleh' => $this->fixture['owner']->id,
+        ]);
     }
 
     protected function tearDown(): void
     {
         try {
             static::closeAll();
-            DB::disconnect('sqlite');
         } finally {
-            parent::tearDown();
+            try {
+                self::$testServer?->stop();
+                self::$testServer = null;
+                $this->cleanFixtures();
+            } finally {
+                parent::tearDown();
+            }
         }
     }
 
@@ -189,20 +235,7 @@ abstract class PBI11TestCase extends DuskTestCase
         self::$testServer?->stop();
         self::$testServer = null;
 
-        if (self::$testDatabase !== null) {
-            foreach ([
-                self::$testDatabase,
-                self::$testDatabase.'-wal',
-                self::$testDatabase.'-shm',
-            ] as $file) {
-                if (is_file($file)) {
-                    unlink($file);
-                }
-            }
-
-            self::$testDatabase = null;
-        }
-
+        self::$serverEnvironment = [];
         self::restoreEnvironment();
     }
 
@@ -217,7 +250,7 @@ abstract class PBI11TestCase extends DuskTestCase
         $this->clearBrowserSession($browser);
         $browser->visit('/login')->pause(2000)
             ->type('email', $email)->pause(2000)
-            ->type('password', self::PASSWORD)->pause(2000)
+            ->type('password', $this->fixturePasswords[$email])->pause(2000)
             ->press('Masuk')->pause(2000)
             ->waitUntil('window.location.pathname !== "/login"');
     }
@@ -229,32 +262,11 @@ abstract class PBI11TestCase extends DuskTestCase
         )[0] ?? null;
     }
 
-    private static function createDatabase(string $directory, string $token): void
-    {
-        if (
-            ! is_dir($directory)
-            && ! mkdir($directory, 0777, true)
-            && ! is_dir($directory)
-        ) {
-            throw new RuntimeException('Folder database uji tidak dapat dibuat.');
-        }
-
-        self::$testDatabase = $directory.'/pbi11-dusk-'.$token.'.sqlite';
-
-        $file = fopen(self::$testDatabase, 'x');
-
-        if ($file === false) {
-            throw new RuntimeException('Database SQLite uji tidak dapat dibuat.');
-        }
-
-        fclose($file);
-    }
-
     protected function asApplicant(callable $scenario): void
     {
         $this->browse(function (Browser $browser) use ($scenario) {
             try {
-                $this->login($browser, 'pemohon-pbi11@example.test');
+                $this->login($browser, $this->fixture['owner']->email);
                 $scenario($browser);
             } finally {
                 $browser->pause(3000);

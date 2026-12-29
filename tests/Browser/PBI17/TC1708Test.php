@@ -16,11 +16,12 @@ class TC1708Test extends PBI17TestCase
         $this->watch(function (Browser $browser) use ($category) {
             $this->loginWarga($browser);
             $this->openEducation($browser);
-            $browser->assertSee('Tips Menghemat Listrik');
+            $this->findPublished($browser, 'Tips Menghemat Listrik');
+            $browser->assertSee($this->label('Tips Menghemat Listrik'));
             $this->filterCategory($browser, $category);
             $browser->waitForText('Belum ada artikel terbit dalam kategori ini.')
-                ->assertDontSee('Draf Pengenalan PLTS')
-                ->assertDontSee('Tips Menghemat Listrik')
+                ->assertDontSee($this->label('Draf Pengenalan PLTS'))
+                ->assertDontSee($this->label('Tips Menghemat Listrik'))
                 ->assertNotPresent('section[aria-labelledby="edukasi-title"] > article');
         });
     }

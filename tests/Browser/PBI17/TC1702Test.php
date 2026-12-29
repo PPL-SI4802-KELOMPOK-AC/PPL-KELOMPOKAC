@@ -14,19 +14,20 @@ class TC1702Test extends PBI17TestCase
             $this->loginAdmin($browser);
             $this->followRoute($browser, 'admin.kategori-edukasi.create');
 
-            foreach (['dasar plts', '  Dasar PLTS  '] as $name) {
+            foreach ([strtolower($this->label(self::CATEGORY)), '  '.$this->label(self::CATEGORY).'  '] as $name) {
                 $this->submitCategory($browser, $name, 'Simpan Kategori')
                     ->waitFor('#nama-error')->assertSeeIn('#nama-error', 'Nama kategori sudah digunakan.');
-                $this->assertDatabaseCount('kategori_edukasi', 1);
+                $this->assertSame(1, \App\Models\KategoriEdukasi::query()
+                    ->where('nama_kunci', strtolower($this->label(self::CATEGORY)))->count());
             }
 
             $this->followRoute($browser, self::CATEGORY_LIST);
             $this->assertCategoryRow($browser, $category, 0);
-            $this->assertCount(1, $browser->elements('tbody tr'));
+            $this->assertCount(1, $browser->elements($this->row($category)));
             $this->assertDatabaseHas('kategori_edukasi', [
                 'id' => $category->id,
-                'nama' => self::CATEGORY,
-                'nama_kunci' => 'dasar plts',
+                'nama' => $this->label(self::CATEGORY),
+                'nama_kunci' => strtolower($this->label(self::CATEGORY)),
             ]);
         });
     }

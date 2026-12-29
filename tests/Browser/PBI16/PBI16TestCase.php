@@ -2,8 +2,6 @@
 
 namespace Tests\Browser\PBI16;
 
-use Tests\Support\RunsEducationServer;
-
 use App\Models\Artikel;
 use App\Models\KategoriEdukasi;
 use App\Models\User;
@@ -16,13 +14,19 @@ use Laravel\Dusk\Browser;
 use Laravel\Dusk\Chrome\ChromeProcess;
 use RuntimeException;
 use Symfony\Component\Process\Process;
+use Tests\Browser\SitiSupport\UsesEducationFixtures;
 use Tests\DuskTestCase;
+use Tests\Support\RunsEducationServer;
+use Throwable;
 
 abstract class PBI16TestCase extends DuskTestCase
 {
     use RunsEducationServer;
+    use UsesEducationFixtures;
 
-    use ManagesArticleFixture;
+    use ManagesArticleFixture {
+        createArticle as private buildArticle;
+    }
 
     protected const TITLE = 'Pengenalan PLTS';
 
@@ -36,8 +40,6 @@ abstract class PBI16TestCase extends DuskTestCase
 
     protected const PUBLIC_CONTENT = 'article[aria-labelledby="artikel-title"] .panel > div:last-of-type > p';
 
-    private const PASSWORD = 'Pbi16-test-password!';
-
     private const STEP_DELAY = 2000;
 
     protected User $admin;
@@ -50,13 +52,9 @@ abstract class PBI16TestCase extends DuskTestCase
 
     private ?Process $chrome = null;
 
-    private ?string $database = null;
-
     private string $chromeUrl;
 
     private string $runtime;
-
-    private array $originalEnvironment = [];
 
     public static function prepare(): void
     {
@@ -71,33 +69,28 @@ abstract class PBI16TestCase extends DuskTestCase
             throw new RuntimeException('Gagal membuat direktori sementara PBI 16.');
         }
 
-        $this->database = $this->runtime.'/testing.sqlite';
-        $file = fopen($this->database, 'x');
-        if ($file === false) {
-            throw new RuntimeException('Gagal membuat database SQLite PBI 16.');
-        }
-        fclose($file);
-
         $port = $this->freePort();
-        $environment = $this->configureEducationEnvironment($port);
+        $environment = $this->educationEnvironment($port);
 
-        parent::setUp();
+        try {
+            $this->server = new Process([
+                PHP_BINARY, '-S', '127.0.0.1:'.$port, '-t', $root.'/public',
+                dirname(__DIR__).'/SitiSupport/router.php',
+            ], $root.'/public', $environment);
+            parent::setUp();
+            DB::transaction(function () {
+                $this->admin = $this->fixtureUser('Admin PBI 16', 'admin');
+                $this->warga = $this->fixtureUser('Warga PBI 16', 'masyarakat');
+                $this->prepareCategory();
+            });
+        } catch (Throwable $error) {
+            self::restoreEnvironment();
+            throw $error;
+        }
 
         Browser::$storeScreenshotsAt = $this->runtime;
         Browser::$storeConsoleLogAt = $this->runtime;
         Browser::$storeSourceAt = $this->runtime;
-
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame($this->database, DB::connection()->getDatabaseName());
-
-        $this->createEducationTables();
-
-        $this->seedEducationUsersAndCategory();
-
-        $this->server = new Process([
-            PHP_BINARY, '-S', '127.0.0.1:'.$port, '-t', $root.'/public',
-            $root.'/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php',
-        ], $root.'/public', $environment);
     }
 
     protected function tearDown(): void
@@ -108,21 +101,12 @@ abstract class PBI16TestCase extends DuskTestCase
             try {
                 $this->chrome?->stop();
                 $this->server?->stop();
-                parent::tearDown();
+                $this->cleanFixtures();
             } finally {
-                foreach ([$this->database, $this->database.'-wal', $this->database.'-shm', $this->database.'-journal'] as $file) {
-                    if ($file !== null && is_file($file)) {
-                        unlink($file);
-                    }
-                }
-                foreach ($this->originalEnvironment as $key => [$env, $server]) {
-                    unset($_ENV[$key], $_SERVER[$key]);
-                    if ($env !== null) {
-                        $_ENV[$key] = $env;
-                    }
-                    if ($server !== null) {
-                        $_SERVER[$key] = $server;
-                    }
+                try {
+                    parent::tearDown();
+                } finally {
+                    self::restoreEnvironment();
                 }
             }
         }
@@ -180,26 +164,34 @@ abstract class PBI16TestCase extends DuskTestCase
         // Open a protected article page so the normal login returns to the article list.
         $this->open($browser, route('admin.artikel.index'))
             ->waitForLocation(route('login', absolute: false));
-        $this->submitLogin($browser, $this->admin, 'admin.artikel.index');
+        $this->signInFixture($browser, $this->admin, 'admin.artikel.index');
         $browser->waitFor('#artikel-list-title')->assertSee($this->admin->name);
     }
 
     protected function loginWarga(Browser $browser): void
     {
         $this->open($browser, route('login'));
-        $this->submitLogin($browser, $this->warga, 'wilayah.map');
+        $this->signInFixture($browser, $this->warga, 'wilayah.map');
         $browser->assertSee($this->warga->name);
     }
 
-    private function submitLogin(Browser $browser, User $user, string $destination): void
+    private function prepareCategory(): void
     {
-        $browser->waitFor('#email')
-            ->type('email', $user->email)
-            ->type('password', self::PASSWORD)
-            ->pause(self::STEP_DELAY);
-        $this->press($browser, 'Masuk')
-            ->waitForLocation(route($destination, absolute: false))
-            ->pause(self::STEP_DELAY);
+        $name = $this->label(self::CATEGORY);
+        $this->actingAs($this->admin)
+            ->post(route('admin.kategori-edukasi.store'), ['nama' => $name])
+            ->assertRedirectToRoute('admin.kategori-edukasi.index')
+            ->assertSessionHasNoErrors();
+        $this->category = KategoriEdukasi::query()->where('nama', $name)->sole();
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
+    }
+
+    protected function createArticle(string $content = self::REVISED, array $attributes = []): Artikel
+    {
+        $attributes['judul'] ??= $this->label(self::TITLE);
+
+        return $this->buildArticle($content, $attributes);
     }
 
     protected function logout(Browser $browser): void
@@ -231,6 +223,7 @@ abstract class PBI16TestCase extends DuskTestCase
     protected function openCreate(Browser $browser): void
     {
         $path = route('admin.artikel.create', absolute: false);
+        $this->findOnPages($browser, 'a[href$="'.$path.'"]');
         $this->follow($browser, 'a[href$="'.$path.'"]', $path)->waitFor('#judul');
     }
 
@@ -250,12 +243,14 @@ abstract class PBI16TestCase extends DuskTestCase
     protected function edit(Browser $browser, Artikel $article): void
     {
         $path = route('admin.artikel.edit', $article, absolute: false);
+        $this->findOnPages($browser, 'a[href$="'.$path.'"]');
         $this->follow($browser, 'a[href$="'.$path.'"]', $path)->waitFor('#isi');
     }
 
     protected function preview(Browser $browser, Artikel $article): void
     {
         $path = route('admin.artikel.preview', $article, absolute: false);
+        $this->findOnPages($browser, 'a[href$="'.$path.'"]');
         $this->follow($browser, 'a[href$="'.$path.'"]', $path)->waitFor('#artikel-preview-title');
     }
 
@@ -291,7 +286,7 @@ abstract class PBI16TestCase extends DuskTestCase
     {
         $id = (string) $this->category->id;
         $browser->waitFor('#kategori')
-            ->assertSeeIn('#kategori', self::CATEGORY)
+            ->assertSeeIn('#kategori', $this->category->nama)
             ->select('kategori', $id)->pause(self::STEP_DELAY);
         $this->press($browser, 'Terapkan Filter')
             ->waitFor('#edukasi-title')->assertQueryStringHas('kategori', $id)
@@ -301,6 +296,7 @@ abstract class PBI16TestCase extends DuskTestCase
     protected function readArticle(Browser $browser, Artikel $article): void
     {
         $path = route('edukasi.show', $article->slug, absolute: false);
+        $this->findOnPages($browser, 'a[href$="'.$path.'"]');
         $this->follow($browser, 'a[href$="'.$path.'"]', $path)->waitFor('#artikel-title');
     }
 }

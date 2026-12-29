@@ -2,8 +2,6 @@
 
 namespace Tests\Browser\PBI17;
 
-use Tests\Support\RunsEducationServer;
-
 use App\Models\Artikel;
 use App\Models\KategoriEdukasi;
 use App\Models\User;
@@ -16,13 +14,20 @@ use Laravel\Dusk\Browser;
 use Laravel\Dusk\Chrome\ChromeProcess;
 use RuntimeException;
 use Symfony\Component\Process\Process;
+use Tests\Browser\SitiSupport\UsesEducationFixtures;
 use Tests\DuskTestCase;
+use Tests\Support\RunsEducationServer;
+use Throwable;
 
 abstract class PBI17TestCase extends DuskTestCase
 {
     use RunsEducationServer;
+    use UsesEducationFixtures;
 
-    use ManagesCategoryFixture;
+    use ManagesCategoryFixture {
+        createCategory as private buildCategory;
+        createArticle as private buildArticle;
+    }
 
     use EducationNavigation;
 
@@ -33,8 +38,6 @@ abstract class PBI17TestCase extends DuskTestCase
     protected const CATEGORY_LIST = 'admin.kategori-edukasi.index';
 
     protected const IN_USE = 'Kategori tidak dapat dihapus karena masih digunakan oleh artikel.';
-
-    private const PASSWORD = 'Pbi16-test-password!';
 
     private const STEP_DELAY = 2000;
 
@@ -48,13 +51,9 @@ abstract class PBI17TestCase extends DuskTestCase
 
     private ?Process $chrome = null;
 
-    private ?string $database = null;
-
     private string $chromeUrl;
 
     protected string $runtime;
-
-    private array $originalEnvironment = [];
 
     public static function prepare(): void
     {
@@ -68,31 +67,28 @@ abstract class PBI17TestCase extends DuskTestCase
             throw new RuntimeException('Gagal membuat direktori sementara PBI 17.');
         }
 
-        $this->database = $this->runtime.'/testing.sqlite';
-        $file = fopen($this->database, 'x');
-        if ($file === false) {
-            throw new RuntimeException('Gagal membuat database SQLite PBI 17.');
-        }
-        fclose($file);
-
         $port = $this->freePort();
-        $this->serverEnvironment = $this->configureEducationEnvironment($port);
+        $this->serverEnvironment = $this->educationEnvironment($port);
 
-        parent::setUp();
+        try {
+            parent::setUp();
+            DB::transaction(function () {
+                $this->admin = $this->fixtureUser('Admin PBI 17', 'admin');
+                $this->warga = $this->fixtureUser('Warga PBI 17', 'masyarakat');
+            });
+        } catch (Throwable $error) {
+            self::restoreEnvironment();
+            throw $error;
+        }
 
         Browser::$storeScreenshotsAt = $this->runtime;
         Browser::$storeConsoleLogAt = $this->runtime;
         Browser::$storeSourceAt = $this->runtime;
-
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame($this->database, DB::connection()->getDatabaseName());
-
-        $this->createEducationFixture();
     }
 
     protected function serverRouter(): string
     {
-        return base_path('vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php');
+        return dirname(__DIR__).'/SitiSupport/router.php';
     }
 
     protected function startServer(?int $port = null): string
@@ -119,21 +115,12 @@ abstract class PBI17TestCase extends DuskTestCase
                 foreach ($this->servers as $server) {
                     $server->stop();
                 }
-                parent::tearDown();
+                $this->cleanFixtures();
             } finally {
-                foreach ([$this->database, $this->database.'-wal', $this->database.'-shm', $this->database.'-journal'] as $file) {
-                    if ($file !== null && is_file($file)) {
-                        unlink($file);
-                    }
-                }
-                foreach ($this->originalEnvironment as $key => [$env, $server]) {
-                    unset($_ENV[$key], $_SERVER[$key]);
-                    if ($env !== null) {
-                        $_ENV[$key] = $env;
-                    }
-                    if ($server !== null) {
-                        $_SERVER[$key] = $server;
-                    }
+                try {
+                    parent::tearDown();
+                } finally {
+                    self::restoreEnvironment();
                 }
             }
         }
@@ -186,6 +173,29 @@ abstract class PBI17TestCase extends DuskTestCase
         });
     }
 
+    protected function createUser(string $name, string $role): User
+    {
+        return DB::transaction(fn () => $this->fixtureUser($name.' PBI 17', $role));
+    }
+
+    private function submitLogin(Browser $browser, User $user, string $destination): void
+    {
+        $this->signInFixture($browser, $user, $destination);
+    }
+
+    protected function createCategory(string $name = self::CATEGORY): KategoriEdukasi
+    {
+        return $this->buildCategory($this->label($name));
+    }
+
+    protected function createArticle(
+        ?KategoriEdukasi $category = null,
+        string $title = self::TITLE,
+        bool $published = false,
+    ): Artikel {
+        return $this->buildArticle($category, $this->label($title), $published);
+    }
+
     protected function submitCategory(Browser $browser, string $name, string $button): Browser
     {
         $browser->waitFor('#nama')->type('nama', $name)->pause(self::STEP_DELAY);
@@ -203,6 +213,9 @@ abstract class PBI17TestCase extends DuskTestCase
     protected function assertCategoryRow(Browser $browser, KategoriEdukasi $category, int $count): void
     {
         $row = $this->row($category);
+        // The team database can already contain more than one page of categories.
+        $browser->waitFor('#kategori-edukasi-list-title');
+        $this->findOnPages($browser, $row);
         $browser->waitFor($row)
             ->assertSeeIn($row.' [role="rowheader"]', $category->nama);
         $this->assertSame((string) $count, $browser->text($row.' [data-label="Jumlah Artikel"]'));

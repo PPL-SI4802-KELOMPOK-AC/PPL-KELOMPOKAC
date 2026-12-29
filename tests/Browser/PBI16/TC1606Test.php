@@ -9,7 +9,7 @@ class TC1606Test extends PBI16TestCase
 {
     public function test_judul_kosong_ditolak_dan_slug_tetap_unik(): void
     {
-        $content = 'Percobaan penyimpanan judul dan slug PBI 16.';
+        $content = $this->label('Percobaan penyimpanan judul dan slug PBI 16.');
 
         $this->watch(function (Browser $browser) use ($content) {
             $this->loginAdmin($browser);
@@ -20,7 +20,7 @@ class TC1606Test extends PBI16TestCase
             $browser->waitUntil(
                 'document.querySelector("#judul").validity.valueMissing && document.querySelector("#judul").validationMessage.length > 0'
             )->assertFocused('#judul');
-            $this->assertDatabaseCount('artikel', 0);
+            $this->assertSame(0, Artikel::query()->where('penulis_id', $this->admin->id)->count());
 
             $this->actingAs($this->admin)
                 ->from(route('admin.artikel.create'))
@@ -32,15 +32,16 @@ class TC1606Test extends PBI16TestCase
                 ])
                 ->assertRedirectToRoute('admin.artikel.create')
                 ->assertSessionHasErrors(['judul' => 'Judul artikel wajib diisi.']);
-            $this->assertDatabaseCount('artikel', 0);
+            $this->assertSame(0, Artikel::query()->where('penulis_id', $this->admin->id)->count());
 
-            $original = $this->createArticle(attributes: ['slug' => 'pengenalan-plts']);
-            $this->fillDraft($browser, self::TITLE, $content);
+            $slug = \Illuminate\Support\Str::slug($this->label(self::TITLE));
+            $original = $this->createArticle(attributes: ['slug' => $slug]);
+            $this->fillDraft($browser, $this->label(self::TITLE), $content);
             $this->press($browser, 'Simpan Draf')->waitForText('Slug sudah digunakan.')
                 ->assertSeeIn('#slug-error', 'Slug sudah digunakan.');
 
-            $this->assertSame('pengenalan-plts', $original->refresh()->slug);
-            $this->assertSame(1, Artikel::query()->where('slug', 'pengenalan-plts')->count());
+            $this->assertSame($slug, $original->refresh()->slug);
+            $this->assertSame(1, Artikel::query()->where('slug', $slug)->count());
             $this->assertDatabaseMissing('artikel', ['isi' => $content]);
         });
     }

@@ -22,7 +22,7 @@ class TC02WaktuPembaruanStatusTest extends PBI11TestCase
 
         $this->asApplicant(function (Browser $browser) {
             $browser->visit(route('pengajuan.terkirim', $this->fixture['pengajuan']))->pause(2000)
-                ->assertSeeIn('.submission-receipt', 'PLTS-PBI11-001')
+                ->assertSeeIn('.submission-receipt', $this->fixture['ticket'])
                 ->assertSeeIn('@status-terkini', 'Diverifikasi')
                 ->assertSeeIn('.submission-receipt time', '17/11/2026 10:00')
                 ->assertSeeIn('[data-status-history] li:nth-child(1)', 'Pengajuan berhasil dikirim.')
@@ -67,7 +67,7 @@ class TC02WaktuPembaruanStatusTest extends PBI11TestCase
 
     private function recordVerification(): void
     {
-        DB::table('riwayat_status_pengajuan')->insert([
+        $this->appendHistory([
             'pengajuan_id' => $this->fixture['pengajuan'],
             'diubah_oleh' => $this->fixture['owner']->id,
             'status_sebelumnya' => 'diperiksa',

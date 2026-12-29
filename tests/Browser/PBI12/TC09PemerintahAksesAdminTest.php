@@ -10,11 +10,7 @@ class TC09PemerintahAksesAdminTest extends PBI12TestCase
     public function test_tc_pbi12_09_pemerintah_dilarang_mengakses_admin(): void
     {
         $this->withFreshSession(function (Browser $browser) {
-            $this->login(
-                $browser,
-                'sep@mail.com',
-                self::PASSWORD_PEMERINTAH
-            );
+            $this->login($browser, $this->fixture['pemerintah']);
 
             $browser->visit('/admin/ringkasan')->pause(2000);
 

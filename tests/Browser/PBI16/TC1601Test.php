@@ -14,10 +14,10 @@ class TC1601Test extends PBI16TestCase
         $this->watch(function (Browser $browser) use ($initial) {
             $this->loginAdmin($browser);
             $this->openCreate($browser);
-            $this->fillDraft($browser, self::TITLE, $initial);
+            $this->fillDraft($browser, $this->label(self::TITLE), $initial);
             $this->press($browser, 'Simpan Draf')->waitForText('Draf artikel berhasil disimpan.');
 
-            $article = Artikel::query()->where('judul', self::TITLE)->sole();
+            $article = Artikel::query()->where('judul', $this->label(self::TITLE))->sole();
             $this->assertDatabaseHas('artikel', [
                 'id' => $article->id,
                 'isi' => $initial,

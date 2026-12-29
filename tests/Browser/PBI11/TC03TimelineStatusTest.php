@@ -27,7 +27,7 @@ class TC03TimelineStatusTest extends PBI11TestCase
                 ]);
 
             $browser->refresh()->pause(2000)
-                ->assertSee('PLTS-PBI11-001')
+                ->assertSee($this->fixture['ticket'])
                 ->assertSeeIn('@status-terkini', 'Diverifikasi')
                 ->assertSeeIn('[data-status-history]', 'Diperiksa');
         });

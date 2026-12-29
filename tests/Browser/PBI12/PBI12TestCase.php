@@ -2,8 +2,7 @@
 
 namespace Tests\Browser\PBI12;
 
-use Tests\Support\RunsLocalLaravelServer;
-
+use App\Models\User;
 use Facebook\WebDriver\Chrome\ChromeOptions;
 use Facebook\WebDriver\Remote\DesiredCapabilities;
 use Facebook\WebDriver\Remote\RemoteWebDriver;
@@ -12,31 +11,22 @@ use Laravel\Dusk\Browser;
 use PHPUnit\Framework\Attributes\BeforeClass;
 use RuntimeException;
 use Symfony\Component\Process\Process;
+use Tests\Browser\SitiSupport\TeamDatabase;
+use Tests\Browser\SitiSupport\UsesTeamFixtures;
 use Tests\DuskTestCase;
-use Tests\Support\StaffAccessFixture;
+use Tests\Support\IsolatesDuskEnvironment;
 use Throwable;
 
 abstract class PBI12TestCase extends DuskTestCase
 {
-    use RunsLocalLaravelServer;
-
-    private const SERVER_PREFIX = 'pbi12';
-
-    use BuildsLoginFixture;
-
-    use StaffAccessFixture;
-
-    protected const PASSWORD_MASYARAKAT = '1234567890';
-
-    protected const PASSWORD_PEMERINTAH = '1234567890';
-
-    protected const PASSWORD_ADMIN = '123456780123456780';
+    use IsolatesDuskEnvironment;
+    use UsesTeamFixtures;
 
     private static ?Process $testServer = null;
 
-    private static ?string $testDatabase = null;
-
     private static int $driverPort;
+
+    private static array $serverEnvironment;
 
     private static array $originalEnvironment = [];
 
@@ -57,18 +47,17 @@ abstract class PBI12TestCase extends DuskTestCase
         }
 
         $directory = __DIR__.'/.runtime';
-
-        $token = self::createDatabase($directory);
-
+        $port = self::freePort();
+        $environment = TeamDatabase::environment($directory, $port);
+        if (! is_dir($directory) && ! mkdir($directory, 0700, true) && ! is_dir($directory)) {
+            throw new RuntimeException('Direktori Dusk tidak tersedia.');
+        }
+        self::$serverEnvironment = $environment;
+        self::applyEnvironment($environment);
         register_shutdown_function([self::class, 'cleanUpTestEnvironment']);
 
         try {
-            $port = self::freePort();
             self::$driverPort = self::freePort();
-
-            $environment = self::configureEnvironment($directory, $token, $port);
-            self::startLaravelServer($root, $port, $environment);
-
             static::startChromeDriver(['--port='.self::$driverPort]);
             self::waitForPort(self::$driverPort, static::$chromeProcess, 'ChromeDriver');
 
@@ -112,22 +101,48 @@ abstract class PBI12TestCase extends DuskTestCase
         Browser::$storeConsoleLogAt = __DIR__.'/.runtime';
         Browser::$storeSourceAt = __DIR__.'/.runtime';
 
-        $this->assertSame('sqlite', DB::connection()->getDriverName());
-        $this->assertSame(
-            self::$testDatabase,
-            DB::connection()->getDatabaseName()
-        );
+        $this->beginRun(__DIR__.'/.runtime');
+        $root = dirname(__DIR__, 3);
+        $port = (int) parse_url(self::$serverEnvironment['APP_URL'], PHP_URL_PORT);
+        try {
+            self::$testServer = new Process([
+                PHP_BINARY, '-S', '127.0.0.1:'.$port, '-t', $root.'/public',
+                dirname(__DIR__).'/SitiSupport/router.php',
+            ], $root.'/public', ['SITI_FIXTURE_JOURNAL' => $this->journal] + self::$serverEnvironment);
+            self::$testServer->setTimeout(null)->disableOutput();
+            self::$testServer->start();
+            self::waitForPort($port, self::$testServer, 'Laravel TiDB');
+            $this->fixture = DB::transaction(fn () => $this->teamFixture());
+        } catch (Throwable $error) {
+            self::$testServer?->stop();
+            self::$testServer = null;
+            // Failed transactions roll back. Preserve the journal if commit was ambiguous.
+            throw $error;
+        }
+    }
 
-        $this->fixture = $this->rebuildFixture();
+    private function teamFixture(): array
+    {
+        $masyarakat = $this->fixtureUser('Masyarakat Uji', 'masyarakat');
+        $pemerintah = $this->fixtureUser('Pemerintah Uji', 'pemerintah');
+        $this->grantRegionOnly($pemerintah);
+        $admin = $this->fixtureUser('Admin Uji', 'admin');
+
+        return compact('masyarakat', 'pemerintah', 'admin');
     }
 
     protected function tearDown(): void
     {
         try {
             static::closeAll();
-            DB::disconnect('sqlite');
         } finally {
-            parent::tearDown();
+            try {
+                self::$testServer?->stop();
+                self::$testServer = null;
+                $this->cleanFixtures();
+            } finally {
+                parent::tearDown();
+            }
         }
     }
 
@@ -178,20 +193,7 @@ abstract class PBI12TestCase extends DuskTestCase
         self::$testServer?->stop();
         self::$testServer = null;
 
-        if (self::$testDatabase !== null) {
-            foreach ([
-                self::$testDatabase,
-                self::$testDatabase.'-wal',
-                self::$testDatabase.'-shm',
-            ] as $file) {
-                if (is_file($file)) {
-                    unlink($file);
-                }
-            }
-
-            self::$testDatabase = null;
-        }
-
+        self::$serverEnvironment = [];
         self::restoreEnvironment();
     }
 
@@ -201,12 +203,9 @@ abstract class PBI12TestCase extends DuskTestCase
         $browser->driver->manage()->deleteAllCookies();
     }
 
-    protected function login(
-        Browser $browser,
-        string $email,
-        string $password
-    ): void {
-        $this->submitCredentials($browser, $email, $password);
+    protected function login(Browser $browser, User $user): void
+    {
+        $this->submitCredentials($browser, $user->email, $this->fixturePasswords[$user->email]);
         $browser->waitUntil('window.location.pathname !== "/login"');
     }
 
@@ -233,11 +232,7 @@ abstract class PBI12TestCase extends DuskTestCase
             try {
                 $this->clearBrowserSession($browser);
 
-                $this->login(
-                    $browser,
-                    'masyarakat.uji@example.test',
-                    self::PASSWORD_MASYARAKAT
-                );
+                $this->login($browser, $this->fixture['masyarakat']);
 
                 $browser->visit($path)->pause(2000);
 
@@ -250,30 +245,6 @@ abstract class PBI12TestCase extends DuskTestCase
                 $browser->pause(3000);
             }
         });
-    }
-
-    private static function createDatabase(string $directory): string
-    {
-        if (
-            ! is_dir($directory)
-            && ! mkdir($directory, 0777, true)
-            && ! is_dir($directory)
-        ) {
-            throw new RuntimeException('Folder database uji tidak dapat dibuat.');
-        }
-
-        $token = bin2hex(random_bytes(8));
-        self::$testDatabase = $directory.'/pbi12-dusk-'.$token.'.sqlite';
-
-        $file = fopen(self::$testDatabase, 'x');
-
-        if ($file === false) {
-            throw new RuntimeException('Database SQLite uji tidak dapat dibuat.');
-        }
-
-        fclose($file);
-
-        return $token;
     }
 
     protected function withFreshSession(callable $scenario): void
